@@ -155,30 +155,41 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     }
   }
 
-  /// Update user profile in cache
-  Future<void> updateProfile(User updatedUser) async {
+  /// Save the profile. Returns true when the server already emailed a verification
+  /// code for a new or changed email. Throws [ProfileUpdateException] with a message a
+  /// person can read when the save fails, keeping the signed in user as it was.
+  Future<bool> updateProfile(User updatedUser) async {
+    final previous = state;
     state = const AsyncLoading();
 
-    try {
-      final response = await _authRepo.updateProfile(updatedUser);
-      if (response.success && response.data != null) {
-        state = AsyncData(response.data);
-      } else {
-        state = AsyncError(
-          response.message ?? 'Failed to update profile',
-          StackTrace.current,
-        );
-      }
-    } catch (e, stack) {
-      state = AsyncError(e, stack);
-      rethrow;
+    final response = await _authRepo.updateProfile(updatedUser);
+    if (response.success && response.data != null) {
+      state = AsyncData(response.data);
+      return response.meta?['emailVerificationSent'] == true;
     }
+
+    state = previous;
+    throw ProfileUpdateException(
+      response.message ?? "We couldn't save your profile. Please try again.",
+    );
   }
 
   /// Update user state (e.g., after email verification)
   void updateUser(User user) {
     state = AsyncData(user);
   }
+}
+
+/// A profile save that failed, with a message a person can read.
+class ProfileUpdateException implements Exception {
+  /// Creates the exception with the message to show.
+  const ProfileUpdateException(this.message);
+
+  /// What went wrong and what to do next, in plain words.
+  final String message;
+
+  @override
+  String toString() => message;
 }
 
 final isDriverMode = Provider<bool>((ref) {

@@ -25,6 +25,30 @@ enum LocationPermissionStatus {
 class LocationService {
   StreamController<LocationModel>? _locationController;
 
+  /// How long to wait for a fresh GPS fix before falling back to the last known one.
+  /// Without a limit, iOS never answers when it cannot find a location.
+  static const fixTimeLimit = Duration(seconds: 15);
+
+  /// How long to wait for the address of a position before going on without it.
+  static const geocodeTimeLimit = Duration(seconds: 5);
+
+  /// A fresh fix within [fixTimeLimit], else the last known position, else null.
+  Future<Position?> _currentOrLastKnownPosition() async {
+    try {
+      return await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: fixTimeLimit,
+        ),
+      );
+    } on TimeoutException {
+      debugPrint(
+        'No location fix within $fixTimeLimit, trying the last known one',
+      );
+      return Geolocator.getLastKnownPosition();
+    }
+  }
+
   /// Get detailed location permission status
   Future<LocationPermissionStatus> checkPermissionStatus() async {
     // First check if location services are enabled
@@ -92,17 +116,19 @@ class LocationService {
         return null;
       }
 
-      Position position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
+      final position = await _currentOrLastKnownPosition();
+      if (position == null) return null;
 
-      // Get location details (name + address)
-      final details = await _getLocationDetails(
-        position.latitude,
-        position.longitude,
-      );
+      // Get location details (name + address). A slow geocoder never blocks: the
+      // coordinates are enough to carry on.
+      final details =
+          await _getLocationDetails(
+            position.latitude,
+            position.longitude,
+          ).timeout(
+            geocodeTimeLimit,
+            onTimeout: () => {'name': null, 'address': null},
+          );
 
       return LocationModel(
         latitude: position.latitude,

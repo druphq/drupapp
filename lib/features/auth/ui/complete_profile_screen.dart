@@ -13,6 +13,7 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:the_validator/the_validator.dart';
 import '../provider/auth_notifier.dart';
+import '../../../network/api_response.dart';
 import '../../../router/app_routes.dart';
 import '../../passenger/model/user.dart';
 
@@ -238,15 +239,22 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
             : currentUser.profileStatus,
       );
 
-      // Update profile via AuthNotifier
-      await ref.read(authNotifierProvider.notifier).updateProfile(updatedUser);
+      // Update profile via AuthNotifier. Saving a new or changed email already
+      // sends a verification code, so the app must not ask for a second one.
+      final codeAlreadySent = await ref
+          .read(authNotifierProvider.notifier)
+          .updateProfile(updatedUser);
 
       if (mounted) {
         // Check if user needs to verify email
         if (!_isEmailVerified && _emailController.text.trim().isNotEmpty) {
-          // Send email verification OTP
-          final authRepo = ref.read(authRepositoryProvider);
-          final result = await authRepo.resendEmailVerification();
+          // Ask for a code only when the save did not already send one
+          // (for example, the email was saved before but never verified).
+          final result = codeAlreadySent
+              ? ApiResponse<void>.success()
+              : await ref
+                    .read(authRepositoryProvider)
+                    .resendEmailVerification();
 
           if (result.success) {
             _showSuccess(
@@ -291,9 +299,11 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
           }
         }
       }
-    } catch (e) {
+    } on ProfileUpdateException catch (e) {
+      if (mounted) _showError(e.message);
+    } catch (_) {
       if (mounted) {
-        _showError('Failed to update profile: ${e.toString()}');
+        _showError("We couldn't save your profile. Please try again.");
       }
     } finally {
       if (mounted) {

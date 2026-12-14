@@ -212,7 +212,8 @@ class AuthRepository {
     return ApiResponse.success(message: 'Logged out successfully');
   }
 
-  /// Update user profile
+  /// Update user profile. On success, `meta['emailVerificationSent']` says whether the
+  /// server already emailed a verification code, so callers never ask for a second one.
   Future<ApiResponse<User>> updateProfile(User user) async {
     final response = await _apiService.patch<Map<String, dynamic>>(
       ApiRoutes.updateProfile,
@@ -237,6 +238,10 @@ class AuthRepository {
             data: updatedUser,
             message: response.message,
             statusCode: response.statusCode,
+            // The server already emailed a code when this save added or changed the email
+            meta: {
+              'emailVerificationSent': data['emailVerificationSent'] == true,
+            },
           );
         }
       }

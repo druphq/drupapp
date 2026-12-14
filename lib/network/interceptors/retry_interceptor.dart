@@ -50,22 +50,36 @@ class RetryInterceptor extends Interceptor {
     handler.next(err);
   }
 
-  /// Check if the request should be retried
+  /// Methods that are safe to send twice: repeating them changes nothing on the server.
+  static const _idempotentMethods = {'GET', 'HEAD', 'OPTIONS', 'PUT', 'DELETE'};
+
+  /// Check if the request should be retried.
+  ///
+  /// Every request is retried when it never reached the server (no connection, or the
+  /// connection could not be opened in time). Once the server may have acted on it (a
+  /// timeout while sending or waiting, or an error status), only idempotent requests are
+  /// retried: repeating a POST such as sign in would send another code or charge again.
   bool _shouldRetry(DioException error, int retryCount) {
     if (retryCount >= maxRetries) return false;
 
     // Don't retry cancelled requests
     if (error.type == DioExceptionType.cancel) return false;
 
-    // Retry on connection errors
+    // The request never reached the server, so sending it again is always safe
     if (error.type == DioExceptionType.connectionError ||
-        error.type == DioExceptionType.connectionTimeout ||
-        error.type == DioExceptionType.sendTimeout ||
+        error.type == DioExceptionType.connectionTimeout) {
+      return true;
+    }
+
+    final method = error.requestOptions.method.toUpperCase();
+    if (!_idempotentMethods.contains(method)) return false;
+
+    // The server may have received it: retry only what is safe to repeat
+    if (error.type == DioExceptionType.sendTimeout ||
         error.type == DioExceptionType.receiveTimeout) {
       return true;
     }
 
-    // Retry on specific status codes
     final statusCode = error.response?.statusCode;
     if (statusCode != null && retryableStatusCodes.contains(statusCode)) {
       return true;
