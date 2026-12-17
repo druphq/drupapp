@@ -78,6 +78,7 @@ flutter:
     - assets/flags/
     - assets/icons/
     - assets/others/
+    - shorebird.yaml
 
   fonts:
     # - family: RedHatDisplay

@@ -21,14 +21,15 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  // Shorebird: silently install patches if available
-  await _installShorebirdPatch();
-
   runApp(const ProviderScope(child: DrupApp()));
+
+  // Shorebird: download any patch in the background so launch isn't delayed.
+  // It applies the next time the app starts.
+  _installShorebirdPatch();
 }
 
 /// Checks for a Shorebird patch and downloads + installs it automatically.
-/// Runs in a try/catch so it never blocks or crashes the app launch.
+/// Runs in a try/catch so a failed check never crashes the app.
 Future<void> _installShorebirdPatch() async {
   try {
     final updater = ShorebirdUpdater();
