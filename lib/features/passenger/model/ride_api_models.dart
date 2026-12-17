@@ -279,8 +279,8 @@ class PickupWindow extends Equatable {
 
   factory PickupWindow.fromJson(Map<String, dynamic> json) {
     return PickupWindow(
-      start: DateTime.parse(json['start'] as String),
-      end: DateTime.parse(json['end'] as String),
+      start: DateTime.parse(json['start'] as String).toLocal(),
+      end: DateTime.parse(json['end'] as String).toLocal(),
     );
   }
 
@@ -393,7 +393,7 @@ class ExistingRides extends Equatable {
   factory ExistingRides.fromJson(Map<String, dynamic> json) {
     return ExistingRides(
       rideId: json['rideId'] as String,
-      scheduledTime: DateTime.parse(json['scheduledTime'] as String),
+      scheduledTime: DateTime.parse(json['scheduledTime'] as String).toLocal(),
       bookedSeats: json['bookedSeats'] as int,
       availableSeats: json['availableSeats'] as int,
       pickupAddress: json['pickupAddress'] as String,
@@ -625,7 +625,7 @@ class BookedRide extends Equatable {
           .toList(),
       isScheduled: json['isScheduled'] as bool? ?? false,
       scheduledTime: json['scheduledTime'] != null
-          ? DateTime.parse(json['scheduledTime'] as String)
+          ? DateTime.parse(json['scheduledTime'] as String).toLocal()
           : null,
       pickupWindow: json['pickupWindow'] != null
           ? PickupWindow.fromJson(json['pickupWindow'] as Map<String, dynamic>)

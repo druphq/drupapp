@@ -345,7 +345,7 @@ class BookedDelivery extends Equatable {
       fare: DeliveryFareDetails.fromJson(json['fare'] as Map<String, dynamic>),
       isScheduled: json['isScheduled'] as bool? ?? false,
       scheduledTime: json['scheduledTime'] != null
-          ? DateTime.parse(json['scheduledTime'] as String)
+          ? DateTime.parse(json['scheduledTime'] as String).toLocal()
           : null,
       status: json['status'] as String? ?? 'booked',
       paymentStatus: json['paymentStatus'] as String? ?? 'pending',
