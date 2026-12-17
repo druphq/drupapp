@@ -148,14 +148,26 @@ class RideDetailBottomsheet extends ConsumerWidget {
                             extra: {
                               'authorizationUrl': result!.authorizationUrl!,
                               'onPaymentComplete': () async {
-                                context.pop();
-                                await context.push(
+                                // Close the payment page and this sheet, or
+                                // backing out of ride details lands on this
+                                // stale sheet still asking for payment. The
+                                // sheet lives in the home ShellRoute's own
+                                // navigator, which go_router's pop() never
+                                // reaches, so close it through that navigator.
+                                // Grab what we need first: closing the sheet
+                                // disposes its context and ref.
+                                final router = GoRouter.of(context);
+                                final sheetNavigator = Navigator.of(context);
+                                final rideNotifier = ref.read(
+                                  rideNotifierProvider.notifier,
+                                );
+                                router.pop(); // payment page (root navigator)
+                                sheetNavigator.pop(); // this sheet
+                                await router.push(
                                   AppRoutes.rideDetailsRoute,
                                   extra: ride,
                                 );
-                                ref
-                                    .read(rideNotifierProvider.notifier)
-                                    .clearRoute();
+                                rideNotifier.clearRoute();
                               },
                             },
                           );
