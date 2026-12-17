@@ -20,9 +20,20 @@ class ApiService {
   /// Create ApiService with custom Dio instance
   ApiService.withDio(this._dio);
 
+  /// Ask to show notifications (Android 13+ and iOS block them until allowed).
+  /// The phone shows its prompt only once; later calls return the saved answer.
+  static Future<void> requestNotificationPermission() async {
+    try {
+      await FirebaseMessaging.instance.requestPermission();
+    } catch (e) {
+      debugPrint('Error requesting notification permission: $e');
+    }
+  }
+
   // Get FCM token from Firebase Cloud Messaging
   Future<String?> getFcmToken() async {
     try {
+      await requestNotificationPermission();
       final token = await FirebaseMessaging.instance.getToken();
       debugPrint('FCM Token: $token');
       return token;
