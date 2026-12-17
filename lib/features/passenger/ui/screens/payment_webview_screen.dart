@@ -43,9 +43,10 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
             if (mounted) setState(() => _isLoading = false);
           },
           onNavigationRequest: (NavigationRequest request) {
-            // Intercept callback URLs (e.g., Paystack redirect)
+            // Let our server's /payments/callback page load: it verifies the
+            // payment, then reports back through ridePayChannel above. Blocking
+            // it left a paid delivery showing "Make Payment".
             if (request.url.contains('paystack.co/close') ||
-                request.url.contains('callback') ||
                 request.url.contains('payment/verify')) {
               widget.onPaymentComplete();
               return NavigationDecision.prevent;

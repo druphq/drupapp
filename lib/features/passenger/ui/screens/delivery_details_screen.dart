@@ -665,15 +665,18 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
         .initializePayment(rideId: _delivery!.id, paymentMethod: 'card');
 
     if (result?.authorizationUrl != null && mounted) {
-      context.push(
+      await context.push(
         AppRoutes.paymentWebViewRoute,
         extra: {
           'authorizationUrl': result!.authorizationUrl!,
-          'onPaymentComplete': () async {
-            // In a real implementation, refresh delivery details here
+          'onPaymentComplete': () {
+            if (mounted) context.pop(); // close the payment page
           },
         },
       );
+      // However the payment page closed (paid, X, back), reload: the payment
+      // may have gone through even if the page never reported it.
+      if (mounted) await _fetchDelivery();
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(

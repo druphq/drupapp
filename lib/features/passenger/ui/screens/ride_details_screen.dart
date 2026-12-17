@@ -742,15 +742,18 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
         .initializePayment(rideId: _ride!.id, paymentMethod: 'card');
 
     if (result?.authorizationUrl != null && mounted) {
-      context.push(
+      await context.push(
         AppRoutes.paymentWebViewRoute,
         extra: {
           'authorizationUrl': result!.authorizationUrl!,
-          'onPaymentComplete': () async {
-            await _fetchRide();
+          'onPaymentComplete': () {
+            if (mounted) context.pop(); // close the payment page
           },
         },
       );
+      // However the payment page closed (paid, X, back), reload: the payment
+      // may have gone through even if the page never reported it.
+      if (mounted) await _fetchRide();
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
