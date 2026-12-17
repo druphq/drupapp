@@ -1,3 +1,4 @@
+import 'package:drup/utils/api_time.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_colors.dart';
@@ -74,9 +75,7 @@ class _DriverRideDetailScreenState
   double _num(dynamic v) => (v is num ? v.toDouble() : 0.0);
 
   DateTime get _createdAt =>
-      DateTime.tryParse(
-        (_ride['createdAt'] ?? _ride['created_at'] ?? '').toString(),
-      ) ??
+      parseApiTime(_ride['createdAt'] ?? _ride['created_at']) ??
       DateTime.now();
 
   String get _vehicleType =>

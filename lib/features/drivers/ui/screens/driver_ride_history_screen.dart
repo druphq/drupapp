@@ -1,3 +1,4 @@
+import 'package:drup/utils/api_time.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
@@ -95,8 +96,8 @@ class _DriverRideHistoryScreenState
   }
 
   DateTime _parseDate(Map<String, dynamic> r) {
-    final raw = r['createdAt'] ?? r['created_at'] ?? r['updatedAt'] ?? '';
-    return DateTime.tryParse(raw.toString()) ?? DateTime.now();
+    final raw = r['createdAt'] ?? r['created_at'] ?? r['updatedAt'];
+    return parseApiTime(raw) ?? DateTime.now();
   }
 
   // ---------------------------------------------------------------------------
