@@ -9,40 +9,67 @@ import '../../features/passenger/model/location_model.dart';
 class GoogleMapsService {
   final String _apiKey = AppConstants.googleMapsApiKey;
 
-  /// Get directions between two locations
+  static const _routesUrl =
+      'https://routes.googleapis.com/directions/v2:computeRoutes';
+  static const _placesBase = 'https://places.googleapis.com/v1';
+
+  /// Fields we read from a Places API (New) place.
+  static const _placeFields =
+      'id,displayName,formattedAddress,addressComponents,location,types';
+
+  Map<String, String> _headers(String fieldMask) => {
+    'Content-Type': 'application/json',
+    'X-Goog-Api-Key': _apiKey,
+    'X-Goog-FieldMask': fieldMask,
+  };
+
+  /// Get driving directions between two locations (Routes API).
   Future<Map<String, dynamic>?> getDirections(
     LocationModel origin,
     LocationModel destination,
   ) async {
     try {
-      final url = Uri.parse(
-        'https://maps.googleapis.com/maps/api/directions/json?'
-        'origin=${origin.latitude},${origin.longitude}&'
-        'destination=${destination.latitude},${destination.longitude}&'
-        'key=$_apiKey',
+      Map<String, dynamic> waypoint(LocationModel l) => {
+        'location': {
+          'latLng': {'latitude': l.latitude, 'longitude': l.longitude},
+        },
+      };
+
+      final response = await http.post(
+        Uri.parse(_routesUrl),
+        headers: _headers(
+          'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline',
+        ),
+        body: json.encode({
+          'origin': waypoint(origin),
+          'destination': waypoint(destination),
+          'travelMode': 'DRIVE',
+        }),
       );
 
-      final response = await http.get(url);
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-
-        if (data['status'] == 'OK' && data['routes'].isNotEmpty) {
-          final route = data['routes'][0];
-          final leg = route['legs'][0];
-
-          return {
-            'distance': leg['distance']['value'] / 1000, // km
-            'duration': leg['duration']['value'] / 60, // minutes
-            'polylinePoints': route['overview_polyline']['points'],
-            'startAddress': leg['start_address'],
-            'endAddress': leg['end_address'],
-          };
-        }
+      if (response.statusCode != 200) {
+        debugPrint('Routes API error ${response.statusCode}: ${response.body}');
+        return null;
       }
-      return null;
+
+      final routes = json.decode(response.body)['routes'] as List?;
+      if (routes == null || routes.isEmpty) return null;
+      final route = routes[0];
+
+      // Duration comes back as a string like "1234s".
+      final seconds =
+          int.tryParse(
+            (route['duration'] ?? '0s').toString().replaceAll('s', ''),
+          ) ??
+          0;
+
+      return {
+        'distance': (route['distanceMeters'] ?? 0) / 1000, // km
+        'duration': seconds / 60, // minutes
+        'polylinePoints': route['polyline']?['encodedPolyline'],
+      };
     } catch (e) {
-      print('Error getting directions: $e');
+      debugPrint('Error getting directions: $e');
       return null;
     }
   }
@@ -55,7 +82,7 @@ class GoogleMapsService {
           .map((point) => LatLng(point.latitude, point.longitude))
           .toList();
     } catch (e) {
-      print('Error decoding polyline: $e');
+      debugPrint('Error decoding polyline: $e');
       return [];
     }
   }
@@ -80,7 +107,7 @@ class GoogleMapsService {
       }
       return null;
     } catch (e) {
-      print('Error getting address: $e');
+      debugPrint('Error getting address: $e');
       return null;
     }
   }
@@ -131,46 +158,79 @@ class GoogleMapsService {
       }
       return {'name': null, 'address': null};
     } catch (e) {
-      print('Error getting location details: $e');
+      debugPrint('Error getting location details: $e');
       return {'name': null, 'address': null};
     }
+  }
+
+  /// Text Search (Places API New). Returns raw place objects.
+  Future<List<Map<String, dynamic>>> _textSearch(
+    String query, {
+    String? includedType,
+    int pageSize = 20,
+  }) async {
+    final response = await http.post(
+      Uri.parse('$_placesBase/places:searchText'),
+      headers: _headers(
+        _placeFields.split(',').map((f) => 'places.$f').join(','),
+      ),
+      body: json.encode({
+        'textQuery': query,
+        'regionCode': 'ng',
+        'pageSize': pageSize,
+        if (includedType != null) ...{
+          'includedType': includedType,
+          'strictTypeFiltering': true,
+        },
+      }),
+    );
+
+    if (response.statusCode != 200) {
+      debugPrint(
+        'Places text search error ${response.statusCode}: ${response.body}',
+      );
+      return [];
+    }
+    final places = json.decode(response.body)['places'] as List?;
+    return places?.cast<Map<String, dynamic>>() ?? [];
+  }
+
+  /// Convert a Places API (New) place into the map shape the app uses.
+  Map<String, dynamic> _toResult(Map<String, dynamic> place) {
+    final types = (place['types'] as List?) ?? const [];
+    return {
+      'name': place['displayName']?['text'],
+      'address': normalizeAddressComponents(
+        (place['addressComponents'] as List?) ?? const [],
+      ),
+      'latitude': place['location']?['latitude'],
+      'longitude': place['location']?['longitude'],
+      'placeId': place['id'],
+      'type': types.contains('airport') ? 'airport' : 'address',
+    };
   }
 
   /// Search places by query
   Future<List<Map<String, dynamic>>> searchPlaces(String query) async {
     try {
-      final url = Uri.parse(
-        'https://maps.googleapis.com/maps/api/place/textsearch/json?'
-        'query=$query&'
-        'key=$_apiKey',
-      );
-
-      final response = await http.get(url);
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-
-        if (data['status'] == 'OK') {
-          return List<Map<String, dynamic>>.from(
-            data['results'].map(
-              (place) => {
-                'name': place['name'],
-                'address': place['formatted_address'],
-                'latitude': place['geometry']['location']['lat'],
-                'longitude': place['geometry']['location']['lng'],
-              },
-            ),
-          );
-        }
-      }
-      return [];
+      final places = await _textSearch(query);
+      return places
+          .map(
+            (place) => {
+              'name': place['displayName']?['text'],
+              'address': place['formattedAddress'],
+              'latitude': place['location']?['latitude'],
+              'longitude': place['location']?['longitude'],
+            },
+          )
+          .toList();
     } catch (e) {
-      print('Error searching places: $e');
+      debugPrint('Error searching places: $e');
       return [];
     }
   }
 
-  /// Search for places in Nigeria using Place Autocomplete API
+  /// Search for places in Nigeria using Autocomplete (Places API New)
   Future<List<Map<String, dynamic>>> searchNigerianAddresses(
     String query, {
     LocationModel? userLocation,
@@ -178,56 +238,44 @@ class GoogleMapsService {
     try {
       if (query.trim().isEmpty) return [];
 
-      // Build the autocomplete URL with proper parameters
-      final queryParams = {
+      final body = <String, dynamic>{
         'input': query,
-        'key': _apiKey,
-        'components': 'country:ng',
-        'types': 'geocode|establishment',
+        'includedRegionCodes': ['ng'],
+        // Bias results within 50km of the user (improves relevance)
+        if (userLocation != null)
+          'locationBias': {
+            'circle': {
+              'center': {
+                'latitude': userLocation.latitude,
+                'longitude': userLocation.longitude,
+              },
+              'radius': 50000.0,
+            },
+          },
       };
 
-      // Add location bias if user location is available (improves relevance)
-      if (userLocation != null) {
-        queryParams['location'] =
-            '${userLocation.latitude},${userLocation.longitude}';
-        // Bias results within 50km radius (in meters)
-        queryParams['radius'] = '50000';
-      }
-
-      final url = Uri.https(
-        'maps.googleapis.com',
-        '/maps/api/place/autocomplete/json',
-        queryParams,
+      final response = await http.post(
+        Uri.parse('$_placesBase/places:autocomplete'),
+        headers: _headers('suggestions.placePrediction.placeId'),
+        body: json.encode(body),
       );
 
-      final response = await http.get(url);
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-
-        if (data['status'] == 'OK') {
-          final predictions = data['predictions'] as List;
-
-          // Fetch place details for all predictions concurrently
-          final detailsFutures = predictions.map(
-            (prediction) => _getPlaceDetails(prediction['place_id'] as String),
-          );
-          final detailsResults = await Future.wait(detailsFutures);
-
-          // Filter out null results and return
-          return detailsResults
-              .where((details) => details != null)
-              .cast<Map<String, dynamic>>()
-              .toList();
-        }
-
-        // Handle ZERO_RESULTS gracefully
-        if (data['status'] == 'ZERO_RESULTS') {
-          return [];
-        }
+      if (response.statusCode != 200) {
+        debugPrint(
+          'Places autocomplete error ${response.statusCode}: ${response.body}',
+        );
+        return [];
       }
 
-      return [];
+      final suggestions =
+          (json.decode(response.body)['suggestions'] as List?) ?? const [];
+      final placeIds = suggestions
+          .map((s) => s['placePrediction']?['placeId'] as String?)
+          .whereType<String>();
+
+      // Fetch place details for all predictions concurrently
+      final detailsResults = await Future.wait(placeIds.map(_getPlaceDetails));
+      return detailsResults.whereType<Map<String, dynamic>>().toList();
     } catch (e, stackTrace) {
       debugPrint('Error searching Nigerian addresses: $e\n$stackTrace');
       return [];
@@ -239,46 +287,15 @@ class GoogleMapsService {
     String query,
   ) async {
     try {
-      // Add "airport Nigeria" to the query to ensure we get Nigerian airports
       final searchQuery = query.isEmpty
           ? 'airport Nigeria'
           : '$query airport Nigeria';
-
-      final url = Uri.parse(
-        'https://maps.googleapis.com/maps/api/place/textsearch/json?'
-        'query=${Uri.encodeComponent(searchQuery)}&'
-        'type=airport&'
-        'region=ng&'
-        'key=$_apiKey',
+      final places = await _textSearch(
+        searchQuery,
+        includedType: 'airport',
+        pageSize: 5,
       );
-
-      final response = await http.get(url);
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-
-        if (data['status'] == 'OK') {
-          // Limit to 5 results and extract only place IDs
-          final placeIds = (data['results'] as List)
-              .take(5)
-              .map((place) => place['place_id'] as String)
-              .toList();
-
-          // Fetch all place details concurrently
-          final detailsFutures = placeIds.map(
-            (placeId) => _getPlaceDetails(placeId),
-          );
-          final detailsResults = await Future.wait(detailsFutures);
-
-          // Filter out null results and return
-          return detailsResults
-              .where((details) => details != null)
-              .cast<Map<String, dynamic>>()
-              .toList();
-        }
-      }
-
-      return [];
+      return places.map(_toResult).toList();
     } catch (e, stackTrace) {
       debugPrint('Error searching Nigerian airports: $e\n$stackTrace');
       return [];
@@ -288,83 +305,32 @@ class GoogleMapsService {
   /// Load all Nigerian airports
   Future<List<Map<String, dynamic>>> loadNigerianAirports() async {
     try {
-      final url = Uri.parse(
-        'https://maps.googleapis.com/maps/api/place/textsearch/json?'
-        'query=${Uri.encodeComponent('airport Nigeria')}&'
-        'type=airport&'
-        'region=ng&'
-        'key=$_apiKey',
+      final places = await _textSearch(
+        'airport Nigeria',
+        includedType: 'airport',
       );
-
-      final response = await http.get(url);
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-
-        if (data['status'] == 'OK') {
-          // Get all place IDs
-          final placeIds = (data['results'] as List)
-              .map((place) => place['place_id'] as String)
-              .toList();
-
-          // Fetch all place details concurrently
-          final detailsFutures = placeIds.map(
-            (placeId) => _getPlaceDetails(placeId),
-          );
-          final detailsResults = await Future.wait(detailsFutures);
-
-          // Filter out null results and return
-          return detailsResults
-              .where((details) => details != null)
-              .cast<Map<String, dynamic>>()
-              .toList();
-        }
-      }
-
-      return [];
+      return places.map(_toResult).toList();
     } catch (e, stackTrace) {
       debugPrint('Error loading Nigerian airports: $e\n$stackTrace');
       return [];
     }
   }
 
-  /// Get detailed information for a place using Place Details API
+  /// Get detailed information for a place (Place Details, Places API New)
   Future<Map<String, dynamic>?> _getPlaceDetails(String placeId) async {
     try {
-      final url = Uri.parse(
-        'https://maps.googleapis.com/maps/api/place/details/json?'
-        'place_id=$placeId&'
-        'fields=name,address_components,geometry,types&'
-        'key=$_apiKey',
+      final response = await http.get(
+        Uri.parse('$_placesBase/places/$placeId'),
+        headers: _headers(_placeFields),
       );
 
-      final response = await http.get(url);
-
-      if (response.statusCode == 200) {
-        final data = json.decode(response.body);
-
-        if (data['status'] == 'OK') {
-          final result = data['result'];
-          final addressComponents = result['address_components'] as List;
-          final normalizedAddress = normalizeAddressComponents(
-            addressComponents,
-          );
-
-          return {
-            'name': result['name'],
-            'address': normalizedAddress,
-            'latitude': result['geometry']['location']['lat'],
-            'longitude': result['geometry']['location']['lng'],
-            'placeId': placeId,
-            'type':
-                result['types'] != null &&
-                    (result['types'] as List).contains('airport')
-                ? 'airport'
-                : 'address',
-          };
-        }
+      if (response.statusCode != 200) {
+        debugPrint(
+          'Place details error ${response.statusCode}: ${response.body}',
+        );
+        return null;
       }
-      return null;
+      return _toResult(json.decode(response.body) as Map<String, dynamic>);
     } catch (e) {
       debugPrint('Error fetching place details for $placeId: $e');
       return null;
@@ -378,14 +344,16 @@ class GoogleMapsService {
     String? country;
 
     for (final c in components) {
-      final types = List<String>.from(c['types']);
+      final types = List<String>.from(c['types'] ?? const []);
+      // Places API (New) uses longText; Geocoding uses long_name.
+      final name = (c['longText'] ?? c['long_name']) as String?;
 
       if (types.contains('locality')) {
-        city = c['long_name'];
+        city = name;
       } else if (types.contains('administrative_area_level_1')) {
-        state = c['long_name'];
+        state = name;
       } else if (types.contains('country')) {
-        country = c['long_name'];
+        country = name;
       }
     }
 
@@ -424,7 +392,7 @@ class GoogleMapsService {
       }
       return [];
     } catch (e) {
-      print('Error getting route polyline: $e');
+      debugPrint('Error getting route polyline: $e');
       return [];
     }
   }

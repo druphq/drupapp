@@ -76,7 +76,7 @@ class DeliveryConfirmationBottomSheet extends ConsumerWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '${formatDistance(deliveryEstimate?.distanceKm ?? 0)}, ${formatDuration(deliveryEstimate?.durationMinutes ?? 0)}',
+                        '${formatDistance((deliveryEstimate?.estimatedDistance ?? 0).toDouble())}, ${formatDuration(deliveryEstimate?.estimatedDuration ?? 0)}',
                         style: TextStyles.t1.copyWith(
                           fontSize: FontSizes.s18,
                           fontWeight: FontWeight.w700,

@@ -77,7 +77,7 @@ class RideConfirmationBottomSheet extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        '${formatDistance(estimate?.distanceKm ?? 0)}, ${formatDuration(estimate?.durationMinutes ?? 0)}',
+                        '${formatDistance((estimate?.estimatedDistance ?? 0).toDouble())}, ${formatDuration(estimate?.estimatedDuration ?? 0)}',
                         style: TextStyles.t1.copyWith(
                           fontSize: FontSizes.s18,
                           fontWeight: FontWeight.w700,
