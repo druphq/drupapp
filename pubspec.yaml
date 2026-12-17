@@ -1,7 +1,7 @@
 name: drup
 description: "A ride-hailing mobile application with Google Maps integration."
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.9.2
