@@ -61,33 +61,21 @@ class _PickRideLocationScreenState
   }
 
   void _setCurrentLocationBtnVisiblity() {
-    final userState = ref.read(userNotifierProvider);
-    final address = userState.currentLocation!.name;
-    _pickupController.addListener(() {
-      setState(() {
-        if ((_pickupController.text.isNotEmpty &&
-                _pickupController.text == address) ||
-            (_dropoffController.text.isNotEmpty &&
-                _dropoffController.text == address)) {
-          _showCurrentLocationBtn = false;
-        } else {
-          _showCurrentLocationBtn = true;
-        }
-      });
-    });
+    void update() {
+      // Read it each time: there is no current location while location is off
+      // or not yet found, and it can arrive after this screen opens.
+      final address = ref.read(userNotifierProvider).currentLocation?.name;
+      final isInUse =
+          (_pickupController.text.isNotEmpty &&
+              _pickupController.text == address) ||
+          (_dropoffController.text.isNotEmpty &&
+              _dropoffController.text == address);
+      // Hide the button when there is no location to use: tapping it would do nothing.
+      setState(() => _showCurrentLocationBtn = address != null && !isInUse);
+    }
 
-    _dropoffController.addListener(() {
-      setState(() {
-        if ((_pickupController.text.isNotEmpty &&
-                _pickupController.text == address) ||
-            (_dropoffController.text.isNotEmpty &&
-                _dropoffController.text == address)) {
-          _showCurrentLocationBtn = false;
-        } else {
-          _showCurrentLocationBtn = true;
-        }
-      });
-    });
+    _pickupController.addListener(update);
+    _dropoffController.addListener(update);
   }
 
   // If the selected location matches either pickup or dropoff, we want to hide it from recent locations list.
