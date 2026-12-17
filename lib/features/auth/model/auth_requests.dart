@@ -58,12 +58,17 @@ class GoogleData extends Equatable {
   final String? lastName;
   final String? profileImage;
 
+  /// The Google ID token. The server checks it with Google and takes the
+  /// person's Google details from it, never from the fields above.
+  final String? idToken;
+
   const GoogleData({
     required this.googleId,
     required this.email,
     this.firstName,
     this.lastName,
     this.profileImage,
+    this.idToken,
   });
 
   factory GoogleData.fromJson(Map<String, dynamic> json) {
@@ -91,6 +96,7 @@ class GoogleData extends Equatable {
     firstName,
     lastName,
     profileImage,
+    idToken,
   ];
 }
 
@@ -111,7 +117,7 @@ class GoogleCompleteRequest extends Equatable {
   Map<String, dynamic> toJson() => {
     'phoneNumber': phoneNumber,
     'otp': otp,
-    'googleData': googleData.toJson(),
+    if (googleData.idToken != null) 'idToken': googleData.idToken,
     if (deviceToken != null) 'deviceToken': deviceToken,
   };
 

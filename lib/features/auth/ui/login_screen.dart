@@ -123,8 +123,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
               'phoneNumber': phone,
               'isGoogleSignIn': true,
               'googleData': {
-                'googleId':
-                    googleResult.idToken, // Using idToken as googleId for now
+                'idToken': googleResult.idToken,
+                'googleId': '',
                 'email': googleResult.email,
                 'firstName': googleResult.firstName,
                 'lastName': googleResult.lastName,

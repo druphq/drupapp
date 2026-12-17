@@ -127,6 +127,7 @@ class AppScreens {
           firstName: googleDataMap['firstName'] as String?,
           lastName: googleDataMap['lastName'] as String?,
           profileImage: googleDataMap['profileImage'] as String?,
+          idToken: googleDataMap['idToken'] as String?,
         );
       }
 
