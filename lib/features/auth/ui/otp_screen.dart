@@ -127,8 +127,11 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
     if (!mounted) return;
     if (!switched) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Your driver account is currently suspended.'),
+        SnackBar(
+          content: Text(
+            ref.read(driverNotifierProvider).errorMessage ??
+                DriverNotifier.switchRoleRetryMessage,
+          ),
         ),
       );
       context.go(AppRoutes.homeRoute);

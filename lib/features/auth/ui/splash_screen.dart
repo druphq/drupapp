@@ -141,10 +141,13 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       return context.go(AppRoutes.verifyDriverRoute);
       ////////////////
     } else {
-      // Switch failed (suspended/banned) — fall back to passenger
+      // Switch failed — say why, then fall back to passenger
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Your driver account is currently suspended.'),
+        SnackBar(
+          content: Text(
+            ref.read(driverNotifierProvider).errorMessage ??
+                DriverNotifier.switchRoleRetryMessage,
+          ),
         ),
       );
       context.go(AppRoutes.homeRoute);

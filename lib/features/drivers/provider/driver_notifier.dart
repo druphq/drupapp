@@ -238,16 +238,28 @@ class DriverNotifier extends StateNotifier<DriverState> {
         return true;
       }
 
+      // The server explains a refusal in plain words (not approved yet,
+      // suspended). Anything else, such as no connection, gets a retry message.
+      final refused =
+          (response.statusCode ?? 0) >= 400 && (response.statusCode ?? 0) < 500;
       state = state.copyWith(
-        errorMessage: response.message ?? 'Failed to switch role',
+        errorMessage: refused && (response.message ?? '').isNotEmpty
+            ? response.message
+            : switchRoleRetryMessage,
         isLoading: false,
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(
+        errorMessage: switchRoleRetryMessage,
+        isLoading: false,
+      );
       return false;
     }
   }
+
+  static const switchRoleRetryMessage =
+      "We couldn't switch modes right now. Please check your connection and try again.";
 
   // ===========================================================================
   // 2. DRIVER PROFILE

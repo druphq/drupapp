@@ -325,6 +325,14 @@ class Driver {
     };
   }
 
+  /// The server sends the photo as `{url, publicId}`. Reading it as text threw,
+  /// which made switching to driver mode fail with a "suspended" message.
+  static String? _photoUrl(Object? raw) => switch (raw) {
+    String url when url.isNotEmpty => url,
+    {'url': String url} when url.isNotEmpty => url,
+    _ => null,
+  };
+
   factory Driver.fromJson(Map<String, dynamic> json) {
     // Handle currentLocation which may be GeoJSON format from API
     LocationModel? location;
@@ -351,7 +359,7 @@ class Driver {
       phone: json['phone'] as String? ?? '',
       email: json['email'] as String?,
       dateOfBirth: json['dateOfBirth'] as String?,
-      profilePhoto: json['profilePhoto'] as String?,
+      profilePhoto: _photoUrl(json['profilePhoto']),
       status: json['status'] as String?,
       profileStatus: json['profileStatus'] as String?,
       isOnline: json['isOnline'] as bool? ?? false,
