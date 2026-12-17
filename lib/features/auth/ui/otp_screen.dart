@@ -121,6 +121,20 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
     final driverNotifier = ref.read(driverNotifierProvider.notifier);
     if (!mounted) return;
 
+    // Sign in gives a passenger session. Switch to a driver session, as the
+    // splash screen does, or the server refuses driver actions like going online.
+    final switched = await driverNotifier.switchRole(AppStrings.driverRole);
+    if (!mounted) return;
+    if (!switched) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Your driver account is currently suspended.'),
+        ),
+      );
+      context.go(AppRoutes.homeRoute);
+      return;
+    }
+
     userRepo.storeUserMode(AppStrings.driverMode);
 
     if (status == DriverApplicationStatus.approved ||

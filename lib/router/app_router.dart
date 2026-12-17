@@ -28,11 +28,20 @@ final routerProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = RouterRefreshNotifier(ref);
 
   // Initial location is always splash - it will handle mode-based navigation
-  return GoRouter(
+  late final GoRouter router;
+  router = GoRouter(
     initialLocation: AppRoutes.splashRoute,
     navigatorKey: rootNavigator,
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
+      // The code screen sits on top of login and picks the right home itself
+      // once sign in succeeds. Redirecting here closed it first, so drivers
+      // never had their status loaded and were shown as pending verification.
+      final top = router.routerDelegate.currentConfiguration.lastOrNull;
+      if (top?.matchedLocation == AppRoutes.otpRoute) {
+        return null;
+      }
+
       final isLoggedIn = ref.read(isLoggedInProvider);
       final isDriver = ref.read(isDriverProvider);
       final user = ref.read(userNotifierProvider).user;
@@ -123,5 +132,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       AppScreens.rideRequestDetailRoute,
     ],
   );
+  return router;
 });
 
