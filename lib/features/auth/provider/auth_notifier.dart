@@ -3,7 +3,9 @@ import '../../passenger/model/user.dart';
 import '../../../data/services/auth_service.dart';
 import '../repository/auth_repository.dart';
 import '../model/auth.dart';
+import '../../../di/notifiers.dart';
 import '../../../di/providers.dart';
+import '../../drivers/provider/driver_notifier.dart';
 
 class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   final Ref ref;
@@ -148,11 +150,22 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
       final authService = ref.read(authServiceProvider);
       await authService.signOutGoogle();
 
+      _forgetSignedInPerson();
       state = const AsyncData(null);
     } catch (e) {
       // Even if API call fails, clear local state
+      _forgetSignedInPerson();
       state = const AsyncData(null);
     }
+  }
+
+  /// Drop everything kept in memory for the person signing out. Otherwise the
+  /// next person to sign in saw it, such as the last driver's name in the
+  /// driver menu, and the last driver's location and ride polling kept running.
+  void _forgetSignedInPerson() {
+    ref.invalidate(userNotifierProvider);
+    ref.invalidate(rideNotifierProvider);
+    ref.invalidate(driverNotifierProvider);
   }
 
   /// Save the profile. Returns true when the server already emailed a verification
