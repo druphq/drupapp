@@ -224,9 +224,11 @@ class DriverNotifier extends StateNotifier<DriverState> {
   /// Caches tokens & user, and sets driver state from the response
   Future<bool> switchRole(String role) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
+    lastSwitchRoleStatus = null;
     try {
       final repo = ref.read(driverRepositoryProvider);
       final response = await repo.switchRole(role);
+      lastSwitchRoleStatus = response.statusCode;
 
       if (response.success && response.data != null) {
         final data = response.data!;
@@ -257,6 +259,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       return false;
     }
   }
+
+  /// The server's status code for the last failed switch, or null when there
+  /// was no answer (for example no connection).
+  int? lastSwitchRoleStatus;
 
   static const switchRoleRetryMessage =
       "We couldn't switch modes right now. Please check your connection and try again.";

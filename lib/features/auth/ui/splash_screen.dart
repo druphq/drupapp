@@ -86,12 +86,23 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       if (mounted) context.go(AppRoutes.homeRoute);
       //////////////////
     } else {
-      // Switch failed (suspended/banned) — log out and route to login
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Your account is currently suspended.')),
+        SnackBar(
+          content: Text(
+            ref.read(driverNotifierProvider).errorMessage ??
+                DriverNotifier.switchRoleRetryMessage,
+          ),
+        ),
       );
-      await ref.read(authNotifierProvider.notifier).logout();
-      if (mounted) context.go(AppRoutes.loginRoute);
+      // Only sign out when the server says the account is blocked or the
+      // session is no longer valid. A dropped connection used to sign people out.
+      final refusedStatus = driverNotifier.lastSwitchRoleStatus;
+      if (refusedStatus == 401 || refusedStatus == 403) {
+        await ref.read(authNotifierProvider.notifier).logout();
+        if (mounted) context.go(AppRoutes.loginRoute);
+      } else {
+        context.go(AppRoutes.homeRoute);
+      }
     }
 
     // final driverNotifier = ref.read(driverNotifierProvider.notifier);
