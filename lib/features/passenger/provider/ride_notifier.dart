@@ -10,6 +10,7 @@ import '../../drivers/model/ride_request.dart';
 import '../model/location_model.dart';
 import '../repository/ride_repository.dart';
 import '../../../di/providers.dart';
+import '../../../network/api_exceptions.dart' show plainErrorMessage;
 
 class RideState {
   final Ride? currentRide;
@@ -311,7 +312,7 @@ class RideNotifier extends StateNotifier<RideState> {
       }
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString());
+      state = state.copyWith(errorMessage: plainErrorMessage(e));
       return false;
     }
   }
@@ -369,7 +370,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -425,7 +426,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -487,7 +488,7 @@ class RideNotifier extends StateNotifier<RideState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -545,7 +546,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return null;
     }
   }
@@ -615,7 +616,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return null;
     }
   }
@@ -646,7 +647,7 @@ class RideNotifier extends StateNotifier<RideState> {
       state = state.copyWith(currentRequest: request, isLoading: false);
       return true;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -681,7 +682,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return null;
     }
   }
@@ -709,7 +710,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return null;
     }
   }
@@ -734,7 +735,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -764,7 +765,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -791,7 +792,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -827,7 +828,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -854,7 +855,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -878,7 +879,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return null;
     }
   }
@@ -916,7 +917,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -946,7 +947,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -969,7 +970,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return null;
     }
   }
@@ -998,7 +999,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -1031,7 +1032,7 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -1047,7 +1048,7 @@ class RideNotifier extends StateNotifier<RideState> {
       await _repository.completeRide(rideId);
       state = RideState();
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 

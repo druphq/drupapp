@@ -1,3 +1,6 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+
 /// Base class for all API exceptions
 abstract class ApiException implements Exception {
   final String message;
@@ -84,4 +87,25 @@ class ServiceUnavailableException extends ApiException {
 /// Unknown/generic exception
 class UnknownException extends ApiException {
   const UnknownException({required super.message, super.statusCode});
+}
+
+/// Shown when an error has no plain words of its own.
+const plainErrorFallback = 'Something went wrong. Please try again.';
+
+/// Turns any caught error into words a person can read.
+///
+/// Network failures already carry friendly words from the error interceptor,
+/// so those are kept. Anything else (a parsing error, a bug) would leak code
+/// words like "is not a subtype of type 'String?' in type cast", so it gets
+/// the fallback, and the raw error goes to the debug log only.
+String plainErrorMessage(Object error) {
+  final api = switch (error) {
+    ApiException e => e,
+    DioException(error: ApiException e) => e,
+    _ => null,
+  };
+  if (api != null && api.message.trim().isNotEmpty) return api.message;
+
+  debugPrint('Unexpected error: $error');
+  return plainErrorFallback;
 }
