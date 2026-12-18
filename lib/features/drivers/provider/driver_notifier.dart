@@ -4,6 +4,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../di/providers.dart';
+import '../../../network/api_exceptions.dart' show plainErrorMessage;
 import '../../../network/socket_models.dart';
 import '../../passenger/model/location_model.dart';
 import '../model/driver.dart';
@@ -192,7 +193,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -216,7 +217,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -295,7 +296,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         isLoading: false,
       );
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -334,7 +335,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -364,7 +365,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -423,7 +424,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       }
       state = state.copyWith(isLoading: false);
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -468,7 +469,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -502,7 +503,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString());
+      state = state.copyWith(errorMessage: plainErrorMessage(e));
       return false;
     }
   }
@@ -548,7 +549,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -590,7 +591,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -741,7 +742,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -782,7 +783,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -808,7 +809,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -830,7 +831,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -852,7 +853,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -898,7 +899,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -920,7 +921,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -942,7 +943,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -970,7 +971,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -992,7 +993,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -1018,7 +1019,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -1041,7 +1042,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         state = state.copyWith(clearActiveRide: true, isLoading: false);
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -1074,7 +1075,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         state = state.copyWith(isLoading: false);
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -1111,7 +1112,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         state = state.copyWith(isLoading: false);
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -1138,7 +1139,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -1159,7 +1160,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         state = state.copyWith(isLoading: false);
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
   }
 
@@ -1191,7 +1192,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
@@ -1267,7 +1268,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: e.toString(), isLoading: false);
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
   }
