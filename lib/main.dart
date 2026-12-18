@@ -1,10 +1,18 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shorebird_code_push/shorebird_code_push.dart';
 
+import 'core/notifications/push_notifications.dart';
+import 'di/notifiers.dart';
+import 'features/auth/provider/auth_notifier.dart';
+import 'features/drivers/provider/driver_notifier.dart';
 import 'theme/app_theme.dart';
 import 'router/app_router.dart';
 
@@ -48,11 +56,45 @@ Future<void> _installShorebirdPatch() async {
   }
 }
 
-class DrupApp extends ConsumerWidget {
+class DrupApp extends ConsumerStatefulWidget {
   const DrupApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DrupApp> createState() => _DrupAppState();
+}
+
+class _DrupAppState extends ConsumerState<DrupApp> {
+  StreamSubscription<String>? _tokenRefresh;
+
+  @override
+  void initState() {
+    super.initState();
+    PushNotifications.init(open: (route) => ref.read(routerProvider).push(route));
+
+    // Firebase can replace the push token at any time. Send the new one, or
+    // pushes stop reaching this phone until the next sign in.
+    _tokenRefresh = FirebaseMessaging.instance.onTokenRefresh.listen((token) {
+      final deviceType = Platform.isIOS ? 'ios' : 'android';
+      if (ref.read(isDriverMode)) {
+        ref
+            .read(driverNotifierProvider.notifier)
+            .updateDeviceToken(token, deviceType: deviceType);
+      } else {
+        ref
+            .read(userNotifierProvider.notifier)
+            .updateDeviceToken(token, deviceType);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _tokenRefresh?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
 
     return MaterialApp.router(

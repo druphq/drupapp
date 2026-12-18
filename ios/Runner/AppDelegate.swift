@@ -10,6 +10,11 @@ import GoogleMaps
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
+
+    // Let the app delegate answer notification events and pass them to every
+    // plugin. Without this, Firebase Messaging and local notifications compete
+    // and a tap on a push opened nothing.
+    UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
     
     // Load API key from Config.plist
     if let path = Bundle.main.path(forResource: "Config", ofType: "plist"),

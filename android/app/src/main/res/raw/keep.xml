@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Keep the ride request ring tone: notification channels refer to it by name,
+     so the release build's resource shrinker cannot see that it is used. -->
+<resources xmlns:tools="http://schemas.android.com/tools"
+    tools:keep="@raw/ride_request" />

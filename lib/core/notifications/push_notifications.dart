@@ -1,0 +1,171 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+
+import '../../router/app_routes.dart';
+
+/// Ride requests ring and vibrate hard. The server sends these on this channel.
+const rideRequestChannelId = 'drup_ride_requests';
+
+/// Every other ride update: the phone's normal sound and vibration.
+const defaultChannelId = 'drup_default';
+
+/// Name of the ring tone: res/raw/ride_request.wav on Android, and
+/// ride_request.wav in the iOS app bundle. The server names it too.
+const rideRequestSound = 'ride_request';
+
+/// Push types that are a driver being offered a ride right now.
+const _ringingTypes = {'ride_new', 'scheduled_ride_urgent'};
+
+/// The channel a push belongs on, from the `type` the server puts in its data.
+String channelIdFor(Map<String, dynamic> data) =>
+    _ringingTypes.contains(data['type']) ? rideRequestChannelId : defaultChannelId;
+
+/// The screen a tap on a push opens, or null to just open the app.
+String? routeFor(Map<String, dynamic> data) => switch (data['type']) {
+  'ride_new' ||
+  'ride_scheduled' ||
+  'scheduled_ride_broadcast' ||
+  'scheduled_ride_urgent' => AppRoutes.driverRideRequestsRoute,
+  'driver_approved' => AppRoutes.driverHomeRoute,
+  // A passenger cancelled: tell the driver on their home screen.
+  'ride_cancelled' when data['cancelledBy'] == 'user' => AppRoutes.driverHomeRoute,
+  'ride_matched' || 'driver_arrived' || 'ride_started' => AppRoutes.rideStatusRoute,
+  'ride_completed' ||
+  'ride_cancelled' ||
+  'payment_success' => AppRoutes.rideHistoryRoute,
+  _ => null,
+};
+
+/// Shows pushes with sound and vibration, in every app state, for both
+/// passenger and driver mode.
+///
+/// - App closed or in the background: the phone shows the push itself, on the
+///   channel the server names. The channels below give it its sound and
+///   vibration.
+/// - App open: Firebase does not show pushes. On Android this shows it as a
+///   local notification on the same channel. On iOS Firebase is told to show
+///   it, so it is never shown twice.
+/// - Tap: opens the screen from [routeFor].
+class PushNotifications {
+  PushNotifications._();
+
+  static final _local = FlutterLocalNotificationsPlugin();
+
+  /// Long buzz, pause, repeated, so a ride request is felt in a pocket.
+  static final _ringVibration = Int64List.fromList([
+    0, 800, 400, 800, 400, 800, 400, 800,
+  ]);
+
+  /// Android FLAG_INSISTENT: repeat the sound until the driver looks.
+  static final _insistent = Int32List.fromList([4]);
+
+  static final _rideRequestChannel = AndroidNotificationChannel(
+    rideRequestChannelId,
+    'Ride requests',
+    description: 'Rings when a ride is offered to you as a driver.',
+    importance: Importance.max,
+    sound: const RawResourceAndroidNotificationSound(rideRequestSound),
+    audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+    vibrationPattern: _ringVibration,
+  );
+
+  static const _defaultChannel = AndroidNotificationChannel(
+    defaultChannelId,
+    'Ride updates',
+    description: 'Driver found, driver arrived, trip and payment updates.',
+    importance: Importance.high,
+  );
+
+  /// Call once after Firebase starts. [open] goes to a screen by route.
+  static Future<void> init({required void Function(String route) open}) async {
+    try {
+      await _local.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('@mipmap/launcher_icon'),
+          // Firebase asks for permission; don't ask twice.
+          iOS: DarwinInitializationSettings(
+            requestAlertPermission: false,
+            requestBadgePermission: false,
+            requestSoundPermission: false,
+          ),
+        ),
+        onDidReceiveNotificationResponse: (response) =>
+            _openFrom(_decode(response.payload), open),
+      );
+
+      final android = _local
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      await android?.createNotificationChannel(_rideRequestChannel);
+      await android?.createNotificationChannel(_defaultChannel);
+
+      final messaging = FirebaseMessaging.instance;
+      // iOS: show pushes that arrive while the app is open, with their sound.
+      await messaging.setForegroundNotificationPresentationOptions(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+
+      FirebaseMessaging.onMessage.listen(_showWhileOpen);
+      FirebaseMessaging.onMessageOpenedApp.listen(
+        (message) => _openFrom(message.data, open),
+      );
+      final launchedFrom = await messaging.getInitialMessage();
+      if (launchedFrom != null) _openFrom(launchedFrom.data, open);
+    } catch (e) {
+      // Notifications must never stop the app from starting.
+      debugPrint('Push notifications could not start: $e');
+    }
+  }
+
+  static Future<void> _showWhileOpen(RemoteMessage message) async {
+    // iOS shows it from the presentation options set in [init].
+    if (!Platform.isAndroid) return;
+    final notification = message.notification;
+    if (notification == null) return;
+
+    final rings = channelIdFor(message.data) == rideRequestChannelId;
+    final channel = rings ? _rideRequestChannel : _defaultChannel;
+
+    await _local.show(
+      id: message.messageId?.hashCode ?? notification.hashCode,
+      title: notification.title,
+      body: notification.body,
+      payload: jsonEncode(message.data),
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          channel.id,
+          channel.name,
+          channelDescription: channel.description,
+          importance: channel.importance,
+          priority: rings ? Priority.max : Priority.high,
+          sound: channel.sound,
+          audioAttributesUsage: channel.audioAttributesUsage,
+          vibrationPattern: channel.vibrationPattern,
+          additionalFlags: rings ? _insistent : null,
+          category: rings ? AndroidNotificationCategory.call : null,
+        ),
+      ),
+    );
+  }
+
+  static void _openFrom(Map<String, dynamic> data, void Function(String) open) {
+    final route = routeFor(data);
+    if (route != null) open(route);
+  }
+
+  static Map<String, dynamic> _decode(String? payload) {
+    if (payload == null || payload.isEmpty) return const {};
+    try {
+      return Map<String, dynamic>.from(jsonDecode(payload) as Map);
+    } catch (_) {
+      return const {};
+    }
+  }
+}

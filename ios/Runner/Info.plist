@@ -53,5 +53,9 @@
 		<string>This app needs your location to show nearby drivers, track rides, and provide real-time updates.</string>
 		<key>UIStatusBarHidden</key>
 		<false/>
+		<key>UIBackgroundModes</key>
+		<array>
+			<string>remote-notification</string>
+		</array>
 	</dict>
 </plist>
