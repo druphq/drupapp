@@ -894,27 +894,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 }
 
 /// The pickup pin in the middle of the map. The navy pin almost vanishes on
-/// the dark map style, so in dark it gets a light outline: the same picture,
-/// tinted light and drawn a little larger behind it (spec 0011, AC-8).
+/// the dark map style, so dark uses the same pin with a light outline
+/// (spec 0011, AC-8).
 class _CenterPin extends StatelessWidget {
   const _CenterPin();
 
   @override
   Widget build(BuildContext context) {
-    final pin = Image.asset(AppAssets.pickupIcon, width: 31, height: 48);
-    if (Theme.of(context).brightness != Brightness.dark) return pin;
-    return Stack(
-      alignment: Alignment.center,
-      children: [
-        Image.asset(
-          AppAssets.pickupIcon,
-          width: 37,
-          height: 56,
-          color: context.colors.textPrimary,
-        ),
-        pin,
-      ],
-    );
+    if (Theme.of(context).brightness == Brightness.dark) {
+      // Padded for the outline; the tip lands where the plain pin's does.
+      return Image.asset(AppAssets.pickupIconDark, width: 36, height: 53);
+    }
+    return Image.asset(AppAssets.pickupIcon, width: 31, height: 48);
   }
 }
-

@@ -45,6 +45,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   GoogleMapController? _mapController;
   bool _hasCenteredOnDriver = false;
   BitmapDescriptor? _myLocationIcon;
+  // The same pin with a light outline, so it stands out on the dark map.
+  BitmapDescriptor? _myLocationIconDark;
 
   void _onMapCreated(GoogleMapController controller) {
     _mapController = controller;
@@ -77,6 +79,13 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     ).then((icon) {
       if (!mounted) return;
       setState(() => _myLocationIcon = icon);
+    });
+    BitmapDescriptor.asset(
+      const ImageConfiguration(size: Size(36, 53)),
+      AppAssets.pickupIconDark,
+    ).then((icon) {
+      if (!mounted) return;
+      setState(() => _myLocationIconDark = icon);
     });
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -353,12 +362,16 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
 
     // Driver location
     final loc = driverState.currentLocation;
-    if (loc != null && _myLocationIcon != null) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final locationIcon = isDark
+        ? (_myLocationIconDark ?? _myLocationIcon)
+        : _myLocationIcon;
+    if (loc != null && locationIcon != null) {
       markers.add(
         Marker(
           markerId: const MarkerId('driver_location'),
           position: loc.latLng,
-          icon: _myLocationIcon!,
+          icon: locationIcon,
         ),
       );
     }

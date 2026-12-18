@@ -1,5 +1,7 @@
-// Add comma to amounts
-String formatThousand(double number) {
+// Add comma to amounts. Takes any number: the server sends whole amounts
+// such as 2500 as int, and a double-only parameter crashed the driver's
+// ride request list.
+String formatThousand(num number) {
   return number
       .toStringAsFixed(0)
       .replaceAllMapped(
