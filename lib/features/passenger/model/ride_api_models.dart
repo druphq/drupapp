@@ -802,13 +802,22 @@ class DriverInfo extends Equatable {
     required this.rating,
   });
 
+  /// The server sends the photo as `{url, publicId}`. Reading it as text threw,
+  /// so the whole ride list failed to load whenever a ride had a driver with a
+  /// photo.
+  static String? _photoUrl(Object? raw) => switch (raw) {
+    String url when url.isNotEmpty => url,
+    {'url': String url} when url.isNotEmpty => url,
+    _ => null,
+  };
+
   factory DriverInfo.fromJson(Map<String, dynamic> json) {
     return DriverInfo(
       id: json['id'] as String? ?? json['_id'] as String? ?? '',
       firstName: json['firstName'] as String? ?? '',
       lastName: json['lastName'] as String? ?? '',
       phone: json['phone'] as String?,
-      profilePhoto: json['profilePhoto'] as String?,
+      profilePhoto: _photoUrl(json['profilePhoto']),
       vehicle: VehicleInfo.fromJson(json['vehicle'] as Map<String, dynamic>),
       rating: DriverRatingInfo.fromJson(json['rating'] as Map<String, dynamic>),
     );
