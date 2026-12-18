@@ -1,3 +1,4 @@
+import 'package:drup/features/passenger/model/schedule_rules.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/passenger/provider/ride_notifier.dart';
@@ -28,9 +29,10 @@ class _ScheduleDetailBottomSheetState
   Future<void> _selectDate() async {
     final DateTime? picked = await showDatePicker(
       context: context,
-      initialDate: DateTime.now().add(Duration(days: 1)),
-      firstDate: DateTime.now().add(Duration(days: 1)),
-      lastDate: DateTime.now().add(const Duration(days: 6)),
+      // Today is allowed: a ride can start 5 minutes from now.
+      initialDate: _selectedDate ?? DateTime.now(),
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: maxScheduleDays)),
       initialEntryMode: DatePickerEntryMode.calendarOnly,
       builder: (context, child) {
         return Theme(
@@ -327,20 +329,27 @@ class _ScheduleDetailBottomSheetState
                   return;
                 }
 
+                final pickup = DateTime(
+                  _selectedDate!.year,
+                  _selectedDate!.month,
+                  _selectedDate!.day,
+                  _selectedTime!.hour,
+                  _selectedTime!.minute,
+                );
+                final problem = schedulePickupProblem(pickup);
+                if (problem != null) {
+                  ScaffoldMessenger.of(
+                    context,
+                  ).showSnackBar(SnackBar(content: Text(problem)));
+                  return;
+                }
+
                 widget.onConfirm?.call();
 
                 // Get the available slots
                 final rideState = ref.read(rideNotifierProvider.notifier);
 
-                rideState.setScheduledDate(
-                  DateTime(
-                    _selectedDate!.year,
-                    _selectedDate!.month,
-                    _selectedDate!.day,
-                    _selectedTime!.hour,
-                    _selectedTime!.minute,
-                  ),
-                );
+                rideState.setScheduledDate(pickup);
 
                 rideState.ref
                     .read(rideNotifierProvider.notifier)
