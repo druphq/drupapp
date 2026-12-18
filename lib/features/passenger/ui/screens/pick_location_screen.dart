@@ -4,7 +4,6 @@ import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/resources/app_strings.dart';
 import 'package:drup/router/app_routes.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/features/passenger/ui/widgets/location_dot_widget.dart';
 import 'package:flutter/material.dart';
@@ -15,6 +14,7 @@ import '../../../../di/providers.dart';
 import '../../provider/ride_notifier.dart';
 import '../../provider/user_notifier.dart';
 import '../../model/location_model.dart';
+import 'package:drup/utils/extension.dart';
 
 class PickLocationScreen extends ConsumerStatefulWidget {
   const PickLocationScreen({super.key});
@@ -299,7 +299,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
               child: Row(
                 children: [
                   IconButton(
-                    icon: const Icon(Icons.close, color: AppColors.accent),
+                    icon: Icon(Icons.close, color: context.colors.accent),
                     onPressed: () => context.pop(),
                   ),
                   Expanded(
@@ -323,7 +323,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(Corners.c20),
-                  color: AppColors.surface,
+                  color: context.colors.surfaceMuted,
                 ),
                 height: Sizes.tfieldHeight,
                 alignment: Alignment.center,
@@ -339,22 +339,22 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                   decoration: InputDecoration(
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(Corners.c20),
-                      borderSide: BorderSide(color: AppColors.grey),
+                      borderSide: BorderSide(color: context.colors.divider),
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(Corners.c20),
-                      borderSide: BorderSide(color: AppColors.accent, width: 2),
+                      borderSide: BorderSide(color: context.colors.accent, width: 2),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(Corners.c20),
-                      borderSide: BorderSide(color: AppColors.accent, width: 2),
+                      borderSide: BorderSide(color: context.colors.accent, width: 2),
                     ),
                     prefixIcon: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Gap(16.0),
                         LocationDotWidget(
-                          bgColor: AppColors.green400,
+                          bgColor: context.colors.success,
                           isActive: _pickupController.text.isNotEmpty,
                         ),
                       ],
@@ -362,7 +362,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     hintText: 'Pickup Location',
                     hintStyle: TextStyles.t2.copyWith(
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                       fontSize: FontSizes.s16,
                     ),
                     suffixIcon: Row(
@@ -372,9 +372,9 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                         if (_pickupController.text.isNotEmpty &&
                             focusNode1.hasFocus)
                           IconButton(
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.cancel,
-                              color: AppColors.textSecondary,
+                              color: context.colors.textSecondary,
                               size: 20,
                             ),
                             onPressed: () {
@@ -398,7 +398,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                           onPressed: () => _navigateToAirports(true),
                           icon: ImageIcon(
                             AssetImage(AppAssets.flightIcon),
-                            color: AppColors.accent,
+                            color: context.colors.accent,
                             size: 18,
                           ),
                         ),
@@ -406,7 +406,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                     ),
                   ),
                   style: TextStyles.t2.copyWith(
-                    color: AppColors.onAccent,
+                    color: context.colors.textPrimary,
                     fontSize: FontSizes.s16,
                     fontWeight: FontWeight.w600,
                   ),
@@ -422,7 +422,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(Corners.c20),
-                  color: AppColors.surface,
+                  color: context.colors.surfaceMuted,
                 ),
                 height: Sizes.tfieldHeight,
                 alignment: Alignment.center,
@@ -443,16 +443,16 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                   decoration: InputDecoration(
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(Corners.c20),
-                      borderSide: BorderSide(color: AppColors.grey),
+                      borderSide: BorderSide(color: context.colors.divider),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(Corners.c20),
-                      borderSide: BorderSide(color: AppColors.accent, width: 2),
+                      borderSide: BorderSide(color: context.colors.accent, width: 2),
                     ),
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     hintText: 'Where to?',
                     hintStyle: TextStyles.t2.copyWith(
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                       fontSize: FontSizes.s16,
                     ),
                     prefixIcon: Row(
@@ -460,7 +460,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                       children: [
                         Gap(16.0),
                         LocationDotWidget(
-                          bgColor: AppColors.red400,
+                          bgColor: context.colors.error,
                           isActive: _dropoffController.text.isNotEmpty,
                         ),
                       ],
@@ -472,9 +472,9 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                         if (_dropoffController.text.isNotEmpty &&
                             focusNode2.hasFocus)
                           IconButton(
-                            icon: const Icon(
+                            icon: Icon(
                               Icons.cancel,
-                              color: AppColors.textSecondary,
+                              color: context.colors.textSecondary,
                               size: 20,
                             ),
                             onPressed: () {
@@ -498,7 +498,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                           onPressed: () => _navigateToAirports(false),
                           icon: ImageIcon(
                             AssetImage(AppAssets.flightIcon),
-                            color: AppColors.accent,
+                            color: context.colors.accent,
                             size: 18,
                           ),
                         ),
@@ -506,7 +506,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                     ),
                   ),
                   style: TextStyles.t2.copyWith(
-                    color: AppColors.onAccent,
+                    color: context.colors.textPrimary,
                     fontSize: FontSizes.s16,
                     fontWeight: FontWeight.w600,
                   ),
@@ -520,14 +520,14 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
               child: Column(
                 children: [
                   _isSearching
-                      ? const Padding(
+                      ? Padding(
                           padding: EdgeInsets.symmetric(vertical: 30.0),
                           child: Align(
                             alignment: Alignment.topCenter,
                             child: SizedBox.square(
                               dimension: 20,
                               child: CircularProgressIndicator(
-                                color: Colors.grey,
+                                color: context.colors.textSecondary,
                               ),
                             ),
                           ),
@@ -537,7 +537,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                           child: Column(
                             children: [
                               ...ListTile.divideTiles(
-                                color: Colors.grey.shade400,
+                                color: context.colors.divider,
                                 tiles: [
                                   ...List.generate(_searchResults.length, (
                                     index,
@@ -553,7 +553,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                                             : const AssetImage(
                                                 AppAssets.locationIcon,
                                               ),
-                                        color: AppColors.greyStrong,
+                                        color: context.colors.textSecondary,
                                         size: 18,
                                       ),
                                       title: Text(
@@ -582,7 +582,7 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                                           const AssetImage(
                                             AppAssets.locationIcon,
                                           ),
-                                          color: AppColors.greyStrong,
+                                          color: context.colors.textSecondary,
                                           size: 18,
                                         ),
                                         title: Text(
@@ -652,14 +652,14 @@ class _PickLocationScreenState extends ConsumerState<PickLocationScreen> {
                                               Container(
                                                 decoration: BoxDecoration(
                                                   shape: BoxShape.circle,
-                                                  color: AppColors.accent
+                                                  color: context.colors.accent
                                                       .withValues(alpha: 0.1),
                                                 ),
                                                 padding: EdgeInsets.all(4),
                                                 child: Icon(
                                                   Icons.my_location,
                                                   size: 24,
-                                                  color: AppColors.accent,
+                                                  color: context.colors.accent,
                                                 ),
                                               ),
                                               Gap(10.0),

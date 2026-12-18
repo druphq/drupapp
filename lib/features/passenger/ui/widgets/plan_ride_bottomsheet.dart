@@ -2,10 +2,10 @@ import 'package:drup/di/notifiers.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/features/passenger/ui/bottomsheets/ride_confirmation_bottomsheet.dart';
 import 'package:drup/features/passenger/ui/widgets/home_content_widget.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class PlanRideBottomsheet extends ConsumerStatefulWidget {
   final VoidCallback? onWhereToTap;
@@ -32,9 +32,9 @@ class _BottomSheetWidgetState extends ConsumerState<PlanRideBottomsheet> {
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         borderRadius: BorderRadius.vertical(top: Radius.circular(Corners.c20)),
-        color: AppColors.accent500,
+        color: context.colors.accent,
       ),
       child: Column(
         children: [

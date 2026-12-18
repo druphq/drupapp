@@ -2,13 +2,12 @@ import 'dart:io';
 import 'package:drup/features/drivers/model/driver.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:drup/utils/extension.dart';
 
 class DocumentsScreen extends ConsumerStatefulWidget {
   const DocumentsScreen({super.key});
@@ -66,7 +65,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                 : ref.read(driverNotifierProvider).errorMessage ??
                       'Failed to upload $label',
           ),
-          backgroundColor: success ? AppColors.success : AppColors.warning,
+          backgroundColor: success ? context.colors.success : context.colors.warning,
         ),
       );
     }
@@ -88,7 +87,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.divider,
+                  color: context.colors.divider,
                   borderRadius: BorderRadius.circular(2),
                 ),                                                                  
               ),
@@ -102,9 +101,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
               ),
               const Gap(16),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library,
-                  color: AppColors.accent,
+                  color: context.colors.accent,
                 ),
                 title: Text(
                   'Gallery',
@@ -113,7 +112,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                 onTap: () => Navigator.pop(ctx, ImageSource.gallery),
               ),
               ListTile(
-                leading: const Icon(Icons.camera_alt, color: AppColors.accent),
+                leading: Icon(Icons.camera_alt, color: context.colors.accent),
                 title: Text(
                   'Camera',
                   style: TextStyles.t1.copyWith(fontSize: 16),
@@ -130,21 +129,20 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         scrolledUnderElevation: 0.0,
-        backgroundColor: AppColors.surface,
+        backgroundColor: context.colors.background,
         title: Text('Documents', style: TextStyles.t1),
       ),
       body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.accent),
+          ? Center(
+              child: CircularProgressIndicator(color: context.colors.accent),
             )
           : RefreshIndicator(
-              color: AppColors.accent,
+              color: context.colors.accent,
               onRefresh: _loadDocuments,
               child: SingleChildScrollView(
                 physics: const AlwaysScrollableScrollPhysics(),
@@ -193,22 +191,22 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
 
     switch (verificationStatus) {
       case 'verified':
-        statusColor = AppColors.success;
+        statusColor = context.colors.success;
         statusLabel = 'Verified';
         statusIcon = Icons.verified;
         break;
       case 'pending_review':
-        statusColor = Colors.orange;
+        statusColor = context.colors.attention;
         statusLabel = 'Pending Review';
         statusIcon = Icons.hourglass_top;
         break;
       case 'rejected':
-        statusColor = AppColors.warning;
+        statusColor = context.colors.warning;
         statusLabel = 'Rejected';
         statusIcon = Icons.cancel_outlined;
         break;
       default:
-        statusColor = AppColors.textSecondary;
+        statusColor = context.colors.textSecondary;
         statusLabel = 'Incomplete';
         statusIcon = Icons.info_outline;
     }
@@ -217,7 +215,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -276,7 +274,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: requiredCount > 0 ? uploadedCount / requiredCount : 0,
-              backgroundColor: AppColors.surface,
+              backgroundColor: context.colors.surfaceMuted,
               valueColor: AlwaysStoppedAnimation(statusColor),
               minHeight: 6,
             ),
@@ -286,7 +284,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
             '$uploadedCount of $requiredCount documents uploaded',
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
 
@@ -304,17 +302,17 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                     vertical: 4,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.warning.withValues(alpha: 0.08),
+                    color: context.colors.warning.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(Corners.c4),
                     border: Border.all(
-                      color: AppColors.warning.withValues(alpha: 0.3),
+                      color: context.colors.warning.withValues(alpha: 0.3),
                     ),
                   ),
                   child: Text(
                     label,
                     style: TextStyles.t2.copyWith(
                       fontSize: 11,
-                      color: AppColors.warning,
+                      color: context.colors.warningText,
                     ),
                   ),
                 );
@@ -332,7 +330,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -356,7 +354,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   'No documents available',
                   style: TextStyles.t2.copyWith(
                     fontSize: 13,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ),
@@ -385,23 +383,23 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
     final IconData statusIcon;
 
     if (doc.isApproved) {
-      statusColor = AppColors.success;
+      statusColor = context.colors.success;
       statusText = 'Approved';
       statusIcon = Icons.check_circle;
     } else if (doc.isPending) {
-      statusColor = Colors.orange;
+      statusColor = context.colors.attention;
       statusText = 'Pending';
       statusIcon = Icons.hourglass_top;
     } else if (doc.isRejected) {
-      statusColor = AppColors.error;
+      statusColor = context.colors.error;
       statusText = 'Rejected';
       statusIcon = Icons.cancel;
     } else if (!doc.uploaded) {
-      statusColor = AppColors.textSecondary;
+      statusColor = context.colors.textSecondary;
       statusText = 'Not Uploaded';
       statusIcon = Icons.cloud_upload_outlined;
     } else {
-      statusColor = AppColors.textSecondary;
+      statusColor = context.colors.textSecondary;
       statusText = 'Uploaded';
       statusIcon = Icons.insert_drive_file;
     }
@@ -420,12 +418,12 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                 borderRadius: BorderRadius.circular(Corners.c8),
               ),
               child: isUploading
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 20,
                       height: 20,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppColors.accent,
+                        color: context.colors.accent,
                       ),
                     )
                   : Icon(statusIcon, color: statusColor, size: 20),
@@ -454,7 +452,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                           '*',
                           style: TextStyles.t1.copyWith(
                             fontSize: 15,
-                            color: AppColors.error,
+                            color: context.colors.errorText,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
@@ -475,7 +473,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                       'Reason: ${doc.rejectionReason}',
                       style: TextStyles.t2.copyWith(
                         fontSize: 11,
-                        color: AppColors.error,
+                        color: context.colors.errorText,
                       ),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
@@ -491,7 +489,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                 doc.canUpload
                     ? Icons.cloud_upload_outlined
                     : Icons.chevron_right,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
                 size: 22,
               ),
           ],
@@ -529,7 +527,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: AppColors.divider,
+                    color: context.colors.divider,
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -554,11 +552,11 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => Container(
                       height: 200,
-                      color: AppColors.surface,
-                      child: const Center(
+                      color: context.colors.surfaceMuted,
+                      child: Center(
                         child: Icon(
                           Icons.image_not_supported,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                           size: 48,
                         ),
                       ),
@@ -588,8 +586,8 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                     icon: const Icon(Icons.cloud_upload_outlined),
                     label: const Text('Re-upload'),
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: AppColors.accent,
-                      side: const BorderSide(color: AppColors.accent),
+                      foregroundColor: context.colors.accent,
+                      side: BorderSide(color: context.colors.accent),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
@@ -615,7 +613,7 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
           Text(value, style: TextStyles.t1.copyWith(fontSize: 14)),

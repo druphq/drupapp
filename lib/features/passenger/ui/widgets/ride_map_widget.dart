@@ -4,6 +4,7 @@ import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class RideMapWidget extends StatelessWidget {
   const RideMapWidget({super.key, required this.ride});
@@ -28,15 +29,15 @@ class RideMapWidget extends StatelessWidget {
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.circle, color: Colors.white, size: 10),
+                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 10),
                 ),
                 Expanded(
                   child: CustomPaint(
-                    painter: _DottedLinePainter(color: AppColors.textSecondary),
+                    painter: _DottedLinePainter(color: context.colors.textSecondary),
                     child: SizedBox(width: 24),
                   ),
                 ),
-                Icon(Icons.location_on, size: 24, color: AppColors.red400),
+                Icon(Icons.location_on, size: 24, color: context.colors.error),
               ],
             ),
           ),
@@ -52,7 +53,7 @@ class RideMapWidget extends StatelessWidget {
                   'Pickup Address',
                   style: TextStyles.t2.copyWith(
                     fontSize: FontSizes.s14,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                     height: 1.4,
                   ),
                 ),
@@ -61,7 +62,7 @@ class RideMapWidget extends StatelessWidget {
                   ride.pickup.name,
                   style: TextStyles.t2.copyWith(
                     fontSize: FontSizes.s16,
-                    color: AppColors.onAccent,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 Gap(4.0),
@@ -70,14 +71,14 @@ class RideMapWidget extends StatelessWidget {
                     text: 'Pickup Date: ',
                     style: TextStyles.t2.copyWith(
                       fontSize: FontSizes.s14,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                     children: [
                       TextSpan(
                         text: formatDate(ride.scheduledTime ?? DateTime.now()),
                         style: TextStyles.t2.copyWith(
                           fontSize: FontSizes.s14,
-                          color: AppColors.onAccent,
+                          color: context.colors.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -90,7 +91,7 @@ class RideMapWidget extends StatelessWidget {
                     text: 'Pickup window: ',
                     style: TextStyles.t2.copyWith(
                       fontSize: FontSizes.s14,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                     children: [
                       TextSpan(
@@ -99,7 +100,7 @@ class RideMapWidget extends StatelessWidget {
                         ),
                         style: TextStyles.t2.copyWith(
                           fontSize: FontSizes.s14,
-                          color: AppColors.onAccent,
+                          color: context.colors.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -108,7 +109,7 @@ class RideMapWidget extends StatelessWidget {
                             ' - ${formatTime(ride.pickupWindow?.end ?? DateTime.now())}',
                         style: TextStyles.t2.copyWith(
                           fontSize: FontSizes.s14,
-                          color: AppColors.onAccent,
+                          color: context.colors.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -123,7 +124,7 @@ class RideMapWidget extends StatelessWidget {
                   ride.dropoff.name,
                   style: TextStyles.t2.copyWith(
                     fontSize: FontSizes.s16,
-                    color: AppColors.onAccent,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 Gap(4.0),
@@ -132,7 +133,7 @@ class RideMapWidget extends StatelessWidget {
                     text: 'Est. Arrival Time: ',
                     style: TextStyles.t2.copyWith(
                       fontSize: FontSizes.s14,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                     children: [
                       TextSpan(
@@ -142,7 +143,7 @@ class RideMapWidget extends StatelessWidget {
                         ),
                         style: TextStyles.t2.copyWith(
                           fontSize: FontSizes.s14,
-                          color: AppColors.onAccent,
+                          color: context.colors.textPrimary,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
@@ -155,7 +156,7 @@ class RideMapWidget extends StatelessWidget {
                   'Drop-off Address',
                   style: TextStyles.t2.copyWith(
                     fontSize: FontSizes.s14,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],

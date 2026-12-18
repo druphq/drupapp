@@ -123,8 +123,8 @@ class RideDetailSheet extends StatelessWidget {
       snapSizes: const [0.4, 0.65, 0.85],
       builder: (context, scrollController) {
         return Container(
-          decoration: const BoxDecoration(
-            color: Colors.white,
+          decoration: BoxDecoration(
+            color: context.colors.surface,
             borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
           ),
           child: Column(
@@ -135,7 +135,7 @@ class RideDetailSheet extends StatelessWidget {
                 width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.divider,
+                  color: context.colors.divider,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -159,8 +159,8 @@ class RideDetailSheet extends StatelessWidget {
                           ),
                           decoration: BoxDecoration(
                             color: _isDelivery
-                                ? AppColors.orange50
-                                : AppColors.accent.withValues(alpha: 0.1),
+                                ? context.colors.warningSoft
+                                : context.colors.accent.withValues(alpha: 0.1),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
@@ -172,8 +172,8 @@ class RideDetailSheet extends StatelessWidget {
                                     : Icons.drive_eta,
                                 size: 14,
                                 color: _isDelivery
-                                    ? AppColors.orange400
-                                    : AppColors.accent,
+                                    ? context.colors.attention
+                                    : context.colors.accent,
                               ),
                               const Gap(4),
                               Text(
@@ -182,8 +182,8 @@ class RideDetailSheet extends StatelessWidget {
                                   fontSize: 12,
                                   fontWeight: FontWeight.w600,
                                   color: _isDelivery
-                                      ? AppColors.orange400
-                                      : AppColors.accent,
+                                      ? context.colors.warningText
+                                      : context.colors.accent,
                                 ),
                               ),
                             ],
@@ -195,7 +195,7 @@ class RideDetailSheet extends StatelessWidget {
                             _vehicleType.capitalizeFirstChar(),
                             style: TextStyles.t2.copyWith(
                               fontSize: 12,
-                              color: AppColors.textSecondary,
+                              color: context.colors.textSecondary,
                             ),
                           ),
                         ],
@@ -207,7 +207,7 @@ class RideDetailSheet extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: AppColors.orange50,
+                              color: context.colors.warningSoft,
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Row(
@@ -216,7 +216,7 @@ class RideDetailSheet extends StatelessWidget {
                                 Icon(
                                   Icons.schedule,
                                   size: 10,
-                                  color: AppColors.orange400,
+                                  color: context.colors.attention,
                                 ),
                                 const Gap(3),
                                 Text(
@@ -224,7 +224,7 @@ class RideDetailSheet extends StatelessWidget {
                                   style: TextStyles.t2.copyWith(
                                     fontSize: 10,
                                     fontWeight: FontWeight.w600,
-                                    color: AppColors.orange400,
+                                    color: context.colors.warningText,
                                   ),
                                 ),
                               ],
@@ -259,14 +259,14 @@ class RideDetailSheet extends StatelessWidget {
                               'Ref: $_rideNumber',
                               style: TextStyles.t2.copyWith(
                                 fontSize: 13,
-                                color: AppColors.textSecondary,
+                                color: context.colors.textSecondary,
                               ),
                             ),
                             const Gap(4),
                             Icon(
                               Icons.copy,
                               size: 12,
-                              color: AppColors.textSecondary,
+                              color: context.colors.textSecondary,
                             ),
                           ],
                         ),
@@ -276,20 +276,20 @@ class RideDetailSheet extends StatelessWidget {
                     const Gap(20),
 
                     // ── Route card ──
-                    _buildRouteCard(pickupName, dropoffName),
+                    _buildRouteCard(context, pickupName, dropoffName),
 
                     const Gap(16),
 
                     // ── Trip stats ──
                     Row(
                       children: [
-                        _buildStatChip(
+                        _buildStatChip(context,
                           Icons.call_split,
                           formatDistance(_num(distance)),
                           'Distance',
                         ),
                         const Gap(12),
-                        _buildStatChip(
+                        _buildStatChip(context,
                           Icons.timer_outlined,
                           formatDuration(
                             duration is int
@@ -311,7 +311,7 @@ class RideDetailSheet extends StatelessWidget {
                         children: [
                           CircleAvatar(
                             radius: 18,
-                            backgroundColor: AppColors.accent.withValues(
+                            backgroundColor: context.colors.accent.withValues(
                               alpha: 0.1,
                             ),
                             child: Text(
@@ -319,7 +319,7 @@ class RideDetailSheet extends StatelessWidget {
                               style: TextStyles.t2.copyWith(
                                 fontSize: 14,
                                 fontWeight: FontWeight.w700,
-                                color: AppColors.accent,
+                                color: context.colors.accent,
                               ),
                             ),
                           ),
@@ -342,7 +342,7 @@ class RideDetailSheet extends StatelessWidget {
                     if (_fare != null) ...[
                       _buildSectionTitle('Fare Breakdown'),
                       const Gap(8),
-                      _buildFareBreakdown(),
+                      _buildFareBreakdown(context),
                       const Gap(16),
                     ],
 
@@ -350,7 +350,7 @@ class RideDetailSheet extends StatelessWidget {
                     if (_isDelivery && ride['package'] is Map) ...[
                       _buildSectionTitle('Package'),
                       const Gap(8),
-                      _buildPackageInfo(
+                      _buildPackageInfo(context,
                         ride['package'] as Map<String, dynamic>,
                       ),
                       const Gap(16),
@@ -374,11 +374,11 @@ class RideDetailSheet extends StatelessWidget {
   // Sub-widgets
   // ---------------------------------------------------------------------------
 
-  Widget _buildRouteCard(String pickupName, String dropoffName) {
+  Widget _buildRouteCard(BuildContext context, String pickupName, String dropoffName) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surfaceMuted,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: IntrinsicHeight(
@@ -394,13 +394,13 @@ class RideDetailSheet extends StatelessWidget {
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.circle, color: Colors.white, size: 5),
+                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 5),
                 ),
-                Expanded(child: Container(width: 2, color: AppColors.divider)),
-                const Icon(
+                Expanded(child: Container(width: 2, color: context.colors.divider)),
+                Icon(
                   Icons.location_on,
                   size: 16,
-                  color: AppColors.red400,
+                  color: context.colors.error,
                 ),
               ],
             ),
@@ -414,7 +414,7 @@ class RideDetailSheet extends StatelessWidget {
                     style: TextStyles.t2.copyWith(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                       letterSpacing: 0.8,
                     ),
                   ),
@@ -434,7 +434,7 @@ class RideDetailSheet extends StatelessWidget {
                     style: TextStyles.t2.copyWith(
                       fontSize: 10,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                       letterSpacing: 0.8,
                     ),
                   ),
@@ -457,17 +457,17 @@ class RideDetailSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildStatChip(IconData icon, String value, String label) {
+  Widget _buildStatChip(BuildContext context, IconData icon, String value, String label) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.colors.surfaceMuted,
           borderRadius: BorderRadius.circular(Corners.c20),
         ),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: AppColors.accent),
+            Icon(icon, size: 18, color: context.colors.accent),
             const Gap(8),
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -483,7 +483,7 @@ class RideDetailSheet extends StatelessWidget {
                   label,
                   style: TextStyles.t2.copyWith(
                     fontSize: 11,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -504,7 +504,7 @@ class RideDetailSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildFareBreakdown() {
+  Widget _buildFareBreakdown(BuildContext context) {
     final baseFare = _fare?['baseFare'] ?? _fare?['base_fare'];
     final distFare = _fare?['distanceFare'] ?? _fare?['distance_fare'];
     final timeFare = _fare?['timeFare'] ?? _fare?['time_fare'];
@@ -513,20 +513,20 @@ class RideDetailSheet extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surfaceMuted,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
         children: [
           if (baseFare != null)
-            _fareRow('Base fare', '₦${formatThousand(_num(baseFare))}'),
+            _fareRow(context, 'Base fare', '₦${formatThousand(_num(baseFare))}'),
           if (distFare != null)
-            _fareRow('Distance fare', '₦${formatThousand(_num(distFare))}'),
+            _fareRow(context, 'Distance fare', '₦${formatThousand(_num(distFare))}'),
           if (timeFare != null)
-            _fareRow('Time fare', '₦${formatThousand(_num(timeFare))}'),
+            _fareRow(context, 'Time fare', '₦${formatThousand(_num(timeFare))}'),
           if (totalFare != null) ...[
             const Divider(height: 16),
-            _fareRow(
+            _fareRow(context,
               'Total',
               '₦${formatThousand(_num(totalFare))}',
               bold: true,
@@ -537,7 +537,7 @@ class RideDetailSheet extends StatelessWidget {
     );
   }
 
-  Widget _fareRow(String label, String value, {bool bold = false}) {
+  Widget _fareRow(BuildContext context, String label, String value, {bool bold = false}) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -548,7 +548,7 @@ class RideDetailSheet extends StatelessWidget {
             style: TextStyles.t2.copyWith(
               fontSize: 13,
               fontWeight: bold ? FontWeight.w700 : FontWeight.normal,
-              color: bold ? AppColors.textPrimary : AppColors.textSecondary,
+              color: bold ? context.colors.textPrimary : context.colors.textSecondary,
             ),
           ),
           Text(
@@ -563,11 +563,11 @@ class RideDetailSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildPackageInfo(Map<String, dynamic> package) {
+  Widget _buildPackageInfo(BuildContext context, Map<String, dynamic> package) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surfaceMuted,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -584,7 +584,7 @@ class RideDetailSheet extends StatelessWidget {
               'Size: ${package['size']}',
               style: TextStyles.t2.copyWith(
                 fontSize: 12,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
@@ -595,7 +595,7 @@ class RideDetailSheet extends StatelessWidget {
                 Icon(
                   Icons.warning_amber_rounded,
                   size: 14,
-                  color: AppColors.orange400,
+                  color: context.colors.attention,
                 ),
                 const Gap(4),
                 Text(
@@ -603,7 +603,7 @@ class RideDetailSheet extends StatelessWidget {
                   style: TextStyles.t2.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.orange400,
+                    color: context.colors.warningText,
                   ),
                 ),
               ],
@@ -619,10 +619,10 @@ class RideDetailSheet extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16, top: 8),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.surface,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
+              color: context.colors.shadow.withValues(alpha: 0.05),
               blurRadius: 8,
               offset: const Offset(0, -2),
             ),
@@ -637,7 +637,7 @@ class RideDetailSheet extends StatelessWidget {
                 child: OutlinedButton(
                   onPressed: isActioning ? null : onDecline,
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.red400),
+                    side: BorderSide(color: context.colors.error),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(Corners.c10),
                     ),
@@ -647,7 +647,7 @@ class RideDetailSheet extends StatelessWidget {
                     style: TextStyles.t2.copyWith(
                       fontSize: FontSizes.s16,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.red400,
+                      color: context.colors.errorText,
                     ),
                   ),
                 ),
@@ -662,18 +662,18 @@ class RideDetailSheet extends StatelessWidget {
                 child: ElevatedButton(
                   onPressed: isActioning ? null : onAccept,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accent,
+                    backgroundColor: context.colors.accent,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(Corners.c10),
                     ),
                   ),
                   child: isActioning
-                      ? const SizedBox.square(
+                      ? SizedBox.square(
                           dimension: 22,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.5,
-                            color: Colors.white,
+                            color: context.colors.onAccent,
                           ),
                         )
                       : Text(
@@ -681,7 +681,7 @@ class RideDetailSheet extends StatelessWidget {
                           style: TextStyles.t2.copyWith(
                             fontSize: FontSizes.s16,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                            color: context.colors.onAccent,
                           ),
                         ),
                 ),

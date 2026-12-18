@@ -13,7 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../provider/auth_notifier.dart';
-import '../../../theme/app_colors.dart';
+import 'package:drup/theme/fixed_colors.dart';
 
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
@@ -168,7 +168,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: FixedColors.splashNavy,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
         child: FutureBuilder(
@@ -176,7 +176,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return Container(
-                decoration: const BoxDecoration(color: AppColors.splashBg),
+                decoration: const BoxDecoration(color: FixedColors.splashNavy),
               );
             } else {
               final userMode = snapshot.data;
@@ -187,7 +187,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                 // Show passenger splash
                 return Container(
                   decoration: const BoxDecoration(
-                    color: AppColors.splashBg,
+                    color: FixedColors.splashNavy,
                     // gradient: LinearGradient(
                     //   begin: Alignment.bottomCenter,
                     //   end: Alignment.topCenter,
@@ -212,7 +212,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   Widget _buildDriverSplash() {
     return Container(
       decoration: const BoxDecoration(
-        color: AppColors.accent,
+        color: FixedColors.driverNavy,
         // gradient: LinearGradient(
         //   begin: Alignment.bottomCenter,
         //   end: Alignment.topCenter,
@@ -236,7 +236,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                 ImageIcon(
                   AssetImage(AppAssets.drupLogoIcon),
                   size: 70,
-                  color: Colors.white,
+                  color: FixedColors.white,
                 ),
                 // Animated Drup text logo sliding out from the logo icon
                 Column(
@@ -248,12 +248,12 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
                       height: 50,
                       width: 120,
                       fit: BoxFit.fill,
-                      color: Colors.white,
+                      color: FixedColors.white,
                     ),
                     Text(
                       'Driver',
                       style: TextStyles.appTitle1.copyWith(
-                        color: Colors.white,
+                        color: FixedColors.white,
                         fontSize: 24,
                         fontWeight: FontWeight.bold,
                       ),
@@ -271,7 +271,7 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
         
         
         //  Container(
-        //   decoration: const BoxDecoration(color: AppColors.splashBg),
+        //   decoration: const BoxDecoration(color: FixedColors.splashNavy),
         //   child: Center(
         //     child: Stack(
         //       alignment: Alignment.center,

@@ -8,6 +8,7 @@ import '../../../../theme/app_colors.dart';
 import '../../../../core/constants/constants.dart';
 import '../../../../core/utils/location_helper.dart';
 import '../../../../core/widgets/custom_button.dart';
+import 'package:drup/utils/extension.dart';
 
 class RideRequestScreen extends ConsumerWidget {
   const RideRequestScreen({super.key});
@@ -45,14 +46,14 @@ class RideRequestScreen extends ConsumerWidget {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _buildLocationRow(
+                    _buildLocationRow(context,
                       Icons.location_on,
                       'Pickup',
                       pickupLocation?.address ?? 'Selected on map',
                       AppColors.pickupMarker,
                     ),
                     const SizedBox(height: 12),
-                    _buildLocationRow(
+                    _buildLocationRow(context,
                       Icons.flag,
                       'Destination',
                       destinationLocation?.address ?? 'Selected on map',
@@ -81,21 +82,21 @@ class RideRequestScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: 16),
                     if (distance != null)
-                      _buildInfoRow(
+                      _buildInfoRow(context,
                         'Distance',
                         LocationHelper.formatDistance(distance),
                       ),
                     if (duration != null)
-                      _buildInfoRow(
+                      _buildInfoRow(context,
                         'Duration',
                         LocationHelper.formatDuration(duration),
                       ),
                     const Divider(height: 24),
-                    _buildInfoRow(
+                    _buildInfoRow(context,
                       'Base Fare',
                       '\$${AppConstants.baseFare.toStringAsFixed(2)}',
                     ),
-                    _buildInfoRow(
+                    _buildInfoRow(context,
                       'Booking Fee',
                       '\$${AppConstants.bookingFee.toStringAsFixed(2)}',
                     ),
@@ -112,10 +113,10 @@ class RideRequestScreen extends ConsumerWidget {
                         ),
                         Text(
                           '\$${fare?.toStringAsFixed(2) ?? '0.00'}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.success,
+                            color: context.colors.successText,
                           ),
                         ),
                       ],
@@ -133,7 +134,7 @@ class RideRequestScreen extends ConsumerWidget {
                 padding: const EdgeInsets.all(16),
                 child: Row(
                   children: [
-                    const Icon(Icons.payment, color: AppColors.primary),
+                    Icon(Icons.payment, color: context.colors.info),
                     const SizedBox(width: 12),
                     const Text(
                       'Cash',
@@ -182,8 +183,7 @@ class RideRequestScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildLocationRow(
-    IconData icon,
+  Widget _buildLocationRow(BuildContext context, IconData icon,
     String label,
     String address,
     Color color,
@@ -199,9 +199,9 @@ class RideRequestScreen extends ConsumerWidget {
             children: [
               Text(
                 label,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 12,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
               Text(
@@ -218,7 +218,7 @@ class RideRequestScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildInfoRow(String label, String value) {
+  Widget _buildInfoRow(BuildContext context, String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
@@ -226,9 +226,9 @@ class RideRequestScreen extends ConsumerWidget {
         children: [
           Text(
             label,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
           Text(

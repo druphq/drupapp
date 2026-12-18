@@ -18,6 +18,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/intl.dart';
 import '../../../../di/providers.dart';
+import 'package:drup/theme/map_style.dart';
 
 class RideDetailsScreen extends ConsumerStatefulWidget {
   const RideDetailsScreen({super.key, required this.ride});
@@ -97,12 +98,12 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.error_outline, size: 80, color: AppColors.textLight),
+                Icon(Icons.error_outline, size: 80, color: context.colors.textHint),
                 const Gap(16),
                 Text(
                   _error ?? 'Something went wrong',
                   textAlign: TextAlign.center,
-                  style: TextStyles.t2.copyWith(color: AppColors.textSecondary),
+                  style: TextStyles.t2.copyWith(color: context.colors.textSecondary),
                 ),
                 const Gap(12),
                 TextButton(
@@ -122,7 +123,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
     final ride = _ride!;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: _buildAppBar(),
       bottomNavigationBar: _buildBottomActions(),
       body: ListView(
@@ -148,7 +149,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
 
   PreferredSizeWidget _buildAppBar() {
     return AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: context.colors.surface,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: true,
@@ -160,7 +161,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
         ),
       ),
       leading: IconButton(
-        icon: const Icon(Icons.close, color: AppColors.onAccent),
+        icon: Icon(Icons.close, color: context.colors.textPrimary),
         onPressed: () => Navigator.of(context).pop(),
       ),
     );
@@ -178,7 +179,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -193,7 +194,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: statusBg(ride.status),
+                  color: statusBg(context, ride.status),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -201,19 +202,19 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                   style: TextStyles.t2.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: statusColor(ride.status),
+                    color: statusColor(context, ride.status),
                   ),
                 ),
               ),
               const Spacer(),
               // Vehicle type
-              Icon(Icons.drive_eta, size: 20, color: AppColors.textSecondary),
+              Icon(Icons.drive_eta, size: 20, color: context.colors.textSecondary),
               const Gap(4),
               Text(
                 ride.vehicleType.capitalizeFirstChar(),
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ],
@@ -238,7 +239,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                   ),
                 ),
                 const Gap(4),
-                Icon(Icons.copy, size: 14, color: AppColors.textSecondary),
+                Icon(Icons.copy, size: 14, color: context.colors.textSecondary),
               ],
             ),
           ),
@@ -247,7 +248,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
             dateStr,
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
 
@@ -256,20 +257,20 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: AppColors.accent.withValues(alpha: 0.06),
+              color: context.colors.accent.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(Corners.c8),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.directions_car, size: 18, color: AppColors.accent),
+                Icon(Icons.directions_car, size: 18, color: context.colors.accent),
                 const Gap(6),
                 Text(
                   'Ride Type: ${ride.rideType.capitalizeFirstChar()}',
                   style: TextStyles.t2.copyWith(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.accent,
+                    color: context.colors.accent,
                   ),
                 ),
               ],
@@ -292,6 +293,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
         child: Stack(
           children: [
             GoogleMap(
+              style: ref.mapStyle(context),
               mapType: MapType.normal,
               initialCameraPosition: CameraPosition(
                 target: LatLng(
@@ -314,11 +316,11 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.colors.surface,
                   borderRadius: BorderRadius.circular(Corners.c20),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
+                      color: context.colors.shadow.withValues(alpha: 0.08),
                       blurRadius: 4,
                       offset: const Offset(0, 2),
                     ),
@@ -327,7 +329,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.call_split, size: 18, color: AppColors.accent),
+                    Icon(Icons.call_split, size: 18, color: context.colors.accent),
                     const Gap(4),
                     Text(
                       '${formatDistance(ride.estimatedDistance.toDouble())}, ${formatDuration(ride.estimatedDuration)}',
@@ -367,13 +369,13 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.circle, color: Colors.white, size: 8),
+                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
                 ),
-                Expanded(child: Container(width: 2, color: AppColors.divider)),
-                const Icon(
+                Expanded(child: Container(width: 2, color: context.colors.divider)),
+                Icon(
                   Icons.location_on,
                   size: 22,
-                  color: AppColors.red400,
+                  color: context.colors.error,
                 ),
               ],
             ),
@@ -387,7 +389,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                     'Pickup',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -405,7 +407,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                     'Dropoff',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -441,7 +443,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Row(
@@ -449,14 +451,14 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
           Container(
             height: 40,
             width: 40,
-            decoration: const BoxDecoration(
-              color: AppColors.surface,
+            decoration: BoxDecoration(
+              color: context.colors.surfaceMuted,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.person_outline,
               size: 22,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
           const Gap(12),
@@ -465,7 +467,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
               'Driver\'s detail will appear once a driver is assigned to your ride.',
               style: TextStyles.t2.copyWith(
                 fontSize: FontSizes.s14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
           ),
@@ -562,10 +564,10 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                     : Icons.check_circle_outline,
                 size: 16,
                 color: _isExpired
-                    ? AppColors.red400
+                    ? context.colors.error
                     : _isPending
-                    ? AppColors.orange400
-                    : AppColors.green400,
+                    ? context.colors.attention
+                    : context.colors.success,
               ),
               const Gap(4),
               Text(
@@ -575,10 +577,10 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
                   color: _isExpired
-                      ? AppColors.red400
+                      ? context.colors.errorText
                       : _isPending
-                      ? AppColors.orange400
-                      : AppColors.green400,
+                      ? context.colors.warningText
+                      : context.colors.successText,
                 ),
               ),
               const Spacer(),
@@ -586,7 +588,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                 ride.paymentMethod.capitalizeFirstChar(),
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ],
@@ -597,7 +599,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
               'Kindly make payment before ${formatDateTime(ride.paymentDeadline!)} to avoid cancellation.',
               style: TextStyles.t2.copyWith(
                 fontSize: 13,
-                color: AppColors.orange400,
+                color: context.colors.warningText,
               ),
             ),
           ],
@@ -613,7 +615,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
   Widget _buildHelpCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Material(
@@ -629,7 +631,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                 Icon(
                   Icons.help_outline,
                   size: 22,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
                 const Gap(12),
                 Text(
@@ -643,7 +645,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                 Icon(
                   Icons.chevron_right,
                   size: 22,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ],
             ),
@@ -674,7 +676,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                   vertical: 12,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.red50,
+                  color: context.colors.errorSoft,
                   borderRadius: BorderRadius.circular(Corners.c8),
                 ),
                 child: Row(
@@ -682,7 +684,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                     Icon(
                       Icons.error_outline,
                       size: 20,
-                      color: AppColors.red400,
+                      color: context.colors.error,
                     ),
                     const Gap(8),
                     Expanded(
@@ -690,7 +692,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                         'This ride has expired. Payment is no longer available.',
                         style: TextStyles.t2.copyWith(
                           fontSize: 13,
-                          color: AppColors.red400,
+                          color: context.colors.errorText,
                         ),
                       ),
                     ),
@@ -702,11 +704,11 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
               CustomButton(
                 text: 'Cancel Expired Ride (DEV)',
                 isLoading: _isCancelling,
-                backgroundColor: AppColors.red50,
+                backgroundColor: context.colors.errorSoft,
                 textStyle: TextStyles.t2.copyWith(
                   fontSize: FontSizes.s16,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.red400,
+                  color: context.colors.errorText,
                 ),
                 onPressed: _handleCancel,
               ),
@@ -718,11 +720,11 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
               CustomButton(
                 text: 'Cancel Ride',
                 isLoading: _isCancelling,
-                backgroundColor: AppColors.red50,
+                backgroundColor: context.colors.errorSoft,
                 textStyle: TextStyles.t2.copyWith(
                   fontSize: FontSizes.s16,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.red400,
+                  color: context.colors.errorText,
                 ),
                 onPressed: _handleCancel,
               ),
@@ -778,7 +780,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(
               'Yes, Cancel',
-              style: TextStyle(color: AppColors.red400),
+              style: TextStyle(color: context.colors.errorText),
             ),
           ),
         ],
@@ -820,7 +822,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -844,7 +846,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: AppColors.textSecondary),
+        Icon(icon, size: 18, color: context.colors.textSecondary),
         const Gap(10),
         SizedBox(
           width: 80,
@@ -852,7 +854,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
         ),
@@ -873,14 +875,14 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
           Text(
             '${isDiscount ? "- " : ""}₦${formatThousand(amount.abs())}',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: isDiscount ? AppColors.green400 : AppColors.onAccent,
+              color: isDiscount ? context.colors.successText : context.colors.textPrimary,
             ),
           ),
         ],

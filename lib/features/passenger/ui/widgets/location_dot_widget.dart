@@ -1,5 +1,5 @@
-import 'package:drup/theme/app_colors.dart';
 import 'package:flutter/material.dart';
+import 'package:drup/utils/extension.dart';
 
 class LocationDotWidget extends StatelessWidget {
   const LocationDotWidget({
@@ -23,10 +23,10 @@ class LocationDotWidget extends StatelessWidget {
         shape: BoxShape.circle,
         border: isActive
             ? null
-            : Border.all(color: AppColors.greyStrong, width: 1.5),
+            : Border.all(color: context.colors.divider, width: 1.5),
       ),
       child: isActive
-          ? Icon(Icons.circle, color: Colors.white, size: size / 1.6)
+          ? Icon(Icons.circle, color: context.colors.onAccent, size: size / 1.6)
           : null,
     );
   }

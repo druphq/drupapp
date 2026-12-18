@@ -1,9 +1,8 @@
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class PrivacyPolicyScreen extends ConsumerWidget {
   const PrivacyPolicyScreen({super.key});
@@ -12,7 +11,6 @@ class PrivacyPolicyScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -41,13 +39,13 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: AppColors.accent.withOpacity(0.1),
+                      color: context.colors.accent.withOpacity(0.1),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.privacy_tip_outlined,
                       size: 40,
-                      color: AppColors.accent,
+                      color: context.colors.accent,
                     ),
                   ),
                   const Gap(16),
@@ -63,7 +61,7 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                     'Last updated: February 2026',
                     style: TextStyles.t2.copyWith(
                       fontSize: 14,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -77,6 +75,7 @@ class PrivacyPolicyScreen extends ConsumerWidget {
               child: Column(
                 children: [
                   _buildPolicyCard(
+                    context,
                     icon: Icons.info_outline,
                     title: 'Information We Collect',
                     content:
@@ -88,9 +87,10 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                         '• Location data when you use our services\n'
                         '• Device information and usage data',
                   ),
-                  _buildDivider(),
+                  _buildDivider(context),
 
                   _buildPolicyCard(
+                    context,
                     icon: Icons.settings_outlined,
                     title: 'How We Use Your Information',
                     content:
@@ -101,9 +101,10 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                         '• Respond to your comments, questions, and requests\n'
                         '• Monitor and analyze trends, usage, and activities',
                   ),
-                  _buildDivider(),
+                  _buildDivider(context),
 
                   _buildPolicyCard(
+                    context,
                     icon: Icons.share_outlined,
                     title: 'Information Sharing',
                     content:
@@ -113,9 +114,10 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                         '• When required by law or to protect our rights\n'
                         '• In connection with a merger, acquisition, or sale of assets',
                   ),
-                  _buildDivider(),
+                  _buildDivider(context),
 
                   _buildPolicyCard(
+                    context,
                     icon: Icons.security_outlined,
                     title: 'Data Security',
                     content:
@@ -126,9 +128,10 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                         '• Regular security assessments\n'
                         '• Access controls and authentication',
                   ),
-                  _buildDivider(),
+                  _buildDivider(context),
 
                   _buildPolicyCard(
+                    context,
                     icon: Icons.storage_outlined,
                     title: 'Data Retention',
                     content:
@@ -139,9 +142,10 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                         'personal information within 30 days, unless we need to retain '
                         'it for legal purposes.',
                   ),
-                  _buildDivider(),
+                  _buildDivider(context),
 
                   _buildPolicyCard(
+                    context,
                     icon: Icons.gavel_outlined,
                     title: 'Your Rights',
                     content:
@@ -153,9 +157,10 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                         '• Opt out of certain data collection\n'
                         '• Data portability',
                   ),
-                  _buildDivider(),
+                  _buildDivider(context),
 
                   _buildPolicyCard(
+                    context,
                     icon: Icons.cookie_outlined,
                     title: 'Cookies & Tracking',
                     content:
@@ -165,9 +170,10 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                         'We also use analytics services to help us understand how '
                         'users interact with our services.',
                   ),
-                  _buildDivider(),
+                  _buildDivider(context),
 
                   _buildPolicyCard(
+                    context,
                     icon: Icons.child_care_outlined,
                     title: "Children's Privacy",
                     content:
@@ -176,9 +182,10 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                         'If we learn that we have collected personal information from a '
                         'child, we will take steps to delete that information.',
                   ),
-                  _buildDivider(),
+                  _buildDivider(context),
 
                   _buildPolicyCard(
+                    context,
                     icon: Icons.update_outlined,
                     title: 'Policy Updates',
                     content:
@@ -187,8 +194,9 @@ class PrivacyPolicyScreen extends ConsumerWidget {
                         'page and updating the "Last updated" date.\n\n'
                         'We encourage you to review this policy periodically for any changes.',
                   ),
-                  _buildDivider(),
+                  _buildDivider(context),
                   _buildPolicyCard(
+                    context,
                     icon: Icons.contact_mail_outlined,
                     title: 'Contact Us',
                     content:
@@ -208,11 +216,11 @@ class PrivacyPolicyScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildDivider() {
-    return const Divider(height: 1, color: AppColors.divider);
+  Widget _buildDivider(BuildContext context) {
+    return Divider(height: 1, color: context.colors.divider);
   }
 
-  Widget _buildPolicyCard({
+  Widget _buildPolicyCard(BuildContext context, {
     required IconData icon,
     required String title,
     required String content,
@@ -221,7 +229,7 @@ class PrivacyPolicyScreen extends ConsumerWidget {
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(borderRadius: BorderRadius.circular(16)),
       child: Theme(
-        data: ThemeData().copyWith(dividerColor: Colors.transparent),
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
           tilePadding: const EdgeInsets.symmetric(horizontal: 20),
           childrenPadding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
@@ -245,7 +253,7 @@ class PrivacyPolicyScreen extends ConsumerWidget {
               content,
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
                 height: 1.6,
               ),
             ),

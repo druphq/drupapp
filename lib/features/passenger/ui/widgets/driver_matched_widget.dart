@@ -1,10 +1,10 @@
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class DriverMatchedWidget extends StatelessWidget {
   const DriverMatchedWidget({super.key});
@@ -28,7 +28,7 @@ class DriverMatchedWidget extends StatelessWidget {
                       style: TextStyles.t1.copyWith(
                         fontSize: FontSizes.s18,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.onAccent,
+                        color: context.colors.textPrimary,
                       ),
                     ),
                     // Gap(4),
@@ -37,7 +37,7 @@ class DriverMatchedWidget extends StatelessWidget {
                       textAlign: TextAlign.start,
                       style: TextStyles.t2.copyWith(
                         fontSize: FontSizes.s14,
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -46,11 +46,11 @@ class DriverMatchedWidget extends StatelessWidget {
               Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.red400.withOpacity(0.1),
-                  border: Border.all(color: AppColors.red400),
+                  color: context.colors.error.withOpacity(0.1),
+                  border: Border.all(color: context.colors.error),
                 ),
                 padding: EdgeInsets.all(4),
-                child: Icon(Icons.drive_eta, color: AppColors.red400, size: 24),
+                child: Icon(Icons.drive_eta, color: context.colors.error, size: 24),
               ),
             ],
           ),
@@ -96,7 +96,7 @@ class DriverMatchedWidget extends StatelessWidget {
                             style: TextStyles.t1.copyWith(
                               fontSize: FontSizes.s16,
                               fontWeight: FontWeight.w600,
-                              color: AppColors.onAccent,
+                              color: context.colors.textPrimary,
                             ),
                           ),
                           //show plate number
@@ -107,15 +107,15 @@ class DriverMatchedWidget extends StatelessWidget {
                               vertical: 2.0,
                             ),
                             decoration: BoxDecoration(
-                              border: Border.all(color: AppColors.accent),
+                              border: Border.all(color: context.colors.accent),
                               borderRadius: BorderRadius.circular(Corners.c4),
-                              color: AppColors.grey50,
+                              color: context.colors.surfaceMuted,
                             ),
                             child: Text(
                               'ABC-123-XY',
                               style: TextStyles.t2.copyWith(
                                 fontSize: FontSizes.s11,
-                                color: AppColors.accent,
+                                color: context.colors.accent,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -128,7 +128,7 @@ class DriverMatchedWidget extends StatelessWidget {
                         'Arriving in 3 Days 1 Hour 45 Minutes',
                         style: TextStyles.t2.copyWith(
                           fontSize: FontSizes.s10,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
 

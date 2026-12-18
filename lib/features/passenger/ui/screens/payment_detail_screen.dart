@@ -29,26 +29,26 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
   Color _statusColor(String status) {
     switch (status.toLowerCase()) {
       case 'success' || 'completed':
-        return AppColors.green400;
+        return context.colors.success;
       case 'failed' || 'cancelled':
-        return AppColors.red400;
+        return context.colors.error;
       case 'pending':
-        return AppColors.orange400;
+        return context.colors.attention;
       default:
-        return AppColors.textSecondary;
+        return context.colors.textSecondary;
     }
   }
 
   Color _statusBg(String status) {
     switch (status.toLowerCase()) {
       case 'success' || 'completed':
-        return AppColors.green50;
+        return context.colors.successSoft;
       case 'failed' || 'cancelled':
-        return AppColors.red50;
+        return context.colors.errorSoft;
       case 'pending':
-        return AppColors.orange50;
+        return context.colors.warningSoft;
       default:
-        return AppColors.grey50;
+        return context.colors.surfaceMuted;
     }
   }
 
@@ -63,10 +63,10 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
     final dropOffAddress = payment.entityId?.dropoff?.name ?? '';
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: context.colors.surface,
+        surfaceTintColor: context.colors.surface,
         elevation: 0,
         title: Text(
           'Payment Details',
@@ -77,7 +77,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
         ),
         centerTitle: true,
         leading: IconButton(
-          icon: const Icon(Icons.close, color: AppColors.onAccent),
+          icon: Icon(Icons.close, color: context.colors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -109,9 +109,9 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
             onPressed: () {
               context.push(AppRoutes.paymentReceiptRoute, extra: payment);
             },
-            backgroundColor: AppColors.accent,
+            backgroundColor: context.colors.accent,
             textStyle: TextStyles.btnStyle.copyWith(
-              color: Colors.white,
+              color: context.colors.onAccent,
               fontSize: 16,
             ),
           ),
@@ -133,7 +133,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -152,7 +152,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
             formatDateTime(payment.createdAt),
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
         ],
@@ -181,13 +181,13 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.circle, color: Colors.white, size: 8),
+                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
                 ),
-                Expanded(child: Container(width: 2, color: AppColors.divider)),
-                const Icon(
+                Expanded(child: Container(width: 2, color: context.colors.divider)),
+                Icon(
                   Icons.location_on,
                   size: 22,
-                  color: AppColors.red400,
+                  color: context.colors.error,
                 ),
               ],
             ),
@@ -200,7 +200,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
                     'Pickup',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -215,7 +215,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
                     'Dropoff',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -261,7 +261,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
               Icon(
                 Icons.info_outline,
                 size: 18,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
               const Gap(10),
               SizedBox(
@@ -270,7 +270,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
                   'Status',
                   style: TextStyles.t2.copyWith(
                     fontSize: 13,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ),
@@ -314,7 +314,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: AppColors.surface,
+            color: context.colors.surfaceMuted,
             borderRadius: BorderRadius.circular(Corners.c8),
           ),
           child: Row(
@@ -334,7 +334,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
               Icon(
                 Icons.copy_rounded,
                 size: 16,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ],
           ),
@@ -352,7 +352,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -376,7 +376,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: AppColors.textSecondary),
+        Icon(icon, size: 18, color: context.colors.textSecondary),
         const Gap(10),
         SizedBox(
           width: 80,
@@ -384,7 +384,7 @@ class _PaymentDetailScreenState extends ConsumerState<PaymentDetailScreen> {
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
         ),

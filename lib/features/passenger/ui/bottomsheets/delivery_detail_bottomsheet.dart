@@ -31,7 +31,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
       bottom: false,
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.colors.surfaceMuted,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(Corners.c20),
             topRight: Radius.circular(Corners.c20),
@@ -43,8 +43,8 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-              decoration: const BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(
+                color: context.colors.surface,
                 borderRadius: BorderRadius.only(
                   topLeft: Radius.circular(Corners.c20),
                   topRight: Radius.circular(Corners.c20),
@@ -57,7 +57,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.divider,
+                      color: context.colors.divider,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -68,7 +68,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                     style: TextStyles.t1.copyWith(
                       fontSize: FontSizes.s24,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.onAccent,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   const Gap(4),
@@ -78,7 +78,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.orange50,
+                      color: context.colors.warningSoft,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -86,7 +86,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                       style: TextStyles.t2.copyWith(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.orange400,
+                        color: context.colors.warningText,
                       ),
                     ),
                   ),
@@ -104,13 +104,13 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                 children: [
                   _buildHeaderCard(context, delivery),
                   const Gap(12),
-                  _buildRouteCard(delivery),
+                  _buildRouteCard(context, delivery),
                   const Gap(12),
-                  _buildRecipientCard(delivery),
+                  _buildRecipientCard(context, delivery),
                   const Gap(12),
-                  _buildPackageCard(delivery),
+                  _buildPackageCard(context, delivery),
                   const Gap(12),
-                  _buildFareCard(delivery),
+                  _buildFareCard(context, delivery),
                   const Gap(24),
                 ],
               ),
@@ -118,7 +118,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
 
             // ── Bottom actions ──
             Container(
-              color: Colors.white,
+              color: context.colors.surface,
               padding: const EdgeInsets.only(
                 left: 16,
                 right: 16,
@@ -179,7 +179,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                         'Pay later',
                         style: TextStyles.btnStyle.copyWith(
                           fontSize: 16.0,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ),
@@ -201,7 +201,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -215,7 +215,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.06),
+                  color: context.colors.accent.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(Corners.c8),
                 ),
                 child: Row(
@@ -224,7 +224,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                     Icon(
                       Icons.local_shipping_outlined,
                       size: 18,
-                      color: AppColors.accent,
+                      color: context.colors.accent,
                     ),
                     const Gap(6),
                     Text(
@@ -232,20 +232,20 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                       style: TextStyles.t2.copyWith(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.accent,
+                        color: context.colors.accent,
                       ),
                     ),
                   ],
                 ),
               ),
               const Spacer(),
-              Icon(Icons.two_wheeler, size: 20, color: AppColors.textSecondary),
+              Icon(Icons.two_wheeler, size: 20, color: context.colors.textSecondary),
               const Gap(4),
               Text(
                 delivery.vehicleType.capitalizeFirstChar(),
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ],
@@ -268,7 +268,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                   ),
                 ),
                 const Gap(4),
-                Icon(Icons.copy, size: 14, color: AppColors.textSecondary),
+                Icon(Icons.copy, size: 14, color: context.colors.textSecondary),
               ],
             ),
           ),
@@ -277,20 +277,20 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.accent.withValues(alpha: 0.06),
+                color: context.colors.accent.withValues(alpha: 0.06),
                 borderRadius: BorderRadius.circular(Corners.c8),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.qr_code_2, size: 18, color: AppColors.accent),
+                  Icon(Icons.qr_code_2, size: 18, color: context.colors.accent),
                   const Gap(6),
                   Text(
                     'Code: ${delivery.deliveryCode}',
                     style: TextStyles.t2.copyWith(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.accent,
+                      color: context.colors.accent,
                     ),
                   ),
                 ],
@@ -306,8 +306,8 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
   // Route card – pickup & dropoff
   // ---------------------------------------------------------------------------
 
-  Widget _buildRouteCard(BookedDelivery delivery) {
-    return _card(
+  Widget _buildRouteCard(BuildContext context, BookedDelivery delivery) {
+    return _card(context,
       title: 'Route',
       child: IntrinsicHeight(
         child: Row(
@@ -322,13 +322,13 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.circle, color: Colors.white, size: 8),
+                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
                 ),
-                Expanded(child: Container(width: 2, color: AppColors.divider)),
-                const Icon(
+                Expanded(child: Container(width: 2, color: context.colors.divider)),
+                Icon(
                   Icons.location_on,
                   size: 22,
-                  color: AppColors.red400,
+                  color: context.colors.error,
                 ),
               ],
             ),
@@ -341,7 +341,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                     'Pickup',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -358,7 +358,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                     'Dropoff',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -383,18 +383,18 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
   // Recipient card
   // ---------------------------------------------------------------------------
 
-  Widget _buildRecipientCard(BookedDelivery delivery) {
+  Widget _buildRecipientCard(BuildContext context, BookedDelivery delivery) {
     final r = delivery.recipient;
-    return _card(
+    return _card(context,
       title: 'Recipient',
       child: Column(
         children: [
-          _infoRow(Icons.person_outline, 'Name', r.name),
+          _infoRow(context, Icons.person_outline, 'Name', r.name),
           const Gap(10),
-          _infoRow(Icons.phone_outlined, 'Phone', r.phone),
+          _infoRow(context, Icons.phone_outlined, 'Phone', r.phone),
           if (r.alternatePhone != null && r.alternatePhone!.isNotEmpty) ...[
             const Gap(10),
-            _infoRow(
+            _infoRow(context,
               Icons.phone_forwarded_outlined,
               'Alt. Phone',
               r.alternatePhone!,
@@ -409,16 +409,16 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
   // Package card
   // ---------------------------------------------------------------------------
 
-  Widget _buildPackageCard(BookedDelivery delivery) {
+  Widget _buildPackageCard(BuildContext context, BookedDelivery delivery) {
     final p = delivery.package;
-    return _card(
+    return _card(context,
       title: 'Package',
       child: Column(
         children: [
-          _infoRow(Icons.inventory_2_outlined, 'Description', p.description),
+          _infoRow(context, Icons.inventory_2_outlined, 'Description', p.description),
           if (p.size != null && p.size!.isNotEmpty) ...[
             const Gap(10),
-            _infoRow(
+            _infoRow(context,
               Icons.straighten_outlined,
               'Size',
               p.size!.capitalizeFirstChar(),
@@ -426,7 +426,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
           ],
           if (p.weight != null) ...[
             const Gap(10),
-            _infoRow(
+            _infoRow(context,
               Icons.fitness_center_outlined,
               'Weight',
               '${p.weight!.toStringAsFixed(1)} kg',
@@ -434,11 +434,11 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
           ],
           if (p.fragile) ...[
             const Gap(10),
-            _infoRow(Icons.warning_amber_rounded, 'Fragile', 'Yes'),
+            _infoRow(context, Icons.warning_amber_rounded, 'Fragile', 'Yes'),
           ],
           if (delivery.userNotes != null && delivery.userNotes!.isNotEmpty) ...[
             const Gap(10),
-            _infoRow(Icons.comment_outlined, 'Comment', delivery.userNotes!),
+            _infoRow(context, Icons.comment_outlined, 'Comment', delivery.userNotes!),
           ],
         ],
       ),
@@ -449,23 +449,23 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
   // Fare card
   // ---------------------------------------------------------------------------
 
-  Widget _buildFareCard(BookedDelivery delivery) {
+  Widget _buildFareCard(BuildContext context, BookedDelivery delivery) {
     final fare = delivery.fare;
-    return _card(
+    return _card(context,
       title: 'Fare Breakdown',
       child: Column(
         children: [
-          _fareRow('Base fare', fare.baseFare),
-          _fareRow('Distance fare', fare.distanceFare),
-          _fareRow('Time fare', fare.timeFare),
+          _fareRow(context, 'Base fare', fare.baseFare),
+          _fareRow(context, 'Distance fare', fare.distanceFare),
+          _fareRow(context, 'Time fare', fare.timeFare),
           if (fare.packageSurcharge > 0)
-            _fareRow('Package surcharge', fare.packageSurcharge),
+            _fareRow(context, 'Package surcharge', fare.packageSurcharge),
           if (fare.surgePricing > 0)
-            _fareRow('Surge pricing', fare.surgePricing),
-          _fareRow('Service fee', fare.serviceFee),
-          if (fare.tax > 0) _fareRow('Tax', fare.tax),
+            _fareRow(context, 'Surge pricing', fare.surgePricing),
+          _fareRow(context, 'Service fee', fare.serviceFee),
+          if (fare.tax > 0) _fareRow(context, 'Tax', fare.tax),
           if (fare.discount > 0)
-            _fareRow('Discount', -fare.discount, isDiscount: true),
+            _fareRow(context, 'Discount', -fare.discount, isDiscount: true),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -490,13 +490,13 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              Icon(Icons.schedule, size: 16, color: AppColors.orange400),
+              Icon(Icons.schedule, size: 16, color: context.colors.attention),
               const Gap(4),
               Text(
                 'Payment: Pending',
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.orange400,
+                  color: context.colors.warningText,
                 ),
               ),
               const Spacer(),
@@ -504,7 +504,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                 delivery.paymentMethod.capitalizeFirstChar(),
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ],
@@ -518,12 +518,12 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
   // Reusable widgets
   // ---------------------------------------------------------------------------
 
-  Widget _card({required String title, required Widget child}) {
+  Widget _card(BuildContext context, {required String title, required Widget child}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -543,11 +543,11 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
     );
   }
 
-  Widget _infoRow(IconData icon, String label, String value) {
+  Widget _infoRow(BuildContext context, IconData icon, String label, String value) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: AppColors.textSecondary),
+        Icon(icon, size: 18, color: context.colors.textSecondary),
         const Gap(10),
         SizedBox(
           width: 80,
@@ -555,7 +555,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
         ),
@@ -566,7 +566,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
     );
   }
 
-  Widget _fareRow(String label, double amount, {bool isDiscount = false}) {
+  Widget _fareRow(BuildContext context, String label, double amount, {bool isDiscount = false}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
@@ -576,14 +576,14 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
           Text(
             '${isDiscount ? "- " : ""}₦${formatThousand(amount.abs())}',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: isDiscount ? AppColors.green400 : AppColors.onAccent,
+              color: isDiscount ? context.colors.successText : context.colors.textPrimary,
             ),
           ),
         ],
@@ -610,7 +610,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
           'Are you sure you want to pay later? Your delivery will be cancelled if payment is not made before the deadline.',
           style: TextStyles.h3.copyWith(
             fontSize: FontSizes.s14,
-            color: AppColors.surface500,
+            color: context.colors.textSecondary,
           ),
         ),
         actions: [
@@ -620,7 +620,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
               'Cancel',
               style: TextStyles.t2.copyWith(
                 fontSize: FontSizes.s16,
-                color: AppColors.surface500,
+                color: context.colors.textSecondary,
               ),
             ),
           ),
@@ -633,7 +633,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
               'Confirm',
               style: TextStyles.t1.copyWith(
                 fontSize: FontSizes.s16,
-                color: AppColors.accent,
+                color: context.colors.accent,
               ),
             ),
           ),

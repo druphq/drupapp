@@ -6,7 +6,6 @@ import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
@@ -47,9 +46,8 @@ class _DriverRideRequestScreenState
     );
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -93,13 +91,13 @@ class _DriverRideRequestScreenState
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.search_off, size: 80, color: AppColors.textLight),
+                Icon(Icons.search_off, size: 80, color: context.colors.textHint),
                 const Gap(16),
                 Text(
                   'No ride requests nearby',
                   style: TextStyles.t2.copyWith(
                     fontSize: 16,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
                 const Gap(8),
@@ -107,7 +105,7 @@ class _DriverRideRequestScreenState
                   'New requests will appear here when available.',
                   style: TextStyles.t2.copyWith(
                     fontSize: 14,
-                    color: AppColors.textLight,
+                    color: context.colors.textHint,
                   ),
                 ),
                 const Gap(12),
@@ -115,7 +113,7 @@ class _DriverRideRequestScreenState
                   'Pull down to refresh',
                   style: TextStyles.t2.copyWith(
                     fontSize: 13,
-                    color: AppColors.textLight,
+                    color: context.colors.textHint,
                   ),
                 ),
               ],
@@ -171,7 +169,7 @@ class _DriverRideRequestScreenState
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Material(
@@ -196,7 +194,7 @@ class _DriverRideRequestScreenState
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: AppColors.accent.withValues(alpha: 0.1),
+                        color: context.colors.accent.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
@@ -204,7 +202,7 @@ class _DriverRideRequestScreenState
                         style: TextStyles.t2.copyWith(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.accent,
+                          color: context.colors.accent,
                         ),
                       ),
                     ),
@@ -214,7 +212,7 @@ class _DriverRideRequestScreenState
                           ? Icons.local_shipping_outlined
                           : Icons.drive_eta,
                       size: 16,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                     const Gap(4),
                     if (vehicleType.isNotEmpty)
@@ -222,7 +220,7 @@ class _DriverRideRequestScreenState
                         vehicleType.capitalizeFirstChar(),
                         style: TextStyles.t2.copyWith(
                           fontSize: 12,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     const Spacer(),
@@ -252,22 +250,22 @@ class _DriverRideRequestScreenState
                               color: AppColors.pickupMarker,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.circle,
-                              color: Colors.white,
+                              color: context.colors.onAccent,
                               size: 6,
                             ),
                           ),
                           Expanded(
                             child: Container(
                               width: 2,
-                              color: AppColors.divider,
+                              color: context.colors.divider,
                             ),
                           ),
-                          const Icon(
+                          Icon(
                             Icons.location_on,
                             size: 18,
-                            color: AppColors.red400,
+                            color: context.colors.error,
                           ),
                         ],
                       ),
@@ -301,13 +299,13 @@ class _DriverRideRequestScreenState
                 // ── Distance / duration row ──
                 Row(
                   children: [
-                    Icon(Icons.call_split, size: 16, color: AppColors.accent),
+                    Icon(Icons.call_split, size: 16, color: context.colors.accent),
                     const Gap(4),
                     Text(
                       '${formatDistance((distance is num ? distance.toDouble() : 0))}, ${formatDuration(duration is int ? duration : (duration is num ? duration.toInt() : 0))}',
                       style: TextStyles.t2.copyWith(
                         fontSize: 12,
-                        color: AppColors.accent,
+                        color: context.colors.accent,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -315,7 +313,7 @@ class _DriverRideRequestScreenState
                     Icon(
                       Icons.arrow_forward_ios,
                       size: 14,
-                      color: AppColors.textLight,
+                      color: context.colors.textHint,
                     ),
                   ],
                 ),

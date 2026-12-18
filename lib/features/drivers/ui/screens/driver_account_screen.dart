@@ -1,15 +1,15 @@
+import 'package:drup/core/widgets/appearance_sheet.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/router/app_routes.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import '../../../auth/provider/auth_notifier.dart';
+import 'package:drup/utils/extension.dart';
 
 class DriverAccountScreen extends ConsumerStatefulWidget {
   const DriverAccountScreen({super.key});
@@ -41,7 +41,6 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         scrolledUnderElevation: 0.0,
@@ -65,7 +64,7 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
                         height: 80,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
-                          color: AppColors.accent.withValues(alpha: 0.1),
+                          color: context.colors.accent.withValues(alpha: 0.1),
                           image: profilePhoto != null
                               ? DecorationImage(
                                   image: NetworkImage(profilePhoto),
@@ -74,10 +73,10 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
                               : null,
                         ),
                         child: profilePhoto == null
-                            ? const Icon(
+                            ? Icon(
                                 Icons.person,
                                 size: 40,
-                                color: Colors.grey,
+                                color: context.colors.textSecondary,
                               )
                             : null,
                       ),
@@ -89,14 +88,14 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
                           child: Container(
                             padding: const EdgeInsets.all(4),
                             decoration: BoxDecoration(
-                              color: AppColors.success,
+                              color: context.colors.success,
                               shape: BoxShape.circle,
-                              border: Border.all(color: Colors.white, width: 2),
+                              border: Border.all(color: context.colors.surface, width: 2),
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.verified,
                               size: 12,
-                              color: Colors.white,
+                              color: context.colors.onAccent,
                             ),
                           ),
                         ),
@@ -119,7 +118,7 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.star, size: 20, color: AppColors.accent),
+                      Icon(Icons.star, size: 20, color: context.colors.accent),
                       const Gap(4),
                       Text(
                         rating.toStringAsFixed(1),
@@ -133,7 +132,7 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
                         '($totalTrips trips)',
                         style: TextStyles.h2.copyWith(
                           fontSize: FontSizes.s14,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ],
@@ -178,6 +177,7 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
                   title: 'Privacy Policy',
                   onTap: () => context.push(AppRoutes.privacyPolicyRoute),
                 ),
+                const AppearanceRow(),
                 _buildDivider(),
                 _buildMenuItem(
                   icon: AppAssets.exitIcon,
@@ -209,7 +209,7 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
       contentPadding: const EdgeInsets.symmetric(horizontal: 20),
       leading: ImageIcon(
         AssetImage(icon),
-        color: iconColor ?? AppColors.accent,
+        color: iconColor ?? context.colors.accent,
         size: 18.0,
       ),
       title: Text(
@@ -225,11 +225,11 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
   }
 
   Widget _buildDivider() {
-    return const Divider(
+    return Divider(
       height: 1,
       indent: 20,
       endIndent: 20,
-      color: AppColors.divider,
+      color: context.colors.divider,
     );
   }
 
@@ -254,7 +254,7 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
             onPressed: () => Navigator.pop(context),
             child: Text(
               'Cancel',
-              style: TextStyles.t2.copyWith(color: AppColors.textSecondary),
+              style: TextStyles.t2.copyWith(color: context.colors.textSecondary),
             ),
           ),
           TextButton(
@@ -265,10 +265,10 @@ class _DriverAccountScreenState extends ConsumerState<DriverAccountScreen> {
                 context.go(AppRoutes.loginRoute);
               }
             },
-            style: TextButton.styleFrom(foregroundColor: AppColors.accent),
+            style: TextButton.styleFrom(foregroundColor: context.colors.accent),
             child: Text(
               'Logout',
-              style: TextStyles.t2.copyWith(color: AppColors.accent),
+              style: TextStyles.t2.copyWith(color: context.colors.accent),
             ),
           ),
         ],

@@ -4,12 +4,12 @@ import 'package:drup/di/providers.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_strings.dart';
 import 'package:drup/router/app_routes.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import 'package:drup/utils/extension.dart';
 
 class PassengerAppDrawer extends ConsumerWidget {
   const PassengerAppDrawer({super.key});
@@ -20,7 +20,7 @@ class PassengerAppDrawer extends ConsumerWidget {
     final userName = (userState.user?.firstName) ?? 'Guest User';
 
     return Drawer(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       child: SafeArea(
         top: false,
         bottom: false,
@@ -31,7 +31,7 @@ class PassengerAppDrawer extends ConsumerWidget {
               clipBehavior: Clip.hardEdge,
               padding: const EdgeInsets.all(24.0),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.colors.surface,
                 borderRadius: BorderRadius.vertical(
                   bottom: Radius.circular(15.0),
                 ),
@@ -55,12 +55,12 @@ class PassengerAppDrawer extends ConsumerWidget {
                             height: 50,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: AppColors.accent.withOpacity(0.1),
+                              color: context.colors.accent.withOpacity(0.1),
                             ),
                             child: Icon(
                               Icons.person,
                               size: 30,
-                              color: AppColors.grey,
+                              color: context.colors.textSecondary,
                             ),
                           ),
                           Gap(14),
@@ -81,7 +81,7 @@ class PassengerAppDrawer extends ConsumerWidget {
                                   'My Account',
                                   style: TextStyles.t1.copyWith(
                                     fontSize: FontSizes.s14,
-                                    color: AppColors.accent,
+                                    color: context.colors.accent,
                                   ),
                                 ),
                               ],
@@ -96,7 +96,7 @@ class PassengerAppDrawer extends ConsumerWidget {
 
                   Row(
                     children: [
-                      Icon(Icons.star, size: 20, color: AppColors.accent),
+                      Icon(Icons.star, size: 20, color: context.colors.accent),
                       Gap(4.0),
                       Text(
                         '4.5',
@@ -118,7 +118,7 @@ class PassengerAppDrawer extends ConsumerWidget {
               child: Container(
                 clipBehavior: Clip.hardEdge,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.colors.surface,
                   borderRadius: BorderRadius.vertical(
                     top: Radius.circular(15.0),
                   ),
@@ -132,6 +132,7 @@ class PassengerAppDrawer extends ConsumerWidget {
                         padding: EdgeInsets.zero,
                         children: [
                           _buildDrawerItem(
+                            context,
                             icon: AppAssets.scheduleIcon,
                             title: 'My Rides',
                             onTap: () {
@@ -140,6 +141,7 @@ class PassengerAppDrawer extends ConsumerWidget {
                             },
                           ),
                           _buildDrawerItem(
+                            context,
                             icon: AppAssets.messageIcon,
                             title: 'Messages',
                             onTap: () {
@@ -149,6 +151,7 @@ class PassengerAppDrawer extends ConsumerWidget {
                           ),
 
                           _buildDrawerItem(
+                            context,
                             icon: AppAssets.walletIcon,
                             title: 'Payments',
                             onTap: () {
@@ -158,6 +161,7 @@ class PassengerAppDrawer extends ConsumerWidget {
                           ),
 
                           _buildDrawerItem(
+                            context,
                             icon: AppAssets.supportIcon,
                             title: 'Support',
                             onTap: () {
@@ -166,6 +170,7 @@ class PassengerAppDrawer extends ConsumerWidget {
                             },
                           ),
                           _buildDrawerItem(
+                            context,
                             icon: AppAssets.infoIcon,
                             title: 'About',
                             onTap: () {
@@ -199,7 +204,7 @@ class PassengerAppDrawer extends ConsumerWidget {
     );
   }
 
-  Widget _buildDrawerItem({
+  Widget _buildDrawerItem(BuildContext context, {
     required String icon,
     required String title,
     required VoidCallback onTap,
@@ -208,7 +213,7 @@ class PassengerAppDrawer extends ConsumerWidget {
     return ListTile(
       leading: Image.asset(
         icon,
-        color: textColor ?? AppColors.accent,
+        color: textColor ?? context.colors.accent,
         width: 18,
         height: 18,
       ),

@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/intl.dart';
+import 'package:drup/theme/map_style.dart';
 
 /// Shows full details of a nearby ride request and lets the driver
 /// Accept or Decline it.
@@ -81,9 +82,9 @@ class _RideRequestDetailScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: context.colors.surface,
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: true,
@@ -95,7 +96,7 @@ class _RideRequestDetailScreenState
           ),
         ),
         leading: IconButton(
-          icon: const Icon(Icons.close, color: AppColors.onAccent),
+          icon: Icon(Icons.close, color: context.colors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -129,7 +130,7 @@ class _RideRequestDetailScreenState
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -144,7 +145,7 @@ class _RideRequestDetailScreenState
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.1),
+                  color: context.colors.accent.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -152,7 +153,7 @@ class _RideRequestDetailScreenState
                   style: TextStyles.t2.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.accent,
+                    color: context.colors.accent,
                   ),
                 ),
               ),
@@ -160,7 +161,7 @@ class _RideRequestDetailScreenState
               Icon(
                 _isDelivery ? Icons.local_shipping_outlined : Icons.drive_eta,
                 size: 20,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
               const Gap(4),
               if (_vehicleType.isNotEmpty)
@@ -168,7 +169,7 @@ class _RideRequestDetailScreenState
                   _vehicleType.capitalizeFirstChar(),
                   style: TextStyles.t2.copyWith(
                     fontSize: 13,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
             ],
@@ -192,7 +193,7 @@ class _RideRequestDetailScreenState
                     ),
                   ),
                   const Gap(4),
-                  Icon(Icons.copy, size: 14, color: AppColors.textSecondary),
+                  Icon(Icons.copy, size: 14, color: context.colors.textSecondary),
                 ],
               ),
             ),
@@ -202,7 +203,7 @@ class _RideRequestDetailScreenState
             dateStr,
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
 
@@ -213,7 +214,7 @@ class _RideRequestDetailScreenState
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: AppColors.green50,
+                color: context.colors.successSoft,
                 borderRadius: BorderRadius.circular(Corners.c10),
               ),
               child: Row(
@@ -221,14 +222,14 @@ class _RideRequestDetailScreenState
                   Icon(
                     Icons.payments_outlined,
                     size: 20,
-                    color: AppColors.green400,
+                    color: context.colors.success,
                   ),
                   const Gap(8),
                   Text(
                     'Estimated Earnings',
                     style: TextStyles.t2.copyWith(
                       fontSize: 14,
-                      color: AppColors.green400,
+                      color: context.colors.successText,
                     ),
                   ),
                   const Spacer(),
@@ -237,7 +238,7 @@ class _RideRequestDetailScreenState
                     style: TextStyles.t1.copyWith(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.green400,
+                      color: context.colors.successText,
                     ),
                   ),
                 ],
@@ -281,6 +282,7 @@ class _RideRequestDetailScreenState
         child: Stack(
           children: [
             GoogleMap(
+              style: ref.mapStyle(context),
               mapType: MapType.normal,
               initialCameraPosition: CameraPosition(
                 target: LatLng(lat, lng),
@@ -299,11 +301,11 @@ class _RideRequestDetailScreenState
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.colors.surface,
                   borderRadius: BorderRadius.circular(Corners.c20),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
+                      color: context.colors.shadow.withValues(alpha: 0.08),
                       blurRadius: 4,
                       offset: const Offset(0, 2),
                     ),
@@ -312,7 +314,7 @@ class _RideRequestDetailScreenState
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.call_split, size: 18, color: AppColors.accent),
+                    Icon(Icons.call_split, size: 18, color: context.colors.accent),
                     const Gap(4),
                     Text(
                       '${formatDistance(_num(_ride['estimatedDistance'] ?? _ride['estimated_distance'] ?? 0))}, ${formatDuration((_ride['estimatedDuration'] ?? _ride['estimated_duration'] ?? 0) as int)}',
@@ -356,13 +358,13 @@ class _RideRequestDetailScreenState
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.circle, color: Colors.white, size: 8),
+                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
                 ),
-                Expanded(child: Container(width: 2, color: AppColors.divider)),
-                const Icon(
+                Expanded(child: Container(width: 2, color: context.colors.divider)),
+                Icon(
                   Icons.location_on,
                   size: 22,
-                  color: AppColors.red400,
+                  color: context.colors.error,
                 ),
               ],
             ),
@@ -375,7 +377,7 @@ class _RideRequestDetailScreenState
                     'Pickup',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -390,7 +392,7 @@ class _RideRequestDetailScreenState
                     'Dropoff',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -419,7 +421,7 @@ class _RideRequestDetailScreenState
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.surface,
           borderRadius: BorderRadius.circular(Corners.c20),
         ),
         child: Row(
@@ -427,14 +429,14 @@ class _RideRequestDetailScreenState
             Container(
               height: 40,
               width: 40,
-              decoration: const BoxDecoration(
-                color: AppColors.surface,
+              decoration: BoxDecoration(
+                color: context.colors.surfaceMuted,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.person_outline,
                 size: 22,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
             const Gap(12),
@@ -443,7 +445,7 @@ class _RideRequestDetailScreenState
                 'Passenger details are available after acceptance.',
                 style: TextStyles.t2.copyWith(
                   fontSize: FontSizes.s14,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ),
@@ -464,10 +466,10 @@ class _RideRequestDetailScreenState
         children: [
           CircleAvatar(
             radius: 24,
-            backgroundColor: AppColors.surface,
+            backgroundColor: context.colors.surfaceMuted,
             backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
             child: photo.isEmpty
-                ? const Icon(Icons.person, color: AppColors.textSecondary)
+                ? Icon(Icons.person, color: context.colors.textSecondary)
                 : null,
           ),
           const Gap(12),
@@ -486,13 +488,13 @@ class _RideRequestDetailScreenState
                   const Gap(2),
                   Row(
                     children: [
-                      Icon(Icons.star, size: 14, color: Colors.amber.shade600),
+                      Icon(Icons.star, size: 14, color: context.colors.warning),
                       const Gap(3),
                       Text(
                         '$rating',
                         style: TextStyles.t2.copyWith(
                           fontSize: 13,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ],
@@ -612,7 +614,7 @@ class _RideRequestDetailScreenState
                 child: OutlinedButton(
                   onPressed: _isActioning ? null : _handleDecline,
                   style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.red400),
+                    side: BorderSide(color: context.colors.error),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(Corners.c10),
                     ),
@@ -622,7 +624,7 @@ class _RideRequestDetailScreenState
                     style: TextStyles.t2.copyWith(
                       fontSize: FontSizes.s16,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.red400,
+                      color: context.colors.errorText,
                     ),
                   ),
                 ),
@@ -637,18 +639,18 @@ class _RideRequestDetailScreenState
                 child: ElevatedButton(
                   onPressed: _isActioning ? null : _handleAccept,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accent,
+                    backgroundColor: context.colors.accent,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(Corners.c10),
                     ),
                   ),
                   child: _isActioning
-                      ? const SizedBox.square(
+                      ? SizedBox.square(
                           dimension: 22,
                           child: CircularProgressIndicator(
                             strokeWidth: 2.5,
-                            color: Colors.white,
+                            color: context.colors.onAccent,
                           ),
                         )
                       : Text(
@@ -656,7 +658,7 @@ class _RideRequestDetailScreenState
                           style: TextStyles.t2.copyWith(
                             fontSize: FontSizes.s16,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                            color: context.colors.onAccent,
                           ),
                         ),
                 ),
@@ -732,7 +734,7 @@ class _RideRequestDetailScreenState
               'Provide a reason for declining (optional).',
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
             const Gap(12),
@@ -755,7 +757,7 @@ class _RideRequestDetailScreenState
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: Text('Decline', style: TextStyle(color: AppColors.red400)),
+            child: Text('Decline', style: TextStyle(color: context.colors.errorText)),
           ),
         ],
       ),
@@ -771,7 +773,7 @@ class _RideRequestDetailScreenState
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -795,7 +797,7 @@ class _RideRequestDetailScreenState
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(icon, size: 18, color: AppColors.textSecondary),
+        Icon(icon, size: 18, color: context.colors.textSecondary),
         const Gap(10),
         SizedBox(
           width: 80,
@@ -803,7 +805,7 @@ class _RideRequestDetailScreenState
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
         ),
@@ -824,14 +826,14 @@ class _RideRequestDetailScreenState
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
           Text(
             '${isDiscount ? "- " : ""}₦${formatThousand(amount.abs())}',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: isDiscount ? AppColors.green400 : AppColors.onAccent,
+              color: isDiscount ? context.colors.successText : context.colors.textPrimary,
             ),
           ),
         ],

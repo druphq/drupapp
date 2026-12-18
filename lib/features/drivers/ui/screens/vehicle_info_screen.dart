@@ -1,12 +1,12 @@
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class VehicleInfoScreen extends ConsumerStatefulWidget {
   const VehicleInfoScreen({super.key});
@@ -104,7 +104,7 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
                 : ref.read(driverNotifierProvider).errorMessage ??
                     'Failed to update',
           ),
-          backgroundColor: success ? AppColors.success : AppColors.warning,
+          backgroundColor: success ? context.colors.success : context.colors.warning,
         ),
       );
     }
@@ -113,13 +113,12 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         scrolledUnderElevation: 0.0,
-        backgroundColor: AppColors.surface,
+        backgroundColor: context.colors.background,
         title: Text('Vehicle Info', style: TextStyles.t1),
         actions: [
           if (!_isEditing && !_isLoading)
@@ -128,7 +127,7 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
               child: Text(
                 'Edit',
                 style: TextStyles.t2.copyWith(
-                  color: AppColors.accent,
+                  color: context.colors.accent,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -136,7 +135,7 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
         ],
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator(color: AppColors.accent))
+          ? Center(child: CircularProgressIndicator(color: context.colors.accent))
           : SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Form(
@@ -176,7 +175,7 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Row(
@@ -184,13 +183,13 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: (isVerified ? AppColors.success : AppColors.accent)
+              color: (isVerified ? context.colors.success : context.colors.accent)
                   .withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(Corners.c8),
             ),
             child: Icon(
               isVerified ? Icons.verified : Icons.directions_car,
-              color: isVerified ? AppColors.success : AppColors.accent,
+              color: isVerified ? context.colors.success : context.colors.accent,
               size: 28,
             ),
           ),
@@ -215,7 +214,7 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: (isVerified ? AppColors.success : AppColors.accent)
+                        color: (isVerified ? context.colors.success : context.colors.accent)
                             .withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(Corners.c4),
                       ),
@@ -223,7 +222,7 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
                         isVerified ? 'Verified' : 'Pending Verification',
                         style: TextStyles.t2.copyWith(
                           fontSize: 12,
-                          color: isVerified ? AppColors.success : AppColors.accent,
+                          color: isVerified ? context.colors.successText : context.colors.accent,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -234,7 +233,7 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
                         vehicle!.licensePlate!,
                         style: TextStyles.t2.copyWith(
                           fontSize: 12,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ],
@@ -253,7 +252,7 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
       width: double.infinity,
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -380,7 +379,7 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
       text,
       style: TextStyles.t2.copyWith(
         fontSize: 14,
-        color: AppColors.textSecondary,
+        color: context.colors.textSecondary,
       ),
     );
   }
@@ -390,14 +389,14 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
       width: double.infinity,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        color: context.colors.surfaceMuted,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         value.isNotEmpty ? value : '—',
         style: TextStyles.t1.copyWith(
           fontSize: 16,
-          color: value.isNotEmpty ? AppColors.textPrimary : AppColors.textSecondary,
+          color: value.isNotEmpty ? context.colors.textPrimary : context.colors.textSecondary,
         ),
       ),
     );
@@ -408,21 +407,21 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
       hintText: hint,
       hintStyle: TextStyles.t2.copyWith(
         fontSize: 14,
-        color: AppColors.textSecondary.withValues(alpha: 0.5),
+        color: context.colors.textSecondary.withValues(alpha: 0.5),
       ),
       filled: true,
-      fillColor: AppColors.surface,
+      fillColor: context.colors.surfaceMuted,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide.none,
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.divider),
+        borderSide: BorderSide(color: context.colors.divider),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: AppColors.accent),
+        borderSide: BorderSide(color: context.colors.accent),
       ),
     );
   }

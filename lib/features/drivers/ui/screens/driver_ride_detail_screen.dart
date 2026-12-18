@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/intl.dart';
+import 'package:drup/theme/map_style.dart';
 
 /// Driver-side ride detail screen.
 ///
@@ -167,7 +168,7 @@ class _DriverRideDetailScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: _buildAppBar(),
       bottomNavigationBar: _buildBottomActions(),
       body: ListView(
@@ -192,7 +193,7 @@ class _DriverRideDetailScreenState
 
   PreferredSizeWidget _buildAppBar() {
     return AppBar(
-      backgroundColor: Colors.white,
+      backgroundColor: context.colors.surface,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: true,
@@ -204,7 +205,7 @@ class _DriverRideDetailScreenState
         ),
       ),
       leading: IconButton(
-        icon: const Icon(Icons.close, color: AppColors.onAccent),
+        icon: Icon(Icons.close, color: context.colors.textPrimary),
         onPressed: () => Navigator.of(context).pop(),
       ),
     );
@@ -220,7 +221,7 @@ class _DriverRideDetailScreenState
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -235,7 +236,7 @@ class _DriverRideDetailScreenState
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: statusBg(_status),
+                  color: statusBg(context, _status),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
@@ -243,7 +244,7 @@ class _DriverRideDetailScreenState
                   style: TextStyles.t2.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: statusColor(_status),
+                    color: statusColor(context, _status),
                   ),
                 ),
               ),
@@ -251,7 +252,7 @@ class _DriverRideDetailScreenState
               Icon(
                 _isDelivery ? Icons.local_shipping_outlined : Icons.drive_eta,
                 size: 20,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
               const Gap(4),
               if (_vehicleType.isNotEmpty)
@@ -259,7 +260,7 @@ class _DriverRideDetailScreenState
                   _vehicleType.capitalizeFirstChar(),
                   style: TextStyles.t2.copyWith(
                     fontSize: 13,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
             ],
@@ -285,7 +286,7 @@ class _DriverRideDetailScreenState
                     ),
                   ),
                   const Gap(4),
-                  Icon(Icons.copy, size: 14, color: AppColors.textSecondary),
+                  Icon(Icons.copy, size: 14, color: context.colors.textSecondary),
                 ],
               ),
             ),
@@ -294,7 +295,7 @@ class _DriverRideDetailScreenState
             dateStr,
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
 
@@ -303,20 +304,20 @@ class _DriverRideDetailScreenState
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: AppColors.accent.withValues(alpha: 0.06),
+              color: context.colors.accent.withValues(alpha: 0.06),
               borderRadius: BorderRadius.circular(Corners.c8),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.directions_car, size: 18, color: AppColors.accent),
+                Icon(Icons.directions_car, size: 18, color: context.colors.accent),
                 const Gap(6),
                 Text(
                   'Ride Type: ${_rideType.capitalizeFirstChar()}',
                   style: TextStyles.t2.copyWith(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.accent,
+                    color: context.colors.accent,
                   ),
                 ),
               ],
@@ -355,6 +356,7 @@ class _DriverRideDetailScreenState
         child: Stack(
           children: [
             GoogleMap(
+              style: ref.mapStyle(context),
               mapType: MapType.normal,
               initialCameraPosition: CameraPosition(
                 target: LatLng(lat, lng),
@@ -374,11 +376,11 @@ class _DriverRideDetailScreenState
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.colors.surface,
                   borderRadius: BorderRadius.circular(Corners.c20),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.08),
+                      color: context.colors.shadow.withValues(alpha: 0.08),
                       blurRadius: 4,
                       offset: const Offset(0, 2),
                     ),
@@ -387,7 +389,7 @@ class _DriverRideDetailScreenState
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.call_split, size: 18, color: AppColors.accent),
+                    Icon(Icons.call_split, size: 18, color: context.colors.accent),
                     const Gap(4),
                     Text(
                       '${formatDistance(_num(_ride['estimatedDistance'] ?? _ride['estimated_distance'] ?? 0))}, ${formatDuration((_ride['estimatedDuration'] ?? _ride['estimated_duration'] ?? 0) as int)}',
@@ -431,13 +433,13 @@ class _DriverRideDetailScreenState
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.circle, color: Colors.white, size: 8),
+                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
                 ),
-                Expanded(child: Container(width: 2, color: AppColors.divider)),
-                const Icon(
+                Expanded(child: Container(width: 2, color: context.colors.divider)),
+                Icon(
                   Icons.location_on,
                   size: 22,
-                  color: AppColors.red400,
+                  color: context.colors.error,
                 ),
               ],
             ),
@@ -450,7 +452,7 @@ class _DriverRideDetailScreenState
                     'Pickup',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -465,7 +467,7 @@ class _DriverRideDetailScreenState
                     'Dropoff',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -494,7 +496,7 @@ class _DriverRideDetailScreenState
       return Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.surface,
           borderRadius: BorderRadius.circular(Corners.c20),
         ),
         child: Row(
@@ -502,14 +504,14 @@ class _DriverRideDetailScreenState
             Container(
               height: 40,
               width: 40,
-              decoration: const BoxDecoration(
-                color: AppColors.surface,
+              decoration: BoxDecoration(
+                color: context.colors.surfaceMuted,
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.person_outline,
                 size: 22,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
             const Gap(12),
@@ -518,7 +520,7 @@ class _DriverRideDetailScreenState
                 'Passenger details will appear once assigned.',
                 style: TextStyles.t2.copyWith(
                   fontSize: FontSizes.s14,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ),
@@ -539,10 +541,10 @@ class _DriverRideDetailScreenState
         children: [
           CircleAvatar(
             radius: 24,
-            backgroundColor: AppColors.surface,
+            backgroundColor: context.colors.surfaceMuted,
             backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
             child: photo.isEmpty
-                ? const Icon(Icons.person, color: AppColors.textSecondary)
+                ? Icon(Icons.person, color: context.colors.textSecondary)
                 : null,
           ),
           const Gap(12),
@@ -563,7 +565,7 @@ class _DriverRideDetailScreenState
                     phone,
                     style: TextStyles.t2.copyWith(
                       fontSize: 13,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -589,7 +591,7 @@ class _DriverRideDetailScreenState
               'No passengers yet.',
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             )
           : Column(
@@ -615,7 +617,7 @@ class _DriverRideDetailScreenState
                   margin: const EdgeInsets.only(bottom: 10),
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: context.colors.surfaceMuted,
                     borderRadius: BorderRadius.circular(Corners.c10),
                   ),
                   child: Column(
@@ -623,10 +625,10 @@ class _DriverRideDetailScreenState
                     children: [
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.person,
                             size: 20,
-                            color: AppColors.textSecondary,
+                            color: context.colors.textSecondary,
                           ),
                           const Gap(8),
                           Expanded(
@@ -644,7 +646,7 @@ class _DriverRideDetailScreenState
                               vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: statusBg(pStatus),
+                              color: statusBg(context, pStatus),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
@@ -654,7 +656,7 @@ class _DriverRideDetailScreenState
                               style: TextStyles.t2.copyWith(
                                 fontSize: 10,
                                 fontWeight: FontWeight.w600,
-                                color: statusColor(pStatus),
+                                color: statusColor(context, pStatus),
                               ),
                             ),
                           ),
@@ -672,7 +674,7 @@ class _DriverRideDetailScreenState
                         const Gap(4),
                         _miniLocation(
                           Icons.location_on,
-                          AppColors.red400,
+                          context.colors.error,
                           dropoff.toString(),
                         ),
                       ],
@@ -696,7 +698,7 @@ class _DriverRideDetailScreenState
             text,
             style: TextStyles.t2.copyWith(
               fontSize: 12,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -733,7 +735,7 @@ class _DriverRideDetailScreenState
           'No Show',
           Icons.person_off,
           () => _passengerAction('no_show', passengerId),
-          color: AppColors.red400,
+          color: context.colors.error,
         ),
       ]);
     }
@@ -767,7 +769,7 @@ class _DriverRideDetailScreenState
     VoidCallback onTap, {
     Color? color,
   }) {
-    final c = color ?? AppColors.accent;
+    final c = color ?? context.colors.accent;
     return InkWell(
       borderRadius: BorderRadius.circular(8),
       onTap: _isActioning ? null : onTap,
@@ -904,7 +906,7 @@ class _DriverRideDetailScreenState
   Widget _buildHelpCard() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Material(
@@ -920,7 +922,7 @@ class _DriverRideDetailScreenState
                 Icon(
                   Icons.help_outline,
                   size: 22,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
                 const Gap(12),
                 Text(
@@ -934,7 +936,7 @@ class _DriverRideDetailScreenState
                 Icon(
                   Icons.chevron_right,
                   size: 22,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ],
             ),
@@ -964,23 +966,23 @@ class _DriverRideDetailScreenState
             if (_canArrive)
               _actionButton(
                 'Arrived at Pickup',
-                AppColors.accent,
-                Colors.white,
+                context.colors.accent,
+                context.colors.onAccent,
                 _handleArrived,
               ),
             if (_canStart) ...[
               _actionButton(
                 'Start Ride',
-                AppColors.accent,
-                Colors.white,
+                context.colors.accent,
+                context.colors.onAccent,
                 _handleStartRide,
               ),
             ],
             if (_canComplete) ...[
               _actionButton(
                 'Complete Ride',
-                AppColors.green400,
-                Colors.white,
+                context.colors.success,
+                context.colors.onAccent,
                 _handleComplete,
               ),
             ],
@@ -988,8 +990,8 @@ class _DriverRideDetailScreenState
               const Gap(10),
               _actionButton(
                 'Cancel Ride',
-                AppColors.red50,
-                AppColors.red400,
+                context.colors.errorSoft,
+                context.colors.error,
                 _handleCancel,
               ),
             ],
@@ -1076,7 +1078,7 @@ class _DriverRideDetailScreenState
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(
               'Yes, Cancel',
-              style: TextStyle(color: AppColors.red400),
+              style: TextStyle(color: context.colors.errorText),
             ),
           ),
         ],
@@ -1141,7 +1143,7 @@ class _DriverRideDetailScreenState
               'Ask the passenger for the 4-digit code to start the ride.',
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
             const Gap(12),
@@ -1187,7 +1189,7 @@ class _DriverRideDetailScreenState
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -1217,14 +1219,14 @@ class _DriverRideDetailScreenState
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
           Text(
             '${isDiscount ? "- " : ""}₦${formatThousand(amount.abs())}',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: isDiscount ? AppColors.green400 : AppColors.onAccent,
+              color: isDiscount ? context.colors.successText : context.colors.textPrimary,
             ),
           ),
         ],

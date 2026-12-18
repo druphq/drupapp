@@ -1,5 +1,6 @@
 import 'package:drup/resources/app_assets.dart';
 import 'package:flutter/material.dart';
+import 'package:drup/theme/fixed_colors.dart';
 
 class DrupLogoAnimation extends StatefulWidget {
   const DrupLogoAnimation({super.key, this.isDriver = false});
@@ -33,7 +34,7 @@ class DrupLogoAnimationState extends State<DrupLogoAnimation>
         ImageIcon(
           AssetImage(AppAssets.drupLogoIcon),
           size: 70,
-          color: Colors.white,
+          color: FixedColors.white,
         ),
         // Animated Drup text logo sliding out from the logo icon
         SlideTransition(
@@ -63,7 +64,7 @@ class DrupLogoAnimationState extends State<DrupLogoAnimation>
               height: 50,
               width: 120,
               fit: BoxFit.fill,
-              color: Colors.white,
+              color: FixedColors.white,
             ),
           ),
 
@@ -90,7 +91,7 @@ class DrupLogoAnimationState extends State<DrupLogoAnimation>
           //       height: 50,
           //       width: 120,
           //       fit: BoxFit.fill,
-          //       color: Colors.white,
+          //       color: FixedColors.white,
           //     ),
           //   ),
           // ),

@@ -1,9 +1,9 @@
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class SupportScreen extends ConsumerWidget {
   const SupportScreen({super.key});
@@ -12,7 +12,6 @@ class SupportScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -33,7 +32,7 @@ class SupportScreen extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppColors.accent,
+                color: context.colors.brandPanel,
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
@@ -41,12 +40,12 @@ class SupportScreen extends ConsumerWidget {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
+                      color: context.colors.onBrandPanel.withOpacity(0.2),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.support_agent,
-                      color: Colors.white,
+                      color: context.colors.onBrandPanel,
                       size: 32,
                     ),
                   ),
@@ -60,7 +59,7 @@ class SupportScreen extends ConsumerWidget {
                           style: TextStyles.t1.copyWith(
                             fontSize: 18,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                            color: context.colors.onBrandPanel,
                           ),
                         ),
                         const Gap(4),
@@ -68,7 +67,7 @@ class SupportScreen extends ConsumerWidget {
                           "We're here to assist you 24/7",
                           style: TextStyles.t2.copyWith(
                             fontSize: 14,
-                            color: Colors.white.withOpacity(0.8),
+                            color: context.colors.onBrandPanel.withOpacity(0.8),
                           ),
                         ),
                       ],
@@ -95,7 +94,7 @@ class SupportScreen extends ConsumerWidget {
                   'select your preferred vehicle type, and confirm your booking.',
             ),
 
-            _buildDivider(),
+            _buildDivider(context),
 
             _buildFAQItem(
               context,
@@ -104,7 +103,7 @@ class SupportScreen extends ConsumerWidget {
                   'Note that cancellation fees may apply depending on the timing.',
             ),
 
-            _buildDivider(),
+            _buildDivider(context),
 
             _buildFAQItem(
               context,
@@ -113,7 +112,7 @@ class SupportScreen extends ConsumerWidget {
                   'are coming soon.',
             ),
 
-            _buildDivider(),
+            _buildDivider(context),
 
             _buildFAQItem(
               context,
@@ -147,7 +146,7 @@ class SupportScreen extends ConsumerWidget {
               },
             ),
 
-            _buildDivider(),
+            _buildDivider(context),
 
             _buildContactTile(
               context: context,
@@ -178,11 +177,11 @@ class SupportScreen extends ConsumerWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.start,
               children: [
-                _buildSocialButton(Icons.facebook, () {}),
+                _buildSocialButton(context, Icons.facebook, () {}),
                 const Gap(16),
-                _buildSocialButton(Icons.camera_alt_outlined, () {}),
+                _buildSocialButton(context, Icons.camera_alt_outlined, () {}),
                 const Gap(16),
-                _buildSocialButton(Icons.close, () {}), // X (Twitter)
+                _buildSocialButton(context, Icons.close, () {}), // X (Twitter)
               ],
             ),
             Gap(30.0),
@@ -192,8 +191,8 @@ class SupportScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildDivider() {
-    return const Divider(height: 1, color: AppColors.divider);
+  Widget _buildDivider(BuildContext context) {
+    return Divider(height: 1, color: context.colors.divider);
   }
 
   Widget _buildFAQItem(BuildContext context, String question, String answer) {
@@ -213,7 +212,7 @@ class SupportScreen extends ConsumerWidget {
           answer,
           style: TextStyles.t2.copyWith(
             fontSize: 14,
-            color: AppColors.textSecondary,
+            color: context.colors.textSecondary,
           ),
         ),
       ],
@@ -229,7 +228,7 @@ class SupportScreen extends ConsumerWidget {
   }) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: Icon(icon, color: AppColors.accent),
+      leading: Icon(icon, color: context.colors.accent),
       title: Text(
         title,
         style: TextStyles.t1.copyWith(
@@ -241,29 +240,29 @@ class SupportScreen extends ConsumerWidget {
         subtitle,
         style: TextStyles.t2.copyWith(
           fontSize: 12,
-          color: AppColors.textSecondary,
+          color: context.colors.textSecondary,
         ),
       ),
-      trailing: const Icon(
+      trailing: Icon(
         Icons.arrow_forward_ios,
         size: 16,
-        color: AppColors.textSecondary,
+        color: context.colors.textSecondary,
       ),
       onTap: onTap,
     );
   }
 
-  Widget _buildSocialButton(IconData icon, VoidCallback onTap) {
+  Widget _buildSocialButton(BuildContext context, IconData icon, VoidCallback onTap) {
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: AppColors.accent.withOpacity(0.1),
+          color: context.colors.accent.withOpacity(0.1),
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Icon(icon, color: AppColors.accent, size: 24),
+        child: Icon(icon, color: context.colors.accent, size: 24),
       ),
     );
   }

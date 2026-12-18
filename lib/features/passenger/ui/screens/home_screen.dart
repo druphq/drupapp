@@ -3,7 +3,6 @@ import 'package:drup/features/ads/ui/ad_actions.dart';
 import 'package:drup/features/passenger/ui/widgets/location_dot_widget.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/router/app_routes.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/features/passenger/ui/bottomsheets/schedule_form_bottomsheet.dart';
 import 'package:drup/features/passenger/ui/bottomsheets/ride_booking_bottomsheet.dart';
 import 'package:drup/features/passenger/ui/widgets/passenger_app_drawer.dart';
@@ -21,6 +20,8 @@ import '../../../../core/constants/constants.dart';
 import '../../../../core/utils/map_helper.dart';
 import '../../../../di/providers.dart';
 import '../../../../data/services/location_service.dart';
+import 'package:drup/theme/map_style.dart';
+import 'package:drup/utils/extension.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -455,7 +456,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       extendBodyBehindAppBar: true,
       drawer: const PassengerAppDrawer(),
       body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark,
+        value: context.statusBarStyle,
         child: Stack(
           children: [
             // Map Layer
@@ -465,6 +466,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               right: 0,
               bottom: 0,
               child: GoogleMap(
+                style: ref.mapStyle(context),
                 mapType: MapType.normal,
                 padding: EdgeInsets.only(bottom: _bottomSheetHeight * 0.9),
                 onMapCreated: _onMapCreated,
@@ -505,11 +507,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                               offset: Offset(0, _pinTranslation.value),
                               child: child,
                             ),
-                            child: Image.asset(
-                              AppAssets.pickupIcon,
-                              width: 31,
-                              height: 48,
-                            ),
+                            child: const _CenterPin(),
                           ),
                           // Shadow dot
                           AnimatedContainer(
@@ -517,7 +515,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             width: _isDraggingMap ? 12 : 6,
                             height: _isDraggingMap ? 12 : 6,
                             decoration: BoxDecoration(
-                              color: Colors.black38,
+                              color: context.colors.textPrimary.withValues(alpha: 0.38),
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -542,11 +540,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: context.colors.surface,
                     borderRadius: BorderRadius.circular(12),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.12),
+                        color: context.colors.shadow.withValues(alpha: 0.12),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -555,7 +553,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   child: Row(
                     children: [
                       LocationDotWidget(
-                        bgColor: AppColors.green400,
+                        bgColor: context.colors.success,
                         isActive: true,
                         size: 20,
                       ),
@@ -584,9 +582,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         : 24),
                 child: FloatingActionButton(
                   mini: true,
-                  backgroundColor: Colors.white,
+                  backgroundColor: context.colors.surface,
                   onPressed: _onMyLocationButtonPressed,
-                  child: Icon(Icons.my_location, color: AppColors.primary),
+                  child: Icon(Icons.my_location, color: context.colors.info),
                 ),
               ),
 
@@ -624,12 +622,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     Container(
                       decoration: BoxDecoration(
                         color: rideState.hasActiveRoutes
-                            ? Colors.white54
-                            : Colors.white,
+                            ? context.colors.surface.withValues(alpha: 0.54)
+                            : context.colors.surface,
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.15),
+                            color: context.colors.shadow.withValues(alpha: 0.15),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -639,8 +637,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         builder: (context) => IconButton(
                           icon: const Icon(Icons.menu, size: 24.0),
                           color: rideState.hasActiveRoutes
-                              ? AppColors.accentLighter
-                              : AppColors.accent,
+                              ? context.colors.surfaceMuted
+                              : context.colors.accent,
                           onPressed: () {
                             if (rideState.hasActiveRoutes) return;
                             Scaffold.of(context).openDrawer();
@@ -651,11 +649,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     if (rideState.hasActiveRoutes)
                       Container(
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: context.colors.surface,
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.15),
+                              color: context.colors.shadow.withValues(alpha: 0.15),
                               blurRadius: 8,
                               offset: const Offset(0, 2),
                             ),
@@ -663,7 +661,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         ),
                         child: IconButton(
                           icon: const Icon(Icons.close, size: 24.0),
-                          color: AppColors.onAccent,
+                          color: context.colors.textPrimary,
                           onPressed: () {
                             _showClearRoute(context);
                             _clearMapMarkers();
@@ -733,8 +731,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
         padding: const EdgeInsets.all(24.0),
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: context.colors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: SafeArea(
@@ -746,7 +744,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey[300],
+                  color: context.colors.divider,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -756,12 +754,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 height: 80,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: context.colors.info.withValues(alpha: 0.1),
                 ),
                 child: Icon(
                   isAppSettings ? Icons.settings : Icons.location_off,
                   size: 40,
-                  color: AppColors.primary,
+                  color: context.colors.info,
                 ),
               ),
               const SizedBox(height: 24),
@@ -780,7 +778,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 isAppSettings
                     ? 'Location access was denied. Please enable it in your device settings to use Drup.'
                     : 'Please enable location services on your device to find rides near you.',
-                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -796,18 +794,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     }
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: context.colors.info,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Open Settings',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                      color: context.colors.onAccent,
                     ),
                   ),
                 ),
@@ -817,7 +815,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 onPressed: () => Navigator.pop(context),
                 child: Text(
                   'Maybe Later',
-                  style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                  style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
                 ),
               ),
             ],
@@ -851,7 +849,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           'Are you sure you want to cancel the ${rideState.rideType == RideType.delivery ? 'delivery' : 'ride'}?',
           style: TextStyles.h3.copyWith(
             fontSize: FontSizes.s14,
-            color: AppColors.surface500,
+            color: context.colors.textSecondary,
           ),
         ),
         actions: [
@@ -861,7 +859,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               'No',
               style: TextStyles.t2.copyWith(
                 fontSize: FontSizes.s16,
-                color: AppColors.surface500,
+                color: context.colors.textSecondary,
               ),
             ),
           ),
@@ -871,7 +869,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               'Yes',
               style: TextStyles.t1.copyWith(
                 fontSize: FontSizes.s16,
-                color: AppColors.accent,
+                color: context.colors.accent,
               ),
             ),
           ),
@@ -894,3 +892,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     super.dispose();
   }
 }
+
+/// The pickup pin in the middle of the map. The navy pin almost vanishes on
+/// the dark map style, so in dark it gets a light outline: the same picture,
+/// tinted light and drawn a little larger behind it (spec 0011, AC-8).
+class _CenterPin extends StatelessWidget {
+  const _CenterPin();
+
+  @override
+  Widget build(BuildContext context) {
+    final pin = Image.asset(AppAssets.pickupIcon, width: 31, height: 48);
+    if (Theme.of(context).brightness != Brightness.dark) return pin;
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        Image.asset(
+          AppAssets.pickupIcon,
+          width: 37,
+          height: 56,
+          color: context.colors.textPrimary,
+        ),
+        pin,
+      ],
+    );
+  }
+}
+

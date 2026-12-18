@@ -4,11 +4,11 @@ import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/data/services/location_service.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/di/providers.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 /// Which settings screen can fix a location problem.
 enum LocationSettingsTarget {
@@ -121,8 +121,8 @@ class _LocationPermissionBottomSheetState
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(24.0),
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: context.colors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SafeArea(
@@ -135,7 +135,7 @@ class _LocationPermissionBottomSheetState
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.grey[300],
+                color: context.colors.divider,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -147,12 +147,12 @@ class _LocationPermissionBottomSheetState
               height: 80,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.primary.withValues(alpha: 0.1),
+                color: context.colors.info.withValues(alpha: 0.1),
               ),
               child: Icon(
                 Icons.location_on,
                 size: 40,
-                color: AppColors.primary,
+                color: context.colors.info,
               ),
             ),
 
@@ -174,7 +174,7 @@ class _LocationPermissionBottomSheetState
               'We need your location to show nearby drivers and provide accurate pickup services.',
               textAlign: TextAlign.center,
               style: TextStyles.h3.copyWith(
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
                 fontSize: 14,
                 height: 1.5,
               ),
@@ -199,7 +199,7 @@ class _LocationPermissionBottomSheetState
                   child: Text(
                     'Try again',
                     style: TextStyles.t1.copyWith(
-                      color: AppColors.primary,
+                      color: context.colors.infoText,
                       fontSize: 16,
                     ),
                   ),
@@ -225,7 +225,7 @@ class _LocationPermissionBottomSheetState
               child: Text(
                 'Skip for now',
                 style: TextStyles.t1.copyWith(
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                   fontSize: 16,
                 ),
               ),
@@ -262,18 +262,18 @@ class _ProblemNotice extends StatelessWidget {
                 margin: const EdgeInsets.only(top: 20),
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.error.withValues(alpha: 0.08),
+                  color: context.colors.error.withValues(alpha: 0.08),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: AppColors.error.withValues(alpha: 0.4),
+                    color: context.colors.error.withValues(alpha: 0.4),
                   ),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.location_off_rounded,
-                      color: AppColors.red700,
+                      color: context.colors.errorText,
                       size: 22,
                     ),
                     const Gap(10),
@@ -281,7 +281,7 @@ class _ProblemNotice extends StatelessWidget {
                       child: Text(
                         problem.message,
                         style: TextStyles.t2.copyWith(
-                          color: AppColors.red700,
+                          color: context.colors.errorText,
                           fontSize: 16,
                           height: 1.4,
                         ),

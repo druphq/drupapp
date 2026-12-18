@@ -1,9 +1,7 @@
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/router/app_routes.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
@@ -11,6 +9,7 @@ import '../../../../di/notifiers.dart';
 import '../../../ads/provider/ads_notifier.dart';
 import '../../../auth/provider/auth_notifier.dart';
 import '../../../drivers/provider/driver_notifier.dart';
+import 'package:drup/utils/extension.dart';
 
 class DeleteAccountScreen extends ConsumerStatefulWidget {
   const DeleteAccountScreen({super.key});
@@ -46,7 +45,6 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -70,13 +68,13 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: AppColors.error.withOpacity(0.1),
+                      color: context.colors.error.withOpacity(0.1),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.warning_amber_rounded,
                       size: 48,
-                      color: AppColors.error,
+                      color: context.colors.error,
                     ),
                   ),
                   const Gap(16),
@@ -93,7 +91,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                     textAlign: TextAlign.center,
                     style: TextStyles.t2.copyWith(
                       fontSize: 14,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -108,18 +106,18 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: AppColors.error.withOpacity(0.05),
+                  color: context.colors.error.withOpacity(0.05),
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.error.withOpacity(0.2)),
+                  border: Border.all(color: context.colors.error.withOpacity(0.2)),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.info_outline,
-                          color: AppColors.error,
+                          color: context.colors.error,
                           size: 20,
                         ),
                         const Gap(8),
@@ -128,7 +126,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                           style: TextStyles.t1.copyWith(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
-                            color: AppColors.error,
+                            color: context.colors.errorText,
                           ),
                         ),
                       ],
@@ -165,7 +163,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                     'Please select a reason (required)',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(16),
@@ -180,17 +178,17 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                         hintText: 'Please tell us more...',
                         hintStyle: TextStyles.t2.copyWith(
                           fontSize: 14,
-                          color: AppColors.textLight,
+                          color: context.colors.textHint,
                         ),
                         filled: true,
-                        fillColor: AppColors.surface,
+                        fillColor: context.colors.surfaceMuted,
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
                           borderSide: BorderSide.none,
                         ),
                         focusedBorder: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(12),
-                          borderSide: const BorderSide(color: AppColors.accent),
+                          borderSide: BorderSide(color: context.colors.accent),
                         ),
                       ),
                     ),
@@ -207,7 +205,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                 children: [
                   CustomButton(
                     text: _isLoading ? 'Deleting...' : 'Delete My Account',
-                    backgroundColor: AppColors.error,
+                    backgroundColor: context.colors.error,
                     onPressed: _selectedReason == null || _isLoading
                         ? () {}
                         : _confirmDelete,
@@ -219,7 +217,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                       'Cancel, keep my account',
                       style: TextStyles.t2.copyWith(
                         fontSize: 16,
-                        color: AppColors.accent,
+                        color: context.colors.accent,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -239,9 +237,9 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          const Icon(
+          Icon(
             Icons.remove_circle_outline,
-            color: AppColors.error,
+            color: context.colors.error,
             size: 16,
           ),
           const Gap(8),
@@ -250,7 +248,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
               text,
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
           ),
@@ -269,11 +267,11 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
           color: isSelected
-              ? AppColors.accent.withOpacity(0.1)
-              : AppColors.surface,
+              ? context.colors.accent.withOpacity(0.1)
+              : context.colors.surfaceMuted,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? AppColors.accent : Colors.transparent,
+            color: isSelected ? context.colors.accent : Colors.transparent,
             width: 1.5,
           ),
         ),
@@ -285,13 +283,13 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: isSelected ? AppColors.accent : AppColors.textLight,
+                  color: isSelected ? context.colors.accent : context.colors.divider,
                   width: 2,
                 ),
-                color: isSelected ? AppColors.accent : Colors.transparent,
+                color: isSelected ? context.colors.accent : Colors.transparent,
               ),
               child: isSelected
-                  ? const Icon(Icons.check, size: 14, color: Colors.white)
+                  ? Icon(Icons.check, size: 14, color: context.colors.onAccent)
                   : null,
             ),
             const Gap(12),
@@ -300,7 +298,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                 reason,
                 style: TextStyles.t2.copyWith(
                   fontSize: 14,
-                  color: isSelected ? AppColors.accent : AppColors.textPrimary,
+                  color: isSelected ? context.colors.accent : context.colors.textPrimary,
                   fontWeight: isSelected ? FontWeight.w500 : FontWeight.normal,
                 ),
               ),
@@ -318,7 +316,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
-            const Icon(Icons.warning_amber_rounded, color: AppColors.error),
+            Icon(Icons.warning_amber_rounded, color: context.colors.error),
             const Gap(8),
             Text(
               'Final Confirmation',
@@ -338,7 +336,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
             onPressed: () => Navigator.pop(context),
             child: Text(
               'Cancel',
-              style: TextStyles.t2.copyWith(color: AppColors.textSecondary),
+              style: TextStyles.t2.copyWith(color: context.colors.textSecondary),
             ),
           ),
           TextButton(
@@ -346,7 +344,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
               Navigator.pop(context);
               _deleteAccount();
             },
-            style: TextButton.styleFrom(foregroundColor: AppColors.error),
+            style: TextButton.styleFrom(foregroundColor: context.colors.errorText),
             child: const Text('Yes, Delete'),
           ),
         ],
@@ -395,7 +393,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to delete account: $e'),
-            backgroundColor: AppColors.error,
+            backgroundColor: context.colors.error,
           ),
         );
       }
@@ -409,9 +407,9 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Account deleted successfully'),
-          backgroundColor: AppColors.success,
+          backgroundColor: context.colors.success,
         ),
       );
       context.go(AppRoutes.loginRoute);

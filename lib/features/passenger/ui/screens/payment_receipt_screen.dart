@@ -20,29 +20,29 @@ class PaymentReceiptScreen extends StatelessWidget {
   // Status helpers
   // ---------------------------------------------------------------------------
 
-  Color _statusColor(String status) {
+  Color _statusColor(BuildContext context, String status) {
     switch (status.toLowerCase()) {
       case 'success' || 'completed':
-        return AppColors.green400;
+        return context.colors.success;
       case 'failed' || 'cancelled':
-        return AppColors.red400;
+        return context.colors.error;
       case 'pending':
-        return AppColors.orange400;
+        return context.colors.attention;
       default:
-        return AppColors.textSecondary;
+        return context.colors.textSecondary;
     }
   }
 
-  Color _statusBg(String status) {
+  Color _statusBg(BuildContext context, String status) {
     switch (status.toLowerCase()) {
       case 'success' || 'completed':
-        return AppColors.green50;
+        return context.colors.successSoft;
       case 'failed' || 'cancelled':
-        return AppColors.red50;
+        return context.colors.errorSoft;
       case 'pending':
-        return AppColors.orange50;
+        return context.colors.warningSoft;
       default:
-        return AppColors.grey50;
+        return context.colors.surfaceMuted;
     }
   }
 
@@ -84,10 +84,10 @@ class PaymentReceiptScreen extends StatelessWidget {
     final rideNumber = payment.entityId?.rideNumber ?? '';
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: context.colors.surface,
+        surfaceTintColor: context.colors.surface,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -98,7 +98,7 @@ class PaymentReceiptScreen extends StatelessWidget {
           ),
         ),
         leading: IconButton(
-          icon: const Icon(Icons.close, color: AppColors.onAccent),
+          icon: Icon(Icons.close, color: context.colors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -108,7 +108,7 @@ class PaymentReceiptScreen extends StatelessWidget {
           // ── Receipt card ──
           Container(
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.colors.surface,
               borderRadius: BorderRadius.circular(Corners.c20),
             ),
             child: Column(
@@ -118,7 +118,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 24),
                   decoration: BoxDecoration(
-                    color: AppColors.accent,
+                    color: context.colors.accent,
                     borderRadius: const BorderRadius.vertical(
                       top: Radius.circular(Corners.c20),
                     ),
@@ -128,7 +128,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                       Icon(
                         Icons.receipt_long_rounded,
                         size: 36,
-                        color: Colors.white.withValues(alpha: 0.9),
+                        color: context.colors.onAccent.withValues(alpha: 0.9),
                       ),
                       const Gap(8),
                       Text(
@@ -136,7 +136,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                         style: TextStyles.t1.copyWith(
                           fontSize: 20,
                           fontWeight: FontWeight.w800,
-                          color: Colors.white,
+                          color: context.colors.onAccent,
                           letterSpacing: 2,
                         ),
                       ),
@@ -145,7 +145,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                         'Payment Receipt',
                         style: TextStyles.t2.copyWith(
                           fontSize: 13,
-                          color: Colors.white.withValues(alpha: 0.8),
+                          color: context.colors.onAccent.withValues(alpha: 0.8),
                         ),
                       ),
                     ],
@@ -161,7 +161,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                         'Total Amount',
                         style: TextStyles.t2.copyWith(
                           fontSize: 13,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                       const Gap(6),
@@ -180,7 +180,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                           vertical: 5,
                         ),
                         decoration: BoxDecoration(
-                          color: _statusBg(payment.status),
+                          color: _statusBg(context, payment.status),
                           borderRadius: BorderRadius.circular(20),
                         ),
                         child: Text(
@@ -188,7 +188,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                           style: TextStyles.t2.copyWith(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: _statusColor(payment.status),
+                            color: _statusColor(context, payment.status),
                           ),
                         ),
                       ),
@@ -196,7 +196,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                   ),
                 ),
 
-                _divider(),
+                _divider(context),
 
                 // ── Trip details section ──
                 if (pickupName.isNotEmptyOrNull ||
@@ -210,7 +210,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                         style: TextStyles.t1.copyWith(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ),
@@ -218,15 +218,15 @@ class PaymentReceiptScreen extends StatelessWidget {
                   const Gap(12),
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: _buildRoutePreview(pickupName, dropoffName),
+                    child: _buildRoutePreview(context, pickupName, dropoffName),
                   ),
                   if (rideNumber.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-                      child: _detailRow('Ride Number', rideNumber),
+                      child: _detailRow(context, 'Ride Number', rideNumber),
                     ),
                   const Gap(16),
-                  _divider(),
+                  _divider(context),
                 ],
 
                 // ── Payment details section ──
@@ -240,23 +240,23 @@ class PaymentReceiptScreen extends StatelessWidget {
                         style: TextStyles.t1.copyWith(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                       const Gap(14),
-                      _detailRow(
+                      _detailRow(context,
                         'Payment Type',
                         _formatType(payment.paymentType),
                       ),                     
                       const Gap(10),
-                      _detailRow('Currency', payment.currency.toUpperCase()),
+                      _detailRow(context, 'Currency', payment.currency.toUpperCase()),
                       const Gap(10),
-                      _detailRow('Date', formatDateTime(payment.createdAt)),
+                      _detailRow(context, 'Date', formatDateTime(payment.createdAt)),
                     ],
                   ),
                 ),
 
-                _divider(),
+                _divider(context),
 
                 // ── Reference section ──
                 Padding(
@@ -269,7 +269,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                         style: TextStyles.t1.copyWith(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                       const Gap(10),
@@ -291,7 +291,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                             vertical: 10,
                           ),
                           decoration: BoxDecoration(
-                            color: AppColors.surface,
+                            color: context.colors.surfaceMuted,
                             borderRadius: BorderRadius.circular(Corners.c8),
                           ),
                           child: Row(
@@ -311,7 +311,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                               Icon(
                                 Icons.copy_rounded,
                                 size: 16,
-                                color: AppColors.textSecondary,
+                                color: context.colors.textSecondary,
                               ),
                             ],
                           ),
@@ -326,7 +326,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    color: context.colors.surfaceMuted,
                     borderRadius: const BorderRadius.vertical(
                       bottom: Radius.circular(Corners.c20),
                     ),
@@ -338,7 +338,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                         style: TextStyles.t2.copyWith(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                       const Gap(4),
@@ -346,7 +346,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                         'support@drupapp.com',
                         style: TextStyles.t2.copyWith(
                           fontSize: 12,
-                          color: AppColors.accent,
+                          color: context.colors.accent,
                         ),
                       ),
                     ],
@@ -364,8 +364,8 @@ class PaymentReceiptScreen extends StatelessWidget {
               height: 50,
               child: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accent,
-                  foregroundColor: Colors.white,
+                  backgroundColor: context.colors.accent,
+                  foregroundColor: context.colors.onAccent,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(Corners.c10),
                   ),
@@ -374,7 +374,7 @@ class PaymentReceiptScreen extends StatelessWidget {
                 label: Text(
                   'Save as PDF',
                   style: TextStyles.btnStyle.copyWith(
-                    color: Colors.white,
+                    color: context.colors.onAccent,
                     fontSize: 16,
                   ),
                 ),
@@ -392,21 +392,21 @@ class PaymentReceiptScreen extends StatelessWidget {
   // Helpers
   // ---------------------------------------------------------------------------
 
-  Widget _divider() {
+  Widget _divider(BuildContext context) {
     return Row(
       children: List.generate(
         40,
         (i) => Expanded(
           child: Container(
             height: 1,
-            color: i.isEven ? AppColors.divider : Colors.transparent,
+            color: i.isEven ? context.colors.divider : Colors.transparent,
           ),
         ),
       ),
     );
   }
 
-  Widget _detailRow(String label, String value) {
+  Widget _detailRow(BuildContext context, String label, String value) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -416,7 +416,7 @@ class PaymentReceiptScreen extends StatelessWidget {
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
         ),
@@ -434,7 +434,7 @@ class PaymentReceiptScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildRoutePreview(String pickupName, String dropoffName) {
+  Widget _buildRoutePreview(BuildContext context, String pickupName, String dropoffName) {
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -448,10 +448,10 @@ class PaymentReceiptScreen extends StatelessWidget {
                   color: AppColors.pickupMarker,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.circle, color: Colors.white, size: 6),
+                child: Icon(Icons.circle, color: context.colors.onAccent, size: 6),
               ),
-              Expanded(child: Container(width: 2, color: AppColors.divider)),
-              const Icon(Icons.location_on, size: 18, color: AppColors.red400),
+              Expanded(child: Container(width: 2, color: context.colors.divider)),
+              Icon(Icons.location_on, size: 18, color: context.colors.error),
             ],
           ),
           const Gap(10),

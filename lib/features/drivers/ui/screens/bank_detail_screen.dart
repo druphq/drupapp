@@ -1,11 +1,10 @@
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class BankDetailScreen extends ConsumerStatefulWidget {
   const BankDetailScreen({super.key});
@@ -107,13 +106,12 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
     final isLoading = _isLoadingBanks || _isLoadingAccount;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         scrolledUnderElevation: 0.0,
-        backgroundColor: AppColors.surface,
+        backgroundColor: context.colors.background,
         title: Text('Bank Details', style: TextStyles.t1),
       ),
       body: isLoading
@@ -130,7 +128,7 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: AppColors.accent.withValues(alpha: 0.06),
+                        color: context.colors.accent.withValues(alpha: 0.06),
                         borderRadius: BorderRadius.circular(Corners.c10),
                       ),
                       child: Row(
@@ -138,7 +136,7 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                           Icon(
                             Icons.info_outline,
                             size: 20,
-                            color: AppColors.accent,
+                            color: context.colors.accent,
                           ),
                           const Gap(10),
                           Expanded(
@@ -146,7 +144,7 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                               'Add your bank account to receive ride payouts.',
                               style: TextStyles.t2.copyWith(
                                 fontSize: 13,
-                                color: AppColors.accent,
+                                color: context.colors.accent,
                               ),
                             ),
                           ),
@@ -160,7 +158,7 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                       width: double.infinity,
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: context.colors.surface,
                         borderRadius: BorderRadius.circular(Corners.c20),
                       ),
                       child: Column(
@@ -219,7 +217,7 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                               child: OutlinedButton(
                                 onPressed: _isVerifying ? null : _verifyAccount,
                                 style: OutlinedButton.styleFrom(
-                                  side: BorderSide(color: AppColors.accent),
+                                  side: BorderSide(color: context.colors.accent),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(
                                       Corners.c10,
@@ -241,7 +239,7 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                                         style: TextStyles.t2.copyWith(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w600,
-                                          color: AppColors.accent,
+                                          color: context.colors.accent,
                                         ),
                                       ),
                               ),
@@ -258,11 +256,11 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                             decoration: _inputDecoration('Account name')
                                 .copyWith(
                                   filled: true,
-                                  fillColor: AppColors.surface,
+                                  fillColor: context.colors.surfaceMuted,
                                   suffixIcon: _isVerified
-                                      ? const Icon(
+                                      ? Icon(
                                           Icons.check_circle,
-                                          color: AppColors.green400,
+                                          color: context.colors.success,
                                           size: 20,
                                         )
                                       : null,
@@ -282,8 +280,8 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                             ? _saveAccount
                             : null,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.accent,
-                          disabledBackgroundColor: AppColors.accent.withValues(
+                          backgroundColor: context.colors.accent,
+                          disabledBackgroundColor: context.colors.accent.withValues(
                             alpha: 0.4,
                           ),
                           elevation: 0,
@@ -292,11 +290,11 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                           ),
                         ),
                         child: _isSaving
-                            ? const SizedBox.square(
+                            ? SizedBox.square(
                                 dimension: 22,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2.5,
-                                  color: Colors.white,
+                                  color: context.colors.onAccent,
                                 ),
                               )
                             : Text(
@@ -306,7 +304,7 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                                 style: TextStyles.t2.copyWith(
                                   fontSize: FontSizes.s16,
                                   fontWeight: FontWeight.w600,
-                                  color: Colors.white,
+                                  color: context.colors.onAccent,
                                 ),
                               ),
                       ),
@@ -349,8 +347,8 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                   borderRadius: BorderRadius.circular(Corners.c10),
                   border: Border.all(
                     color: fieldState.hasError
-                        ? AppColors.error
-                        : AppColors.divider,
+                        ? context.colors.error
+                        : context.colors.divider,
                   ),
                 ),
                 child: Row(
@@ -361,15 +359,15 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                         style: TextStyles.t2.copyWith(
                           fontSize: 14,
                           color: hasValue
-                              ? AppColors.textPrimary
-                              : AppColors.textLight,
+                              ? context.colors.textPrimary
+                              : context.colors.textHint,
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const Icon(
+                    Icon(
                       Icons.arrow_drop_down,
-                      color: AppColors.textLight,
+                      color: context.colors.textHint,
                     ),
                   ],
                 ),
@@ -380,7 +378,7 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
                 padding: const EdgeInsets.only(left: 14, top: 6),
                 child: Text(
                   fieldState.errorText!,
-                  style: TextStyle(fontSize: 12, color: AppColors.error),
+                  style: TextStyle(fontSize: 12, color: context.colors.errorText),
                 ),
               ),
           ],
@@ -508,7 +506,7 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
       style: TextStyles.t2.copyWith(
         fontSize: 13,
         fontWeight: FontWeight.w600,
-        color: AppColors.textSecondary,
+        color: context.colors.textSecondary,
       ),
     );
   }
@@ -518,19 +516,19 @@ class _BankDetailScreenState extends ConsumerState<BankDetailScreen> {
       hintText: hint,
       hintStyle: TextStyles.t2.copyWith(
         fontSize: 14,
-        color: AppColors.textLight,
+        color: context.colors.textHint,
       ),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c10),
-        borderSide: BorderSide(color: AppColors.divider),
+        borderSide: BorderSide(color: context.colors.divider),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c10),
-        borderSide: BorderSide(color: AppColors.divider),
+        borderSide: BorderSide(color: context.colors.divider),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c10),
-        borderSide: const BorderSide(color: AppColors.accent),
+        borderSide: BorderSide(color: context.colors.accent),
       ),
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
     );
@@ -606,8 +604,8 @@ class _BankSearchSheetState extends State<_BankSearchSheet> {
 
     return Container(
       height: MediaQuery.of(context).size.height * 0.65 + bottomInset,
-      decoration: const BoxDecoration(
-        color: Colors.white,
+      decoration: BoxDecoration(
+        color: context.colors.surface,
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: Column(
@@ -618,7 +616,7 @@ class _BankSearchSheetState extends State<_BankSearchSheet> {
             width: 40,
             height: 4,
             decoration: BoxDecoration(
-              color: Colors.grey[300],
+              color: context.colors.divider,
               borderRadius: BorderRadius.circular(2),
             ),
           ),
@@ -648,7 +646,7 @@ class _BankSearchSheetState extends State<_BankSearchSheet> {
                 hintText: 'Search bank...',
                 hintStyle: TextStyles.t2.copyWith(
                   fontSize: 14,
-                  color: AppColors.textLight,
+                  color: context.colors.textHint,
                 ),
                 prefixIcon: const Icon(Icons.search, size: 20),
                 suffixIcon: _searchController.text.isNotEmpty
@@ -660,7 +658,7 @@ class _BankSearchSheetState extends State<_BankSearchSheet> {
                       )
                     : null,
                 filled: true,
-                fillColor: AppColors.surface,
+                fillColor: context.colors.surfaceMuted,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(Corners.c10),
                   borderSide: BorderSide.none,
@@ -684,14 +682,14 @@ class _BankSearchSheetState extends State<_BankSearchSheet> {
                         Icon(
                           Icons.search_off,
                           size: 48,
-                          color: AppColors.textLight,
+                          color: context.colors.textHint,
                         ),
                         const Gap(8),
                         Text(
                           'No banks match your search',
                           style: TextStyles.t2.copyWith(
                             fontSize: 14,
-                            color: AppColors.textSecondary,
+                            color: context.colors.textSecondary,
                           ),
                         ),
                       ],
@@ -704,7 +702,7 @@ class _BankSearchSheetState extends State<_BankSearchSheet> {
                       height: 1,
                       indent: 16,
                       endIndent: 16,
-                      color: AppColors.divider,
+                      color: context.colors.divider,
                     ),
                     itemBuilder: (context, index) {
                       final bank = _filtered[index];
@@ -728,14 +726,14 @@ class _BankSearchSheetState extends State<_BankSearchSheet> {
                                 ? FontWeight.w600
                                 : FontWeight.w400,
                             color: isSelected
-                                ? AppColors.accent
-                                : AppColors.textPrimary,
+                                ? context.colors.accent
+                                : context.colors.textPrimary,
                           ),
                         ),
                         trailing: isSelected
-                            ? const Icon(
+                            ? Icon(
                                 Icons.check_circle,
-                                color: AppColors.accent,
+                                color: context.colors.accent,
                                 size: 20,
                               )
                             : null,

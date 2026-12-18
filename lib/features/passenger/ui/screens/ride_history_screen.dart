@@ -9,7 +9,6 @@ import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
@@ -148,9 +147,8 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -162,9 +160,9 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
         ),
         bottom: TabBar(
           controller: _tabController,
-          labelColor: AppColors.accent,
-          unselectedLabelColor: AppColors.textSecondary,
-          indicatorColor: AppColors.accent,
+          labelColor: context.colors.accent,
+          unselectedLabelColor: context.colors.textSecondary,
+          indicatorColor: context.colors.accent,
           tabs: const [
             Tab(text: 'Rides'),
             Tab(text: 'Delivery'),
@@ -236,12 +234,12 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
                   label: Text(f.name.capitalizeFirstChar()),
                   selected: selected,
                   onSelected: (_) => onFilterChanged(f),
-                  selectedColor: AppColors.accent,
+                  selectedColor: context.colors.accent,
                   labelStyle: TextStyles.t2.copyWith(
                     fontSize: 13,
-                    color: selected ? Colors.white : AppColors.textSecondary,
+                    color: selected ? context.colors.onAccent : context.colors.textSecondary,
                   ),
-                  backgroundColor: Colors.grey.shade100,
+                  backgroundColor: context.colors.surfaceMuted,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                     side: BorderSide.none,
@@ -319,13 +317,13 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              Icon(emptyIcon, size: 80, color: AppColors.textLight),
+              Icon(emptyIcon, size: 80, color: context.colors.textHint),
               const Gap(16),
               Text(
                 emptyTitle,
                 style: TextStyles.t2.copyWith(
                   fontSize: 16,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
               const Gap(8),
@@ -333,7 +331,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
                 emptySubtitle,
                 style: TextStyles.t2.copyWith(
                   fontSize: 14,
-                  color: AppColors.textLight,
+                  color: context.colors.textHint,
                 ),
               ),
               // Ad slot (spec 0010): Rides tab only, below the empty message.
@@ -378,7 +376,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
                 style: TextStyles.t1.copyWith(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+                  color: context.colors.textPrimary,
                 ),
               ),
             );
@@ -402,7 +400,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Material(
@@ -449,14 +447,14 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
                           ? Icons.local_shipping_outlined
                           : Icons.drive_eta,
                       size: 16,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                     const Gap(4),
                     Text(
                       ride.vehicleType.capitalizeFirstChar(),
                       style: TextStyles.t2.copyWith(
                         fontSize: 12,
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                     const Spacer(),
@@ -486,22 +484,22 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
                               color: AppColors.pickupMarker,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.circle,
-                              color: Colors.white,
+                              color: context.colors.onAccent,
                               size: 6,
                             ),
                           ),
                           Expanded(
                             child: Container(
                               width: 2,
-                              color: AppColors.divider,
+                              color: context.colors.divider,
                             ),
                           ),
-                          const Icon(
+                          Icon(
                             Icons.location_on,
                             size: 18,
-                            color: AppColors.red400,
+                            color: context.colors.error,
                           ),
                         ],
                       ),
@@ -543,14 +541,14 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
                       ImageIcon(
                         AssetImage(AppAssets.scheduleIcon),
                         size: 16,
-                        color: AppColors.accent,
+                        color: context.colors.accent,
                       ),
                       const Gap(4),
                       Text(
                         '${formatDate(ride.scheduledTime!)}${ride.pickupWindow != null ? ' • ${formatTime(ride.pickupWindow!.start)}' : ''}',
                         style: TextStyles.t2.copyWith(
                           fontSize: 12,
-                          color: AppColors.accent,
+                          color: context.colors.accent,
                         ),
                       ),
                       const Spacer(),
@@ -561,7 +559,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
                       formattedDate,
                       style: TextStyles.t2.copyWith(
                         fontSize: 12,
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -581,30 +579,30 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
   Color _statusColor(String status) {
     switch (status.toLowerCase()) {
       case 'completed':
-        return AppColors.green400;
+        return context.colors.success;
       case 'cancelled' || 'expired':
-        return AppColors.red400;
+        return context.colors.error;
       case 'in_progress' || 'matched' || 'picked_up':
-        return AppColors.accent;
+        return context.colors.accent;
       case 'confirmed':
-        return AppColors.accent;
+        return context.colors.accent;
       default:
-        return AppColors.orange400;
+        return context.colors.attention;
     }
   }
 
   Color _statusBg(String status) {
     switch (status.toLowerCase()) {
       case 'completed':
-        return AppColors.green50;
+        return context.colors.successSoft;
       case 'cancelled' || 'expired':
-        return AppColors.red50;
+        return context.colors.errorSoft;
       case 'in_progress' || 'matched' || 'picked_up':
-        return AppColors.accent.withValues(alpha: 0.1);
+        return context.colors.accent.withValues(alpha: 0.1);
       case 'confirmed':
-        return AppColors.accent.withValues(alpha: 0.1);
+        return context.colors.accent.withValues(alpha: 0.1);
       default:
-        return AppColors.orange50;
+        return context.colors.warningSoft;
     }
   }
 }

@@ -5,14 +5,13 @@ import 'package:drup/features/drivers/ui/widgets/driver_app_drawer.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/resources/app_strings.dart';
 import 'package:drup/router/app_routes.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import 'package:drup/utils/extension.dart';
 
 /// Main driver verification screen.
 ///
@@ -75,9 +74,8 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         backgroundColor: Colors.transparent,
         scrolledUnderElevation: 0,
@@ -89,7 +87,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             Builder(
               builder: (context) => IconButton(
                 icon: const Icon(Icons.menu, size: 24.0),
-                color: AppColors.onAccent,
+                color: context.colors.textPrimary,
                 onPressed: () => Scaffold.of(context).openDrawer(),
               ),
             ),
@@ -98,8 +96,8 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
       ),
       drawer: const DriverAppDrawer(),
       body: _isLoading
-          ? const Center(
-              child: CircularProgressIndicator(color: AppColors.accent),
+          ? Center(
+              child: CircularProgressIndicator(color: context.colors.accent),
             )
           : _error != null
           ? _buildErrorView()
@@ -123,20 +121,20 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
+                color: context.colors.error.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.error_outline,
                 size: 48,
-                color: AppColors.error,
+                color: context.colors.error,
               ),
             ),
             const Gap(24),
             Text(
               'Something went wrong',
               style: TextStyles.h2.copyWith(
-                color: AppColors.textPrimary,
+                color: context.colors.textPrimary,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -145,7 +143,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
               _error!,
               textAlign: TextAlign.center,
               style: TextStyles.t2.copyWith(
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
                 fontSize: 14,
               ),
             ),
@@ -172,7 +170,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
               width: 160,
               height: 160,
               decoration: BoxDecoration(
-                color: AppColors.accentLight.withValues(alpha: .1),
+                color: context.colors.accent.withValues(alpha: .1),
                 shape: BoxShape.circle,
               ),
               child: Stack(
@@ -183,11 +181,11 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                     width: 72,
                     height: 116,
                     decoration: BoxDecoration(
-                      color: AppColors.accent,
+                      color: context.colors.brandPanel,
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: [
                         BoxShadow(
-                          color: AppColors.accent.withValues(alpha: 0.3),
+                          color: context.colors.brandPanel.withValues(alpha: 0.3),
                           blurRadius: 14,
                           offset: const Offset(0, 7),
                         ),
@@ -200,12 +198,12 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                           width: 36,
                           height: 36,
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
+                            color: context.colors.onBrandPanel.withValues(alpha: 0.2),
                             shape: BoxShape.circle,
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.person,
-                            color: Colors.white,
+                            color: context.colors.onBrandPanel,
                             size: 22,
                           ),
                         ),
@@ -214,7 +212,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                           width: 44,
                           height: 6,
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.3),
+                            color: context.colors.onBrandPanel.withValues(alpha: 0.3),
                             borderRadius: BorderRadius.circular(3),
                           ),
                         ),
@@ -223,7 +221,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                           width: 28,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.2),
+                            color: context.colors.onBrandPanel.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(2),
                           ),
                         ),
@@ -237,13 +235,13 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: AppColors.success,
+                        color: context.colors.success,
                         shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 2),
+                        border: Border.all(color: context.colors.surface, width: 2),
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.check,
-                        color: Colors.white,
+                        color: context.colors.onAccent,
                         size: 14,
                       ),
                     ),
@@ -260,7 +258,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             style: TextStyles.h1.copyWith(
               fontSize: 24,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
             ),
           ),
 
@@ -271,7 +269,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             textAlign: TextAlign.center,
             style: TextStyles.t2.copyWith(
               fontSize: 13,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.5,
             ),
           ),
@@ -326,7 +324,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                 'Maybe later',
                 style: TextStyles.t2.copyWith(
                   fontSize: 14,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ),
@@ -346,7 +344,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Row(
@@ -370,7 +368,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                   style: TextStyles.t1.copyWith(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
-                    color: AppColors.textPrimary,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 const Gap(2),
@@ -378,7 +376,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                   description,
                   style: TextStyles.t2.copyWith(
                     fontSize: 13,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -417,7 +415,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
     final createdAt = _driverProfile?['createdAt'] as String?;
 
     return RefreshIndicator(
-      color: AppColors.accent,
+      color: context.colors.accent,
       onRefresh: _fetchStatus,
       child: ListView(
         padding: const EdgeInsets.all(24),
@@ -430,14 +428,14 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
               width: 120,
               height: 120,
               decoration: BoxDecoration(
-                color: (isUnderReview ? AppColors.accent : AppColors.warning)
+                color: (isUnderReview ? context.colors.accent : context.colors.warning)
                     .withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 isUnderReview ? Icons.fact_check_outlined : Icons.hourglass_top,
                 size: 56,
-                color: isUnderReview ? AppColors.accent : AppColors.warning,
+                color: isUnderReview ? context.colors.accent : context.colors.warning,
               ),
             ),
           ),
@@ -452,7 +450,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             style: TextStyles.h1.copyWith(
               fontSize: 24,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
             ),
           ),
 
@@ -465,7 +463,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             textAlign: TextAlign.center,
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.5,
             ),
           ),
@@ -530,7 +528,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                 'Applied on ${formatShortDate(createdAt)}',
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.textLight,
+                  color: context.colors.textHint,
                 ),
               ),
             ),
@@ -555,7 +553,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
     final rejectionNote = _driverProfile?['rejectionReason'] as String?;
 
     return RefreshIndicator(
-      color: AppColors.accent,
+      color: context.colors.accent,
       onRefresh: _fetchStatus,
       child: ListView(
         padding: const EdgeInsets.all(24),
@@ -568,13 +566,13 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
               width: 120,
               height: 120,
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
+                color: context.colors.error.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.cancel_outlined,
                 size: 56,
-                color: AppColors.error,
+                color: context.colors.error,
               ),
             ),
           ),
@@ -587,7 +585,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             style: TextStyles.h1.copyWith(
               fontSize: 24,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
             ),
           ),
 
@@ -599,7 +597,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             textAlign: TextAlign.center,
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.5,
             ),
           ),
@@ -611,7 +609,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
-                color: AppColors.error.withValues(alpha: 0.1),
+                color: context.colors.error.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(Corners.c50),
               ),
               child: Text(
@@ -619,7 +617,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                 style: TextStyles.t1.copyWith(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.error,
+                  color: context.colors.errorText,
                 ),
               ),
             ),
@@ -643,10 +641,10 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.error_outline,
                           size: 18,
-                          color: AppColors.error,
+                          color: context.colors.error,
                         ),
                         const Gap(8),
                         Expanded(
@@ -665,7 +663,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                                   reason,
                                   style: TextStyles.t2.copyWith(
                                     fontSize: 13,
-                                    color: AppColors.textSecondary,
+                                    color: context.colors.textSecondary,
                                   ),
                                 ),
                             ],
@@ -717,13 +715,13 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
               width: 120,
               height: 120,
               decoration: BoxDecoration(
-                color: AppColors.success.withValues(alpha: 0.1),
+                color: context.colors.success.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.check_circle_outline,
                 size: 64,
-                color: AppColors.success,
+                color: context.colors.success,
               ),
             ),
           ),
@@ -736,7 +734,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             style: TextStyles.h1.copyWith(
               fontSize: 24,
               fontWeight: FontWeight.bold,
-              color: AppColors.textPrimary,
+              color: context.colors.textPrimary,
             ),
           ),
 
@@ -747,7 +745,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             textAlign: TextAlign.center,
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
               height: 1.5,
             ),
           ),
@@ -786,7 +784,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                 'Applied on ${formatShortDate(createdAt)}',
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.textLight,
+                  color: context.colors.textHint,
                 ),
               ),
             ),
@@ -813,7 +811,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
 
   Widget _buildBlockedView() {
     final isBanned = _status == 'banned';
-    final color = isBanned ? AppColors.error : AppColors.warning;
+    final color = isBanned ? context.colors.error : context.colors.warning;
 
     return Center(
       child: Padding(
@@ -844,7 +842,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
               style: TextStyles.h1.copyWith(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
-                color: AppColors.textPrimary,
+                color: context.colors.textPrimary,
               ),
             ),
             const Gap(12),
@@ -855,7 +853,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
               textAlign: TextAlign.center,
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
                 height: 1.5,
               ),
             ),
@@ -897,7 +895,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                 'Go Back',
                 style: TextStyles.t2.copyWith(
                   fontSize: 14,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ),
@@ -919,7 +917,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -927,20 +925,20 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
         children: [
           Row(
             children: [
-              Icon(icon, size: 20, color: AppColors.accent),
+              Icon(icon, size: 20, color: context.colors.accent),
               const Gap(8),
               Text(
                 title,
                 style: TextStyles.t1.copyWith(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+                  color: context.colors.textPrimary,
                 ),
               ),
             ],
           ),
           const Gap(4),
-          const Divider(color: AppColors.divider),
+          Divider(color: context.colors.divider),
           const Gap(8),
           ...children,
         ],
@@ -961,19 +959,19 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.surface,
           borderRadius: BorderRadius.circular(Corners.c10),
-          border: Border.all(color: AppColors.divider),
+          border: Border.all(color: context.colors.divider),
         ),
         child: Row(
           children: [
             Container(
               padding: const EdgeInsets.all(10),
               decoration: BoxDecoration(
-                color: AppColors.accent.withValues(alpha: 0.1),
+                color: context.colors.accent.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
-              child: Icon(icon, color: AppColors.accent, size: 22),
+              child: Icon(icon, color: context.colors.accent, size: 22),
             ),
             const Gap(8),
             Text(
@@ -982,7 +980,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
               style: TextStyles.t1.copyWith(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+                color: context.colors.textPrimary,
               ),
             ),
           ],
@@ -997,10 +995,10 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
     required bool isActive,
   }) {
     final color = isCompleted
-        ? AppColors.success
+        ? context.colors.success
         : isActive
-        ? AppColors.warning
-        : AppColors.textLight;
+        ? context.colors.warning
+        : context.colors.divider;
 
     return Row(
       children: [
@@ -1009,17 +1007,17 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
           height: 28,
           decoration: BoxDecoration(
             color: isCompleted
-                ? AppColors.success
+                ? context.colors.success
                 : isActive
-                ? AppColors.warning.withValues(alpha: 0.15)
-                : AppColors.surface,
+                ? context.colors.warning.withValues(alpha: 0.15)
+                : context.colors.surfaceMuted,
             shape: BoxShape.circle,
             border: Border.all(color: color, width: 2),
           ),
           child: isCompleted
-              ? const Icon(Icons.check, size: 16, color: Colors.white)
+              ? Icon(Icons.check, size: 16, color: context.colors.onAccent)
               : isActive
-              ? const Icon(Icons.more_horiz, size: 16, color: AppColors.warning)
+              ? Icon(Icons.more_horiz, size: 16, color: context.colors.warning)
               : null,
         ),
         const Gap(12),
@@ -1029,8 +1027,8 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
             fontSize: 14,
             fontWeight: isActive ? FontWeight.w600 : FontWeight.w500,
             color: isCompleted || isActive
-                ? AppColors.textPrimary
-                : AppColors.textLight,
+                ? context.colors.textPrimary
+                : context.colors.textHint,
           ),
         ),
       ],
@@ -1043,7 +1041,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
       child: Container(
         width: 2,
         height: 28,
-        color: isCompleted ? AppColors.success : AppColors.divider,
+        color: isCompleted ? context.colors.success : context.colors.divider,
       ),
     );
   }

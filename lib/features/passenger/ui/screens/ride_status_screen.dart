@@ -7,9 +7,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../provider/ride_notifier.dart';
-import '../../../../theme/app_colors.dart';
 import '../../../../core/utils/map_helper.dart';
 import '../../../../core/widgets/custom_button.dart';
+import 'package:drup/theme/map_style.dart';
+import 'package:drup/utils/extension.dart';
 
 class RideStatusScreen extends ConsumerStatefulWidget {
   const RideStatusScreen({super.key});
@@ -78,6 +79,7 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
         children: [
           // Google Map
           GoogleMap(
+            style: ref.mapStyle(context),
             onMapCreated: _onMapCreated,
             initialCameraPosition: CameraPosition(
               target:
@@ -103,18 +105,18 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
                   children: [
                     Container(
                       padding: const EdgeInsets.all(8),
-                      decoration: const BoxDecoration(
-                        color: AppColors.success,
+                      decoration: BoxDecoration(
+                        color: context.colors.success,
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.directions_car,
-                        color: Colors.white,
+                        color: context.colors.onAccent,
                         size: 24,
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
@@ -129,7 +131,7 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
                             'Heading to your destination',
                             style: TextStyle(
                               fontSize: 14,
-                              color: AppColors.textSecondary,
+                              color: context.colors.textSecondary,
                             ),
                           ),
                         ],
@@ -148,12 +150,12 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
             right: 0,
             child: Container(
               padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(
+                color: context.colors.surface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
                 boxShadow: [
                   BoxShadow(
-                    color: AppColors.shadow,
+                    color: context.colors.shadow,
                     blurRadius: 10,
                     offset: Offset(0, -2),
                   ),
@@ -166,19 +168,19 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           'Fare:',
                           style: TextStyle(
                             fontSize: 16,
-                            color: AppColors.textSecondary,
+                            color: context.colors.textSecondary,
                           ),
                         ),
                         Text(
                           '\$${currentRide.estimatedFare.toStringAsFixed(2)}',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.success,
+                            color: context.colors.successText,
                           ),
                         ),
                       ],
@@ -205,9 +207,9 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
                             content: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Icon(
+                                Icon(
                                   Icons.check_circle,
-                                  color: AppColors.success,
+                                  color: context.colors.success,
                                   size: 64,
                                 ),
                                 const SizedBox(height: 16),
@@ -250,7 +252,7 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
                         );
                       }
                     },
-                    backgroundColor: AppColors.success,
+                    backgroundColor: context.colors.success,
                   ),
                 ],
               ),

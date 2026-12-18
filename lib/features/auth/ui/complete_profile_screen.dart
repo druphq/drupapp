@@ -3,11 +3,9 @@ import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/core/widgets/custom_text_field.dart';
 import 'package:drup/di/providers.dart';
 import 'package:drup/theme/app_style.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/resources/app_strings.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +14,7 @@ import '../provider/auth_notifier.dart';
 import '../../../network/api_response.dart';
 import '../../../router/app_routes.dart';
 import '../../passenger/model/user.dart';
+import 'package:drup/utils/extension.dart';
 
 class CompleteProfileScreen extends ConsumerStatefulWidget {
   const CompleteProfileScreen({super.key});
@@ -73,7 +72,6 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         title: Text('Complete  Profile', style: TextStyles.t1),
@@ -105,7 +103,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                         controller: _firstnameController,
                         hintText: AppStrings.firstNameTxt,
                         style: TextStyles.h4.copyWith(
-                          color: Colors.black,
+                          color: context.colors.textPrimary,
                           fontSize: FontSizes.s16,
                         ),
                         validator: FieldValidator.required(
@@ -117,7 +115,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                         controller: _lastnameController,
                         hintText: AppStrings.lastNameTxt,
                         style: TextStyles.h4.copyWith(
-                          color: Colors.black,
+                          color: context.colors.textPrimary,
                           fontSize: FontSizes.s16,
                         ),
                         validator: FieldValidator.required(
@@ -130,7 +128,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                           controller: _emailController,
                           hintText: AppStrings.emailHintTXt,
                           style: TextStyles.h4.copyWith(
-                            color: Colors.black,
+                            color: context.colors.textPrimary,
                             fontSize: FontSizes.s16,
                           ),
                           validator: FieldValidator.required(
@@ -145,7 +143,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                           borderRadius: Corners.c10,
                           controller: _phoneController,
                           style: TextStyles.h3.copyWith(
-                            color: Colors.black,
+                            color: context.colors.textPrimary,
                             fontSize: FontSizes.s18,
                           ),
                           validator: FieldValidator.minLength(
@@ -169,7 +167,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                     style: TextStyles.caption.copyWith(
                       fontSize: FontSizes.s12,
                       fontWeight: FontWeight.w400,
-                      color: Colors.black,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   const Gap(5.0),
@@ -185,7 +183,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
                         isLoading: _isLoading,
                         onPressed: _handleSubmit,
                         textStyle: TextStyles.btnStyle.copyWith(
-                          color: Colors.white,
+                          color: context.colors.onAccent,
                           fontSize: 16.0,
                         ),
                       ),
@@ -314,13 +312,13 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      SnackBar(content: Text(message), backgroundColor: context.colors.error),
     );
   }
 
   void _showSuccess(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: Colors.green),
+      SnackBar(content: Text(message), backgroundColor: context.colors.success),
     );
   }
 }

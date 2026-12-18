@@ -8,6 +8,7 @@ import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:drup/utils/extension.dart';
 
 class RegisterDeliveryScreen extends ConsumerStatefulWidget {
   const RegisterDeliveryScreen({super.key});
@@ -37,10 +38,10 @@ class _RegisterDeliveryScreenState
     final dropOffAddress = rideState.dropoffLocation?.name ?? '';
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
+        backgroundColor: context.colors.surface,
+        surfaceTintColor: context.colors.surface,
         elevation: 0,
         scrolledUnderElevation: 0.0,
         centerTitle: true,
@@ -133,13 +134,13 @@ class _RegisterDeliveryScreenState
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.circle, color: Colors.white, size: 8),
+                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
                 ),
-                Expanded(child: Container(width: 2, color: AppColors.divider)),
-                const Icon(
+                Expanded(child: Container(width: 2, color: context.colors.divider)),
+                Icon(
                   Icons.location_on,
                   size: 22,
-                  color: AppColors.red400,
+                  color: context.colors.error,
                 ),
               ],
             ),
@@ -152,7 +153,7 @@ class _RegisterDeliveryScreenState
                     'Pickup',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -167,7 +168,7 @@ class _RegisterDeliveryScreenState
                     'Dropoff',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -302,7 +303,7 @@ class _RegisterDeliveryScreenState
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -331,7 +332,7 @@ class _RegisterDeliveryScreenState
       text,
       style: TextStyles.t2.copyWith(
         fontSize: 13,
-        color: AppColors.textSecondary,
+        color: context.colors.textSecondary,
         fontWeight: FontWeight.w500,
       ),
     );
@@ -341,37 +342,37 @@ class _RegisterDeliveryScreenState
     return InputDecoration(
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c8),
-        borderSide: const BorderSide(color: AppColors.divider),
+        borderSide: BorderSide(color: context.colors.divider),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c20),
-        borderSide: const BorderSide(color: AppColors.divider),
+        borderSide: BorderSide(color: context.colors.divider),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c20),
-        borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+        borderSide: BorderSide(color: context.colors.accent, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c20),
-        borderSide: const BorderSide(color: AppColors.red400),
+        borderSide: BorderSide(color: context.colors.error),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c20),
-        borderSide: const BorderSide(color: AppColors.red400, width: 1.5),
+        borderSide: BorderSide(color: context.colors.error, width: 1.5),
       ),
       filled: true,
-      fillColor: AppColors.surface,
+      fillColor: context.colors.surfaceMuted,
       contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
       hintText: hint,
       hintStyle: TextStyles.t2.copyWith(
-        color: AppColors.textLight,
+        color: context.colors.textHint,
         fontSize: 14,
       ),
     );
   }
 
   TextStyle get _inputTextStyle =>
-      TextStyles.t2.copyWith(color: AppColors.onAccent, fontSize: 14);
+      TextStyles.t2.copyWith(color: context.colors.textPrimary, fontSize: 14);
 
   void _showBookDetailBottomsheet({
     required BuildContext context,

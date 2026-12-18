@@ -12,12 +12,12 @@ import 'package:drup/features/passenger/ui/widgets/ride_card_widget.dart';
 import 'package:drup/features/passenger/ui/widgets/search_ride_widget.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import 'package:drup/utils/extension.dart';
 
 class RideBookingBottomsheet extends ConsumerStatefulWidget {
   const RideBookingBottomsheet({
@@ -124,7 +124,7 @@ class _RideBookingBottomsheetState
     return Container(
       alignment: Alignment.topCenter,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.only(
           topLeft: Radius.circular(Corners.c20),
           topRight: Radius.circular(Corners.c20),
@@ -157,7 +157,7 @@ class _RideBookingBottomsheetState
             },
             separatorBuilder: (context, index) => Divider(
               height: 1,
-              color: AppColors.textSecondary.withValues(alpha: 0.2),
+              color: context.colors.divider.withValues(alpha: 0.2),
               thickness: 0.5,
             ),
             itemCount: rideSlots.length,
@@ -183,11 +183,11 @@ class _RideBookingBottomsheetState
               }
             },
             isLoading: ride.isLoading,
-            progressColor: AppColors.accent,
+            progressColor: context.colors.accent,
             backgroundColor: selectedRideSlot != null
-                ? AppColors.accent
-                : AppColors.accentLighter,
-            textStyle: TextStyles.btnStyle.copyWith(color: AppColors.white),
+                ? context.colors.accent
+                : context.colors.surfaceMuted,
+            textStyle: TextStyles.btnStyle.copyWith(color: context.colors.onAccent),
           ),
           Gap(MediaQuery.of(context).size.height * 0.06),
         ],

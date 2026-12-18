@@ -32,7 +32,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
       bottom: false,
       child: Container(
         decoration: BoxDecoration(
-          color: AppColors.surface,
+          color: context.colors.surfaceMuted,
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(Corners.c20),
             topRight: Radius.circular(Corners.c20),
@@ -44,8 +44,8 @@ class RideDetailBottomsheet extends ConsumerWidget {
             Container(
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-              decoration: const BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(
+                color: context.colors.surface,
                 borderRadius: BorderRadius.only(
                   topLeft: Radius.circular(Corners.c20),
                   topRight: Radius.circular(Corners.c20),
@@ -58,7 +58,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: AppColors.divider,
+                      color: context.colors.divider,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -69,7 +69,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                     style: TextStyles.t1.copyWith(
                       fontSize: FontSizes.s24,
                       fontWeight: FontWeight.w700,
-                      color: AppColors.onAccent,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   const Gap(4),
@@ -79,7 +79,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: AppColors.orange50,
+                      color: context.colors.warningSoft,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Text(
@@ -87,7 +87,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                       style: TextStyles.t2.copyWith(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.orange400,
+                        color: context.colors.warningText,
                       ),
                     ),
                   ),
@@ -105,11 +105,11 @@ class RideDetailBottomsheet extends ConsumerWidget {
                 children: [
                   _buildHeaderCard(context, ride),
                   const Gap(12),
-                  _buildDriverCard(ride),
+                  _buildDriverCard(context, ride),
                   const Gap(12),
-                  _buildRouteCard(ride),
+                  _buildRouteCard(context, ride),
                   const Gap(12),
-                  _buildFareCard(ride),
+                  _buildFareCard(context, ride),
                   const Gap(24),
                 ],
               ),
@@ -117,7 +117,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
 
             // ── Bottom actions ──
             Container(
-              color: Colors.white,
+              color: context.colors.surface,
               padding: const EdgeInsets.only(
                 left: 16,
                 right: 16,
@@ -188,7 +188,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                         'Pay later',
                         style: TextStyles.btnStyle.copyWith(
                           fontSize: 16.0,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ),
@@ -210,7 +210,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -224,7 +224,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                   vertical: 8,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.06),
+                  color: context.colors.accent.withValues(alpha: 0.06),
                   borderRadius: BorderRadius.circular(Corners.c8),
                 ),
                 child: Row(
@@ -233,7 +233,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                     Icon(
                       Icons.directions_car,
                       size: 18,
-                      color: AppColors.accent,
+                      color: context.colors.accent,
                     ),
                     const Gap(6),
                     Text(
@@ -241,20 +241,20 @@ class RideDetailBottomsheet extends ConsumerWidget {
                       style: TextStyles.t2.copyWith(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.accent,
+                        color: context.colors.accent,
                       ),
                     ),
                   ],
                 ),
               ),
               const Spacer(),
-              Icon(Icons.drive_eta, size: 20, color: AppColors.textSecondary),
+              Icon(Icons.drive_eta, size: 20, color: context.colors.textSecondary),
               const Gap(4),
               Text(
                 ride.vehicleType.capitalizeFirstChar(),
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ],
@@ -277,7 +277,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                   ),
                 ),
                 const Gap(4),
-                Icon(Icons.copy, size: 14, color: AppColors.textSecondary),
+                Icon(Icons.copy, size: 14, color: context.colors.textSecondary),
               ],
             ),
           ),
@@ -290,9 +290,9 @@ class RideDetailBottomsheet extends ConsumerWidget {
   // Driver card
   // ---------------------------------------------------------------------------
 
-  Widget _buildDriverCard(BookedRide ride) {
+  Widget _buildDriverCard(BuildContext context, BookedRide ride) {
     if (ride.driver != null) {
-      return _card(
+      return _card(context,
         title: 'Driver',
         child: DriverInfoCard(bookedRide: ride),
       );
@@ -301,7 +301,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Row(
@@ -309,14 +309,14 @@ class RideDetailBottomsheet extends ConsumerWidget {
           Container(
             height: 40,
             width: 40,
-            decoration: const BoxDecoration(
-              color: AppColors.surface,
+            decoration: BoxDecoration(
+              color: context.colors.surfaceMuted,
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.person_outline,
               size: 22,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
           const Gap(12),
@@ -325,7 +325,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
               'Driver\'s detail will appear once a driver is assigned to your ride.',
               style: TextStyles.t2.copyWith(
                 fontSize: FontSizes.s14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
           ),
@@ -338,8 +338,8 @@ class RideDetailBottomsheet extends ConsumerWidget {
   // Route card – pickup & dropoff
   // ---------------------------------------------------------------------------
 
-  Widget _buildRouteCard(BookedRide ride) {
-    return _card(
+  Widget _buildRouteCard(BuildContext context, BookedRide ride) {
+    return _card(context,
       title: 'Route',
       child: IntrinsicHeight(
         child: Row(
@@ -354,13 +354,13 @@ class RideDetailBottomsheet extends ConsumerWidget {
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.circle, color: Colors.white, size: 8),
+                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
                 ),
-                Expanded(child: Container(width: 2, color: AppColors.divider)),
-                const Icon(
+                Expanded(child: Container(width: 2, color: context.colors.divider)),
+                Icon(
                   Icons.location_on,
                   size: 22,
-                  color: AppColors.red400,
+                  color: context.colors.error,
                 ),
               ],
             ),
@@ -373,7 +373,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                     'Pickup',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -391,7 +391,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                       'Pickup: ${formatDate(ride.scheduledTime!)}',
                       style: TextStyles.t2.copyWith(
                         fontSize: 12,
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -400,7 +400,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                     'Dropoff',
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(2),
@@ -425,21 +425,21 @@ class RideDetailBottomsheet extends ConsumerWidget {
   // Fare card
   // ---------------------------------------------------------------------------
 
-  Widget _buildFareCard(BookedRide ride) {
+  Widget _buildFareCard(BuildContext context, BookedRide ride) {
     final fare = ride.fare;
-    return _card(
+    return _card(context,
       title: 'Fare Breakdown',
       child: Column(
         children: [
-          _fareRow('Base fare', fare.baseFare),
-          _fareRow('Distance fare', fare.distanceFare),
-          _fareRow('Time fare', fare.timeFare),
+          _fareRow(context, 'Base fare', fare.baseFare),
+          _fareRow(context, 'Distance fare', fare.distanceFare),
+          _fareRow(context, 'Time fare', fare.timeFare),
           if (fare.surgePricing > 0)
-            _fareRow('Surge pricing', fare.surgePricing),
-          _fareRow('Service fee', fare.serviceFee),
-          if (fare.tax > 0) _fareRow('Tax', fare.tax),
+            _fareRow(context, 'Surge pricing', fare.surgePricing),
+          _fareRow(context, 'Service fee', fare.serviceFee),
+          if (fare.tax > 0) _fareRow(context, 'Tax', fare.tax),
           if (fare.discount > 0)
-            _fareRow('Discount', -fare.discount, isDiscount: true),
+            _fareRow(context, 'Discount', -fare.discount, isDiscount: true),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -463,13 +463,13 @@ class RideDetailBottomsheet extends ConsumerWidget {
           const Gap(8),
           Row(
             children: [
-              Icon(Icons.schedule, size: 16, color: AppColors.orange400),
+              Icon(Icons.schedule, size: 16, color: context.colors.attention),
               const Gap(4),
               Text(
                 'Payment: Pending',
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.orange400,
+                  color: context.colors.warningText,
                 ),
               ),
               const Spacer(),
@@ -477,7 +477,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
                 ride.paymentMethod.capitalizeFirstChar(),
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ],
@@ -488,7 +488,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
               'Kindly make payment before ${formatDateTime(ride.paymentDeadline!)} to avoid cancellation.',
               style: TextStyles.t2.copyWith(
                 fontSize: 13,
-                color: AppColors.orange400,
+                color: context.colors.warningText,
               ),
             ),
           ],
@@ -501,12 +501,12 @@ class RideDetailBottomsheet extends ConsumerWidget {
   // Reusable widgets
   // ---------------------------------------------------------------------------
 
-  Widget _card({required String title, required Widget child}) {
+  Widget _card(BuildContext context, {required String title, required Widget child}) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -526,7 +526,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
     );
   }
 
-  Widget _fareRow(String label, double amount, {bool isDiscount = false}) {
+  Widget _fareRow(BuildContext context, String label, double amount, {bool isDiscount = false}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
@@ -536,14 +536,14 @@ class RideDetailBottomsheet extends ConsumerWidget {
             label,
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
           Text(
             '${isDiscount ? "- " : ""}₦${formatThousand(amount.abs())}',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: isDiscount ? AppColors.green400 : AppColors.onAccent,
+              color: isDiscount ? context.colors.successText : context.colors.textPrimary,
             ),
           ),
         ],
@@ -570,7 +570,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
           'Are you sure you want to pay later? Your ride will be cancelled if payment is not made before the deadline.',
           style: TextStyles.h3.copyWith(
             fontSize: FontSizes.s14,
-            color: AppColors.surface500,
+            color: context.colors.textSecondary,
           ),
         ),
         actions: [
@@ -580,7 +580,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
               'Cancel',
               style: TextStyles.t2.copyWith(
                 fontSize: FontSizes.s16,
-                color: AppColors.surface500,
+                color: context.colors.textSecondary,
               ),
             ),
           ),
@@ -593,7 +593,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
               'Confirm',
               style: TextStyles.t1.copyWith(
                 fontSize: FontSizes.s16,
-                color: AppColors.accent,
+                color: context.colors.accent,
               ),
             ),
           ),

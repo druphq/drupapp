@@ -10,6 +10,7 @@ import '../model/ad.dart';
 import '../provider/ad_events.dart';
 import '../provider/ads_notifier.dart';
 import 'ad_actions.dart';
+import 'package:drup/theme/fixed_colors.dart';
 
 /// One ad slot (spec 0010): a slim 3:1 banner, or nothing at all.
 ///
@@ -282,10 +283,10 @@ class _CloseButton extends StatelessWidget {
                 width: 28,
                 height: 28,
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.85),
+                  color: FixedColors.white.withValues(alpha: 0.85),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.close, size: 24, color: Colors.black87),
+                child: const Icon(Icons.close, size: 24, color: FixedColors.ink),
               ),
             ),
           ),

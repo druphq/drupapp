@@ -1,5 +1,4 @@
 import 'package:drup/core/widgets/custom_input_borader.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:flutter/material.dart';
 
@@ -44,6 +43,7 @@ class CustomTextField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return TextFormField(
       controller: controller,
       style: style ?? const TextStyle(fontSize: 16.0),
@@ -54,7 +54,7 @@ class CustomTextField extends StatelessWidget {
       validator: validator,
       textCapitalization: TextCapitalization.words,
       decoration: InputDecoration(
-        fillColor: AppColors.filledColor,
+        fillColor: colors.inputFill,
         filled: true,
         label: Row(
           children: [
@@ -75,7 +75,7 @@ class CustomTextField extends StatelessWidget {
           borderSide: BorderSide.none,
         ),
         focusedBorder: CustomInputBorder(
-          borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+          borderSide: BorderSide(color: colors.accent, width: 1.5),
           borderRadius: BorderRadius.circular(cornerRadius ?? 12.0),
         ),
         hintText: hintText,

@@ -193,11 +193,11 @@ class _IncomingRidePopupsState extends State<IncomingRidePopups>
           child: Container(
             padding: const EdgeInsets.all(14),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.colors.surface,
               borderRadius: BorderRadius.circular(Corners.c20),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.14),
+                  color: context.colors.shadow.withValues(alpha: 0.14),
                   blurRadius: 16,
                   offset: const Offset(0, 4),
                 ),
@@ -214,9 +214,9 @@ class _IncomingRidePopupsState extends State<IncomingRidePopups>
                     child: LinearProgressIndicator(
                       value: 1 - entry.countdownController.value,
                       minHeight: 3,
-                      backgroundColor: AppColors.divider,
+                      backgroundColor: context.colors.divider,
                       valueColor: AlwaysStoppedAnimation<Color>(
-                        AppColors.accent,
+                        context.colors.accent,
                       ),
                     ),
                   ),
@@ -233,8 +233,8 @@ class _IncomingRidePopupsState extends State<IncomingRidePopups>
                       ),
                       decoration: BoxDecoration(
                         color: isDelivery
-                            ? AppColors.orange50
-                            : AppColors.accent.withValues(alpha: 0.1),
+                            ? context.colors.warningSoft
+                            : context.colors.accent.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Row(
@@ -246,8 +246,8 @@ class _IncomingRidePopupsState extends State<IncomingRidePopups>
                                 : Icons.drive_eta,
                             size: 13,
                             color: isDelivery
-                                ? AppColors.orange400
-                                : AppColors.accent,
+                                ? context.colors.attention
+                                : context.colors.accent,
                           ),
                           const Gap(4),
                           Text(
@@ -256,8 +256,8 @@ class _IncomingRidePopupsState extends State<IncomingRidePopups>
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: isDelivery
-                                  ? AppColors.orange400
-                                  : AppColors.accent,
+                                  ? context.colors.warningText
+                                  : context.colors.accent,
                             ),
                           ),
                         ],
@@ -268,14 +268,14 @@ class _IncomingRidePopupsState extends State<IncomingRidePopups>
                       Icon(
                         Icons.call_split,
                         size: 13,
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                       const Gap(2),
                       Text(
                         formatDistance(distance.toDouble()),
                         style: TextStyles.t2.copyWith(
                           fontSize: 11,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ],
@@ -308,12 +308,12 @@ class _IncomingRidePopupsState extends State<IncomingRidePopups>
                         Container(
                           height: 14,
                           width: 1.5,
-                          color: AppColors.divider,
+                          color: context.colors.divider,
                         ),
-                        const Icon(
+                        Icon(
                           Icons.location_on,
                           size: 14,
-                          color: AppColors.red400,
+                          color: context.colors.error,
                         ),
                       ],
                     ),
@@ -342,13 +342,13 @@ class _IncomingRidePopupsState extends State<IncomingRidePopups>
                     Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: AppColors.accent.withValues(alpha: 0.1),
+                        color: context.colors.accent.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.arrow_forward_ios,
                         size: 12,
-                        color: AppColors.accent,
+                        color: context.colors.accent,
                       ),
                     ),
                   ],

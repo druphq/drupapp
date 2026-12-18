@@ -8,7 +8,6 @@ import 'package:drup/utils/convert_util.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
@@ -107,9 +106,8 @@ class _DriverRideHistoryScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -121,9 +119,9 @@ class _DriverRideHistoryScreenState
         ),
         bottom: TabBar(
           controller: _tabController,
-          labelColor: AppColors.accent,
-          unselectedLabelColor: AppColors.textSecondary,
-          indicatorColor: AppColors.accent,
+          labelColor: context.colors.accent,
+          unselectedLabelColor: context.colors.textSecondary,
+          indicatorColor: context.colors.accent,
           tabs: const [
             Tab(text: 'Rides'),
             Tab(text: 'Delivery'),
@@ -192,12 +190,12 @@ class _DriverRideHistoryScreenState
                   label: Text(f.name.capitalizeFirstChar()),
                   selected: selected,
                   onSelected: (_) => onFilterChanged(f),
-                  selectedColor: AppColors.accent,
+                  selectedColor: context.colors.accent,
                   labelStyle: TextStyles.t2.copyWith(
                     fontSize: 13,
-                    color: selected ? Colors.white : AppColors.textSecondary,
+                    color: selected ? context.colors.onAccent : context.colors.textSecondary,
                   ),
-                  backgroundColor: Colors.grey.shade100,
+                  backgroundColor: context.colors.surfaceMuted,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(20),
                     side: BorderSide.none,
@@ -253,13 +251,13 @@ class _DriverRideHistoryScreenState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(emptyIcon, size: 80, color: AppColors.textLight),
+            Icon(emptyIcon, size: 80, color: context.colors.textHint),
             const Gap(16),
             Text(
               emptyTitle,
               style: TextStyles.t2.copyWith(
                 fontSize: 16,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
             const Gap(8),
@@ -267,7 +265,7 @@ class _DriverRideHistoryScreenState
               emptySubtitle,
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textLight,
+                color: context.colors.textHint,
               ),
             ),
           ],
@@ -303,7 +301,7 @@ class _DriverRideHistoryScreenState
                 style: TextStyles.t1.copyWith(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+                  color: context.colors.textPrimary,
                 ),
               ),
             );
@@ -351,7 +349,7 @@ class _DriverRideHistoryScreenState
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Material(
@@ -376,7 +374,7 @@ class _DriverRideHistoryScreenState
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: statusBg(status),
+                        color: statusBg(context, status),
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: Text(
@@ -384,7 +382,7 @@ class _DriverRideHistoryScreenState
                         style: TextStyles.t2.copyWith(
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
-                          color: statusColor(status),
+                          color: statusColor(context, status),
                         ),
                       ),
                     ),
@@ -394,7 +392,7 @@ class _DriverRideHistoryScreenState
                           ? Icons.local_shipping_outlined
                           : Icons.drive_eta,
                       size: 16,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                     const Gap(4),
                     if (vehicleType.isNotEmpty)
@@ -402,7 +400,7 @@ class _DriverRideHistoryScreenState
                         vehicleType.capitalizeFirstChar(),
                         style: TextStyles.t2.copyWith(
                           fontSize: 12,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     const Spacer(),
@@ -432,22 +430,22 @@ class _DriverRideHistoryScreenState
                               color: AppColors.pickupMarker,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.circle,
-                              color: Colors.white,
+                              color: context.colors.onAccent,
                               size: 6,
                             ),
                           ),
                           Expanded(
                             child: Container(
                               width: 2,
-                              color: AppColors.divider,
+                              color: context.colors.divider,
                             ),
                           ),
-                          const Icon(
+                          Icon(
                             Icons.location_on,
                             size: 18,
-                            color: AppColors.red400,
+                            color: context.colors.error,
                           ),
                         ],
                       ),
@@ -486,7 +484,7 @@ class _DriverRideHistoryScreenState
                       formattedDate,
                       style: TextStyles.t2.copyWith(
                         fontSize: 12,
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ],

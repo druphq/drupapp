@@ -1,11 +1,11 @@
 import 'package:drup/features/passenger/model/ride_api_models.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class RideCardWidget extends StatelessWidget {
   const RideCardWidget({
@@ -30,10 +30,10 @@ class RideCardWidget extends StatelessWidget {
         borderRadius: BorderRadius.circular(Corners.c8),
         child: Container(
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.surface : Colors.transparent,
+            color: isSelected ? context.colors.surfaceMuted : Colors.transparent,
             borderRadius: BorderRadius.circular(Corners.c8),
             border: Border.all(
-              color: isSelected ? AppColors.greyStrong : Colors.transparent,
+              color: isSelected ? context.colors.divider : Colors.transparent,
               width: 1.5,
             ),
           ),
@@ -44,7 +44,7 @@ class RideCardWidget extends StatelessWidget {
                 decoration: isIndividual
                     ? null
                     : BoxDecoration(
-                        color: AppColors.green400,
+                        color: context.colors.success,
                         borderRadius: BorderRadius.circular(Corners.c10),
                       ),
                 padding: EdgeInsets.only(left: 16.0, right: 8.0, top: 16.0),
@@ -66,7 +66,7 @@ class RideCardWidget extends StatelessWidget {
                       style: TextStyles.t1.copyWith(
                         fontSize: FontSizes.s16,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.onAccent,
+                        color: context.colors.textPrimary,
                       ),
                     ),
                     Gap(2),
@@ -80,8 +80,8 @@ class RideCardWidget extends StatelessWidget {
                             Icons.person_outline,
                             size: 18,
                             color: isFilled
-                                ? AppColors.accent
-                                : AppColors.textSecondary,
+                                ? context.colors.accent
+                                : context.colors.textSecondary,
                           );
                         }),
                       ],

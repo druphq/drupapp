@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import '../../../../theme/app_colors.dart';
+import 'package:drup/theme/fixed_colors.dart';
 
 class DriverSplashScreen extends ConsumerStatefulWidget {
   const DriverSplashScreen({super.key});
@@ -57,7 +57,7 @@ class _DriverSplashScreenState extends ConsumerState<DriverSplashScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: FixedColors.splashNavy,
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.light,
         child: Container(
@@ -66,10 +66,10 @@ class _DriverSplashScreenState extends ConsumerState<DriverSplashScreen> {
               begin: Alignment.bottomCenter,
               end: Alignment.topCenter,
               colors: [
-                Color(0xff253B80),
-                Color(0xff253B80),
-                Color(0xff5490D0),
-                Color(0xff5C9EDC),
+                FixedColors.splashNavy,
+                FixedColors.splashNavy,
+                FixedColors.onboardBlue,
+                FixedColors.onboardBlueLight,
               ],
             ),
           ),
@@ -85,7 +85,7 @@ class _DriverSplashScreenState extends ConsumerState<DriverSplashScreen> {
                     ImageIcon(
                       AssetImage(AppAssets.drupLogoIcon),
                       size: 70,
-                      color: Colors.white,
+                      color: FixedColors.white,
                     ),
                     // Animated Drup text logo sliding out from the logo icon
                     Column(
@@ -97,12 +97,12 @@ class _DriverSplashScreenState extends ConsumerState<DriverSplashScreen> {
                           height: 50,
                           width: 120,
                           fit: BoxFit.fill,
-                          color: Colors.white,
+                          color: FixedColors.white,
                         ),
                         Text(
                           'Driver',
                           style: TextStyles.appTitle1.copyWith(
-                            color: Colors.white,
+                            color: FixedColors.white,
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
                           ),

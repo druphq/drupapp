@@ -12,10 +12,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../provider/auth_notifier.dart';
-import '../../../theme/app_colors.dart';
 import '../../../core/widgets/custom_button.dart';
 import 'package:gap/gap.dart';
 import 'package:the_validator/the_validator.dart';
+import 'package:drup/utils/extension.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
   const LoginScreen({super.key});
@@ -75,9 +75,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           children: [
             Text('Welcome, ${googleResult.firstName ?? 'User'}!'),
             const Gap(8),
-            const Text(
+            Text(
               'Please enter your phone number to complete verification.',
-              style: TextStyle(fontSize: 14, color: Colors.grey),
+              style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
             ),
             const Gap(16),
             AppPhoneField(
@@ -190,7 +190,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      SnackBar(content: Text(message), backgroundColor: context.colors.error),
     );
   }
 
@@ -198,7 +198,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark,
+        value: context.statusBarStyle,
         child: SafeArea(
           bottom: false,
           top: false,
@@ -218,7 +218,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     AppStrings.enterPhoneNumberCaptionTxt,
                     style: TextStyles.body2.copyWith(
                       fontSize: FontSizes.s16,
-                      color: AppColors.surface600,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                   const Gap(20.0),
@@ -227,7 +227,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     borderRadius: Corners.c10,
                     controller: _phoneController,
                     style: TextStyles.h3.copyWith(
-                      color: Colors.black,
+                      color: context.colors.textPrimary,
                       fontSize: FontSizes.s18,
                     ),
                     validator: FieldValidator.minLength(
@@ -249,7 +249,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             onPressed: _handleLogin,
                             isLoading: _isLoading,
                             textStyle: TextStyles.btnStyle.copyWith(
-                              color: Colors.white,
+                              color: context.colors.onAccent,
                               fontSize: 16.0,
                             ),
                           ),
@@ -263,7 +263,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   //   children: [
                   //     Expanded(
                   //       child: Divider(
-                  //         color: Colors.grey.shade300,
+                  //         color: context.colors.divider,
                   //         thickness: 1,
                   //       ),
                   //     ),
@@ -272,13 +272,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   //       child: Text(
                   //         'or',
                   //         style: TextStyles.body2.copyWith(
-                  //           color: Colors.grey.shade600,
+                  //           color: context.colors.textSecondary.shade600,
                   //         ),
                   //       ),
                   //     ),
                   //     Expanded(
                   //       child: Divider(
-                  //         color: Colors.grey.shade300,
+                  //         color: context.colors.divider,
                   //         thickness: 1,
                   //       ),
                   //     ),
@@ -299,7 +299,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   //               ? null
                   //               : _handleGoogleSignIn,
                   //           style: OutlinedButton.styleFrom(
-                  //             side: BorderSide(color: Colors.grey.shade300),
+                  //             side: BorderSide(color: context.colors.divider),
                   //             shape: RoundedRectangleBorder(
                   //               borderRadius: BorderRadius.circular(
                   //                 Corners.c50,
@@ -323,7 +323,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   //                     Text(
                   //                       'Continue with Google',
                   //                       style: TextStyles.btnStyle.copyWith(
-                  //                         color: Colors.grey.shade800,
+                  //                         color: context.colors.textPrimary,
                   //                         fontSize: 16.0,
                   //                       ),
                   //                     ),
@@ -342,14 +342,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       text: TextSpan(
                         text: AppStrings.termConditionMsgTxt,
                         style: TextStyles.body2.copyWith(
-                          color: Colors.grey.shade800,
+                          color: context.colors.textPrimary,
                           fontSize: FontSizes.s12,
                         ),
                         children: [
                           TextSpan(
                             text: AppStrings.termAndConditionTxt,
                             style: TextStyles.h2.copyWith(
-                              color: AppColors.accent,
+                              color: context.colors.accent,
                               fontSize: FontSizes.s14,
                             ),
                             recognizer: TapGestureRecognizer()..onTap = () {},
@@ -358,7 +358,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             text: AppStrings.privacyPolicyTxt,
                             style: TextStyles.h3.copyWith(
                               fontSize: FontSizes.s14,
-                              color: AppColors.accent,
+                              color: context.colors.accent,
                             ),
                             recognizer: TapGestureRecognizer()..onTap = () {},
                           ),

@@ -9,7 +9,6 @@ import 'package:drup/router/app_routes.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
@@ -17,7 +16,7 @@ import 'package:otp_pin_field/otp_pin_field.dart';
 import '../repository/auth_repository.dart';
 import '../model/auth.dart';
 import '../provider/auth_notifier.dart';
-import '../../../theme/app_colors.dart';
+import 'package:drup/utils/extension.dart';
 
 class OTPScreen extends ConsumerStatefulWidget {
   final String phoneNumber;
@@ -185,13 +184,13 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
 
   void _showError(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.error),
+      SnackBar(content: Text(message), backgroundColor: context.colors.error),
     );
   }
 
   void _showSuccess(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(message), backgroundColor: AppColors.success),
+      SnackBar(content: Text(message), backgroundColor: context.colors.success),
     );
   }
 
@@ -201,7 +200,6 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
       ),
       body: SafeArea(
         child: Padding(
@@ -221,7 +219,7 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
                   text: 'We sent a verification code to ',
                   style: TextStyles.body1.copyWith(
                     fontSize: FontSizes.s16,
-                    color: AppColors.surface600,
+                    color: context.colors.textSecondary,
                   ),
                   children: [
                     TextSpan(
@@ -229,7 +227,7 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
                       style: TextStyles.body1.copyWith(
                         fontSize: FontSizes.s16,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.surface600,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -252,14 +250,20 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
                 },
                 maxLength: 6,
                 showCursor: true,
-                cursorColor: AppColors.primary,
+                cursorColor: context.colors.info,
                 cursorWidth: 2,
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 otpPinFieldStyle: OtpPinFieldStyle(
-                  defaultFieldBorderColor: Colors.grey.shade300,
-                  activeFieldBorderColor: AppColors.primary,
-                  filledFieldBorderColor: AppColors.primary,
+                  defaultFieldBorderColor: context.colors.divider,
+                  activeFieldBorderColor: context.colors.info,
+                  filledFieldBorderColor: context.colors.info,
                   fieldBorderWidth: 1,
+                  // The package defaults to black digits; follow the theme.
+                  textStyle: TextStyle(
+                    fontSize: 22.0,
+                    color: context.colors.textPrimary,
+                  ),
+                  hintTextColor: context.colors.textHint,
                   fieldBorderRadius: Corners.c8,
                   fieldPadding: 8,
                 ),
@@ -274,14 +278,14 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
                   text: 'Didn\'t receive the code? ',
                   style: TextStyles.body2.copyWith(
                     fontSize: FontSizes.s16,
-                    color: AppColors.surface700,
+                    color: context.colors.textPrimary,
                   ),
                   children: [
                     if (!_isResending)
                       TextSpan(
                         text: 'Resend',
                         style: TextStyles.t1.copyWith(
-                          color: AppColors.primary,
+                          color: context.colors.infoText,
                           fontSize: FontSizes.s16,
                         ),
                         recognizer: TapGestureRecognizer()
@@ -297,7 +301,7 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
                                 height: 16,
                                 child: CircularProgressIndicator(
                                   strokeWidth: 2,
-                                  color: AppColors.primary,
+                                  color: context.colors.info,
                                 ),
                               ),
                             )
@@ -314,7 +318,7 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
                 onPressed: _verifyOTP,
                 isLoading: _isLoading,
                 textStyle: TextStyles.btnStyle.copyWith(
-                  color: Colors.white,
+                  color: context.colors.onAccent,
                   fontSize: 16.0,
                 ),
               ),

@@ -1,9 +1,9 @@
 import 'package:drup/core/widgets/dotted_line_widget.dart';
 import 'package:drup/features/passenger/ui/widgets/location_dot_widget.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class LocationMapWidget extends StatelessWidget {
   const LocationMapWidget({
@@ -29,17 +29,17 @@ class LocationMapWidget extends StatelessWidget {
               children: [
                 const Gap(2),
                 LocationDotWidget(
-                  bgColor: AppColors.green400,
+                  bgColor: context.colors.success,
                   isActive: true,
                   size: _dotSize,
                 ),
                 Expanded(
                   child: CustomPaint(
-                    painter: DottedLinePainter(color: AppColors.textSecondary),
+                    painter: DottedLinePainter(color: context.colors.textSecondary),
                   ),
                 ),
                 LocationDotWidget(
-                  bgColor: AppColors.red400,
+                  bgColor: context.colors.error,
                   isActive: true,
                   size: _dotSize,
                 ),
@@ -60,7 +60,7 @@ class LocationMapWidget extends StatelessWidget {
                       'Pickup',
                       style: TextStyles.t2.copyWith(
                         fontSize: 14,
-                        color: AppColors.white,
+                        color: context.colors.onBrandPanel,
                         height: 1.4,
                       ),
                     ),
@@ -70,7 +70,7 @@ class LocationMapWidget extends StatelessWidget {
                       style: TextStyles.t2.copyWith(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.white,
+                        color: context.colors.onBrandPanel,
                       ),
                     ),
                   ],
@@ -84,7 +84,7 @@ class LocationMapWidget extends StatelessWidget {
                       style: TextStyles.t2.copyWith(
                         fontSize: FontSizes.s18,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.white,
+                        color: context.colors.onBrandPanel,
                       ),
                     ),
                     const Gap(4),
@@ -92,7 +92,7 @@ class LocationMapWidget extends StatelessWidget {
                       'Drop-off',
                       style: TextStyles.t2.copyWith(
                         fontSize: FontSizes.s14,
-                        color: AppColors.white,
+                        color: context.colors.onBrandPanel,
                       ),
                     ),
                   ],

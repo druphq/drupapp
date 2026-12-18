@@ -2,10 +2,10 @@ import 'package:drup/core/animation/searching_ripple.dart';
 import 'package:drup/features/ads/model/ad.dart';
 import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class SearchRideWidget extends StatelessWidget {
   const SearchRideWidget({super.key, this.isSlotSelected = false});
@@ -16,7 +16,7 @@ class SearchRideWidget extends StatelessWidget {
     return Container(
       alignment: Alignment.topCenter,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.only(
           topLeft: Radius.circular(Corners.c20),
           topRight: Radius.circular(Corners.c20),
@@ -43,7 +43,7 @@ class SearchRideWidget extends StatelessWidget {
                         style: TextStyles.t1.copyWith(
                           fontSize: FontSizes.s18,
                           fontWeight: FontWeight.w600,
-                          color: AppColors.onAccent,
+                          color: context.colors.textPrimary,
                         ),
                       ),
                       // Gap(4),
@@ -55,7 +55,7 @@ class SearchRideWidget extends StatelessWidget {
                         textAlign: TextAlign.start,
                         style: TextStyles.t2.copyWith(
                           fontSize: FontSizes.s14,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ],
@@ -64,13 +64,13 @@ class SearchRideWidget extends StatelessWidget {
                 Container(
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: AppColors.red400.withOpacity(0.1),
-                    border: Border.all(color: AppColors.red400),
+                    color: context.colors.error.withOpacity(0.1),
+                    border: Border.all(color: context.colors.error),
                   ),
                   padding: EdgeInsets.all(4),
                   child: Icon(
                     Icons.drive_eta,
-                    color: AppColors.red400,
+                    color: context.colors.error,
                     size: 24,
                   ),
                 ),
@@ -80,7 +80,7 @@ class SearchRideWidget extends StatelessWidget {
             Center(
               child: SearchingRipple(
                 size: 180,
-                primaryColor: AppColors.accent, // teal-ish outer rings
+                primaryColor: context.colors.accent, // teal-ish outer rings
               ),
             ),
             // Ad slot (spec 0010): only while searching, takes no space

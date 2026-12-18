@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../theme/app_colors.dart';
+import '../../utils/extension.dart';
 
 class CustomButton extends StatelessWidget {
   final String text;
@@ -29,6 +29,7 @@ class CustomButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     return SizedBox(
       width: width ?? double.infinity,
       height: height ?? 60,
@@ -37,9 +38,10 @@ class CustomButton extends StatelessWidget {
 
         style: ElevatedButton.styleFrom(
           elevation: 0.0,
-          backgroundColor: backgroundColor ?? AppColors.accent,
-          disabledBackgroundColor: AppColors.accent100,
-          foregroundColor: textColor ?? Colors.white,
+          backgroundColor: backgroundColor ?? colors.accent,
+          // Same #E0E0E0 as before in light, so a loading button stays visible.
+          disabledBackgroundColor: colors.divider,
+          foregroundColor: textColor ?? colors.onAccent,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(50),
           ),
@@ -51,7 +53,7 @@ class CustomButton extends StatelessWidget {
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   valueColor: AlwaysStoppedAnimation<Color>(
-                    progressColor ?? AppColors.accent,
+                    progressColor ?? colors.accent,
                   ),
                 ),
               )

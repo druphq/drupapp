@@ -5,10 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../provider/ride_notifier.dart';
-import '../../../../theme/app_colors.dart';
 import '../../../../core/utils/map_helper.dart';
 import '../../../../core/utils/location_helper.dart';
 import '../../../../core/widgets/custom_button.dart';
+import 'package:drup/theme/map_style.dart';
+import 'package:drup/utils/extension.dart';
 
 class UserTrackingScreen extends ConsumerStatefulWidget {
   const UserTrackingScreen({super.key});
@@ -101,6 +102,7 @@ class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
         children: [
           // Google Map
           GoogleMap(
+            style: ref.mapStyle(context),
             onMapCreated: _onMapCreated,
             initialCameraPosition: CameraPosition(
               target:
@@ -126,7 +128,7 @@ class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
                   // DriverInfoCard(driver: ),
                   Container(
                     padding: const EdgeInsets.all(16),
-                    color: Colors.white,
+                    color: context.colors.surface,
                     child: Column(
                       children: [
                         CustomButton(
@@ -137,7 +139,7 @@ class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
                               context.go(AppRoutes.rideStatusRoute);
                             }
                           },
-                          backgroundColor: AppColors.success,
+                          backgroundColor: context.colors.success,
                         ),
                         const SizedBox(height: 8),
                         TextButton(
@@ -176,9 +178,9 @@ class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
                               }
                             }
                           },
-                          child: const Text(
+                          child: Text(
                             'Cancel Ride',
-                            style: TextStyle(color: AppColors.error),
+                            style: TextStyle(color: context.colors.errorText),
                           ),
                         ),
                       ],

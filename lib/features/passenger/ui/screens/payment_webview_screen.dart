@@ -1,7 +1,7 @@
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:drup/utils/extension.dart';
 
 class PaymentWebViewScreen extends StatefulWidget {
   const PaymentWebViewScreen({
@@ -70,12 +70,12 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
           style: TextStyles.t1.copyWith(
             fontSize: FontSizes.s18,
             fontWeight: FontWeight.w700,
-            color: AppColors.onAccent,
+            color: context.colors.textPrimary,
           ),
         ),
         centerTitle: true,
         leading: IconButton(
-          icon: Icon(Icons.close, color: AppColors.onAccent),
+          icon: Icon(Icons.close, color: context.colors.textPrimary),
           onPressed: () => Navigator.of(context).pop(),
         ),
       ),
@@ -88,7 +88,7 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
               padding: EdgeInsetsGeometry.only(top: height * 0.2),
               child: SizedBox.square(
                 dimension: 30,
-                child: CircularProgressIndicator(color: AppColors.primary),
+                child: CircularProgressIndicator(color: context.colors.info),
               ),
             ),
         ],

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import 'package:drup/theme/fixed_colors.dart';
 
 class DriverOnboardScreen extends ConsumerStatefulWidget {
   const DriverOnboardScreen({super.key});
@@ -26,21 +27,21 @@ class _DriverOnboardScreenState extends ConsumerState<DriverOnboardScreen> {
       description:
           'Drive with Drup and earn money on your own schedule. Set your own hours and be your own boss.',
       icon: Icons.attach_money,
-      color: Color(0xff5490D0),
+      color: FixedColors.onboardBlue,
     ),
     OnboardingPage(
       title: 'Safe & Secure',
       description:
           'Your safety is our priority. All rides are tracked and monitored for your protection.',
       icon: Icons.security,
-      color: Color(0xff4B7DB8),
+      color: FixedColors.onboardBlueMid,
     ),
     OnboardingPage(
       title: 'Get Started',
       description:
           'Join thousands of drivers already earning with Drup. Start your journey today!',
       icon: Icons.rocket_launch,
-      color: Color(0xff253B80),
+      color: FixedColors.splashNavy,
     ),
   ];
 
@@ -90,7 +91,7 @@ class _DriverOnboardScreenState extends ConsumerState<DriverOnboardScreen> {
                     child: Text(
                       'Skip',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.8),
+                        color: FixedColors.white.withValues(alpha: 0.8),
                         fontSize: 16,
                       ),
                     ),
@@ -126,7 +127,7 @@ class _DriverOnboardScreenState extends ConsumerState<DriverOnboardScreen> {
                   child: CustomButton(
                     text: 'Get Started',
                     onPressed: _onGetStarted,
-                    backgroundColor: Colors.white,
+                    backgroundColor: FixedColors.white,
                     textColor: _pages[_currentPage].color,
                   ),
                 ),
@@ -152,9 +153,9 @@ class _DriverOnboardScreenState extends ConsumerState<DriverOnboardScreen> {
             height: 120,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: Colors.white.withValues(alpha: 0.2),
+              color: FixedColors.white.withValues(alpha: 0.2),
             ),
-            child: Icon(page.icon, size: 60, color: Colors.white),
+            child: Icon(page.icon, size: 60, color: FixedColors.white),
           ),
 
           const Gap(60),
@@ -164,7 +165,7 @@ class _DriverOnboardScreenState extends ConsumerState<DriverOnboardScreen> {
             page.title,
             textAlign: TextAlign.center,
             style: TextStyles.h1.copyWith(
-              color: Colors.white,
+              color: FixedColors.white,
               fontSize: 32,
               fontWeight: FontWeight.bold,
             ),
@@ -177,7 +178,7 @@ class _DriverOnboardScreenState extends ConsumerState<DriverOnboardScreen> {
             page.description,
             textAlign: TextAlign.center,
             style: TextStyles.t1.copyWith(
-              color: Colors.white.withValues(alpha: 0.9),
+              color: FixedColors.white.withValues(alpha: 0.9),
               fontSize: 16,
               height: 1.5,
             ),
@@ -195,8 +196,8 @@ class _DriverOnboardScreenState extends ConsumerState<DriverOnboardScreen> {
       height: 8,
       decoration: BoxDecoration(
         color: _currentPage == index
-            ? Colors.white
-            : Colors.white.withValues(alpha: 0.4),
+            ? FixedColors.white
+            : FixedColors.white.withValues(alpha: 0.4),
         borderRadius: BorderRadius.circular(4),
       ),
     );

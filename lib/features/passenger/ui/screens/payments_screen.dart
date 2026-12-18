@@ -4,12 +4,12 @@ import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import '../../model/ride_api_models.dart';
 import '../../../../di/providers.dart';
+import 'package:drup/utils/extension.dart';
 
 class PaymentsScreen extends ConsumerStatefulWidget {
   const PaymentsScreen({super.key});
@@ -58,11 +58,10 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
     final height = MediaQuery.of(context).size.height;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        surfaceTintColor: Colors.white,
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
+        backgroundColor: context.colors.surface,
+        surfaceTintColor: context.colors.surface,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -101,14 +100,14 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline, size: 80, color: AppColors.textLight),
+              Icon(Icons.error_outline, size: 80, color: context.colors.textHint),
               const Gap(16),
               Text(
                 _errorMessage!,
                 textAlign: TextAlign.center,
                 style: TextStyles.t2.copyWith(
                   fontSize: 16,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
               ),
               TextButton(
@@ -117,7 +116,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                   'Retry',
                   style: TextStyles.btnStyle.copyWith(
                     fontSize: 16,
-                    color: AppColors.accent,
+                    color: context.colors.accent,
                   ),
                 ),
               ),
@@ -135,13 +134,13 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            Icon(Icons.payment, size: 80, color: AppColors.textLight),
+            Icon(Icons.payment, size: 80, color: context.colors.textHint),
             const Gap(16),
             Text(
               'No payments yet',
               style: TextStyles.t2.copyWith(
                 fontSize: 16,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
             const Gap(8),
@@ -149,7 +148,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
               'Your payment history will appear here',
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textLight,
+                color: context.colors.textHint,
               ),
             ),
           ],
@@ -189,7 +188,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                 style: TextStyles.t1.copyWith(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
-                  color: AppColors.textPrimary,
+                  color: context.colors.textPrimary,
                 ),
               ),
             );
@@ -216,7 +215,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: InkWell(
@@ -238,7 +237,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                       payment.reference,
                       style: TextStyles.t2.copyWith(
                         fontSize: 12,
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                       overflow: TextOverflow.ellipsis,
                     ),
@@ -270,22 +269,22 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                               color: AppColors.pickupMarker,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.circle,
-                              color: Colors.white,
+                              color: context.colors.onAccent,
                               size: 6,
                             ),
                           ),
                           Expanded(
                             child: Container(
                               width: 2,
-                              color: AppColors.divider,
+                              color: context.colors.divider,
                             ),
                           ),
-                          const Icon(
+                          Icon(
                             Icons.location_on,
                             size: 18,
-                            color: AppColors.red400,
+                            color: context.colors.error,
                           ),
                         ],
                       ),
@@ -342,7 +341,7 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
                     formattedDate,
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],
@@ -361,26 +360,26 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
   Color _statusColor(String status) {
     switch (status.toLowerCase()) {
       case 'success' || 'completed':
-        return AppColors.green400;
+        return context.colors.success;
       case 'pending':
-        return AppColors.orange400;
+        return context.colors.attention;
       case 'failed' || 'cancelled':
-        return AppColors.red400;
+        return context.colors.error;
       default:
-        return AppColors.textSecondary;
+        return context.colors.textSecondary;
     }
   }
 
   Color _statusBg(String status) {
     switch (status.toLowerCase()) {
       case 'success' || 'completed':
-        return AppColors.green50;
+        return context.colors.successSoft;
       case 'pending':
-        return AppColors.orange50;
+        return context.colors.warningSoft;
       case 'failed' || 'cancelled':
-        return AppColors.red50;
+        return context.colors.errorSoft;
       default:
-        return AppColors.grey50;
+        return context.colors.surfaceMuted;
     }
   }
 

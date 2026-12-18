@@ -3,11 +3,11 @@ import 'package:drup/features/ads/model/ad.dart';
 import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class HomeContentWidget extends ConsumerWidget {
   const HomeContentWidget({
@@ -24,9 +24,9 @@ class HomeContentWidget extends ConsumerWidget {
     final userNotifier = ref.watch(userNotifierProvider);
 
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         borderRadius: BorderRadius.vertical(top: Radius.circular(Corners.c20)),
-        color: AppColors.accent500,
+        color: context.colors.brandPanel,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -41,7 +41,7 @@ class HomeContentWidget extends ConsumerWidget {
               style: TextStyles.t1.copyWith(
                 fontSize: 18,
                 fontWeight: FontWeight.w700,
-                color: Colors.white,
+                color: context.colors.onBrandPanel,
               ),
             ),
           ),
@@ -165,7 +165,7 @@ class ContentItemWidget extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
-      color: AppColors.accentLighter,
+      color: context.colors.brandPanelCard,
       child: InkWell(
         onTap: onTap,
         child: Container(
@@ -188,7 +188,7 @@ class ContentItemWidget extends StatelessWidget {
                       title,
                       style: TextStyles.t1.copyWith(
                         fontSize: 16,
-                        color: AppColors.bgBlack,
+                        color: context.colors.textPrimary,
                       ),
                     ),
                     Text(
@@ -197,7 +197,7 @@ class ContentItemWidget extends StatelessWidget {
                       maxLines: 1,
                       style: TextStyles.body1.copyWith(
                         fontSize: 14,
-                        color: AppColors.grey,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ],

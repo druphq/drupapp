@@ -1,13 +1,14 @@
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
+import 'package:drup/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import 'package:drup/utils/extension.dart';
 
 /// Screen for submitting a driver application.
 /// Collects personal info + vehicle details only.
@@ -116,11 +117,7 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.accent,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-            ),
+            colorScheme: AppTheme.pickerScheme(context),
           ),
           child: child!,
         );
@@ -175,7 +172,7 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(error ?? 'Failed to submit application'),
-          backgroundColor: AppColors.error,
+          backgroundColor: context.colors.error,
         ),
       );
     }
@@ -184,14 +181,13 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         backgroundColor: Colors.transparent,
         scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: AppColors.textPrimary),
+          icon: Icon(Icons.arrow_back, color: context.colors.textPrimary),
           onPressed: () => context.pop(),
         ),
         title: Text('Apply as Driver', style: TextStyles.t1),
@@ -241,10 +237,10 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
                   controller: _dobCtrl,
                   decoration: _inputDecoration('YYYY-MM-DD').copyWith(
                     suffixIcon: IconButton(
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.calendar_today_outlined,
                         size: 20,
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                       onPressed: _pickDate,
                     ),
@@ -370,7 +366,7 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyles.t2.copyWith(
                   fontSize: 13,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                   height: 1.5,
                 ),
               ),
@@ -389,7 +385,7 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(Corners.c20),
       ),
       child: Column(
@@ -402,13 +398,13 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
                 style: TextStyles.t1.copyWith(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
+                  color: context.colors.textPrimary,
                 ),
               ),
             ],
           ),
           const Gap(4),
-          const Divider(color: AppColors.divider),
+          Divider(color: context.colors.divider),
           const Gap(8),
           ...children,
         ],
@@ -423,7 +419,7 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
         label,
         style: TextStyles.t2.copyWith(
           fontSize: 13,
-          color: AppColors.textSecondary,
+          color: context.colors.textSecondary,
           fontWeight: FontWeight.w500,
         ),
       ),
@@ -434,11 +430,11 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
     return InputDecoration(
       hintText: hint,
       hintStyle: TextStyles.t2.copyWith(
-        color: AppColors.textLight,
+        color: context.colors.textHint,
         fontSize: 14,
       ),
       filled: true,
-      fillColor: AppColors.surface,
+      fillColor: context.colors.surfaceMuted,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c20),
@@ -450,15 +446,15 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c20),
-        borderSide: const BorderSide(color: AppColors.accent, width: 1.5),
+        borderSide: BorderSide(color: context.colors.accent, width: 1.5),
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c20),
-        borderSide: const BorderSide(color: AppColors.error, width: 1),
+        borderSide: BorderSide(color: context.colors.error, width: 1),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(Corners.c20),
-        borderSide: const BorderSide(color: AppColors.error, width: 1.5),
+        borderSide: BorderSide(color: context.colors.error, width: 1.5),
       ),
     );
   }

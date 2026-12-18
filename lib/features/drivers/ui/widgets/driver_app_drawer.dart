@@ -4,7 +4,6 @@ import 'package:drup/features/drivers/model/driver.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_strings.dart';
 import 'package:drup/router/app_routes.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:flutter/material.dart';
@@ -35,7 +34,7 @@ class DriverAppDrawer extends ConsumerWidget {
         status == DriverApplicationStatus.active;
 
     return Drawer(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       child: SafeArea(
         top: false,
         bottom: false,
@@ -45,8 +44,8 @@ class DriverAppDrawer extends ConsumerWidget {
             Container(
               clipBehavior: Clip.hardEdge,
               padding: const EdgeInsets.all(24.0),
-              decoration: const BoxDecoration(
-                color: Colors.white,
+              decoration: BoxDecoration(
+                color: context.colors.surface,
                 borderRadius: BorderRadius.vertical(
                   bottom: Radius.circular(15.0),
                 ),
@@ -78,7 +77,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                     height: 56,
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: AppColors.accent.withValues(
+                                      color: context.colors.accent.withValues(
                                         alpha: 0.1,
                                       ),
                                       image: profilePhoto != null
@@ -89,10 +88,10 @@ class DriverAppDrawer extends ConsumerWidget {
                                           : null,
                                     ),
                                     child: profilePhoto == null
-                                        ? const Icon(
+                                        ? Icon(
                                             Icons.person,
                                             size: 28,
-                                            color: AppColors.accent,
+                                            color: context.colors.accent,
                                           )
                                         : null,
                                   ),
@@ -105,11 +104,11 @@ class DriverAppDrawer extends ConsumerWidget {
                                       height: 18,
                                       decoration: BoxDecoration(
                                         color: isVerified
-                                            ? AppColors.success
-                                            : AppColors.warning,
+                                            ? context.colors.success
+                                            : context.colors.warning,
                                         shape: BoxShape.circle,
                                         border: Border.all(
-                                          color: Colors.white,
+                                          color: context.colors.surface,
                                           width: 2,
                                         ),
                                       ),
@@ -118,7 +117,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                             ? Icons.verified
                                             : Icons.priority_high,
                                         size: 10,
-                                        color: Colors.white,
+                                        color: context.colors.onAccent,
                                       ),
                                     ),
                                   ),
@@ -144,7 +143,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                         Icon(
                                           Icons.star,
                                           size: 16,
-                                          color: AppColors.orange400,
+                                          color: context.colors.attention,
                                         ),
                                         const Gap(4),
                                         Text(
@@ -159,7 +158,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                           '(0 trip)',
                                           style: TextStyles.t2.copyWith(
                                             fontSize: 12,
-                                            color: AppColors.textSecondary,
+                                            color: context.colors.textSecondary,
                                           ),
                                         ),
                                       ],
@@ -177,7 +176,7 @@ class DriverAppDrawer extends ConsumerWidget {
                         Positioned.fill(
                           child: IgnorePointer(
                             child: Container(
-                              color: Colors.white.withValues(alpha: 0.5),
+                              color: context.colors.surface.withValues(alpha: 0.5),
                             ),
                           ),
                         ),
@@ -192,7 +191,7 @@ class DriverAppDrawer extends ConsumerWidget {
               child: Container(
                 clipBehavior: Clip.hardEdge,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: context.colors.surface,
                   borderRadius: BorderRadius.vertical(
                     top: Radius.circular(15.0),
                   ),
@@ -220,12 +219,12 @@ class DriverAppDrawer extends ConsumerWidget {
                                         vertical: 10,
                                       ),
                                       decoration: BoxDecoration(
-                                        color: AppColors.warning.withValues(
+                                        color: context.colors.warning.withValues(
                                           alpha: 0.1,
                                         ),
                                         borderRadius: BorderRadius.circular(10),
                                         border: Border.all(
-                                          color: AppColors.warning.withValues(
+                                          color: context.colors.warning.withValues(
                                             alpha: 0.4,
                                           ),
                                         ),
@@ -235,7 +234,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                           Icon(
                                             Icons.info_outline_rounded,
                                             size: 18,
-                                            color: AppColors.warning,
+                                            color: context.colors.warning,
                                           ),
                                           const Gap(10),
                                           Expanded(
@@ -244,7 +243,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                               'Features will unlock once approved.',
                                               style: TextStyles.t2.copyWith(
                                                 fontSize: 12,
-                                                color: AppColors.textSecondary,
+                                                color: context.colors.textSecondary,
                                               ),
                                             ),
                                           ),
@@ -257,6 +256,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                     padding: EdgeInsets.zero,
                                     children: [
                                       _buildDrawerItem(
+                                        context,
                                         icon: AppAssets.scheduleIcon,
                                         title: 'Ride Requests',
                                         enabled: isVerified,
@@ -268,6 +268,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                         },
                                       ),
                                       _buildDrawerItem(
+                                        context,
                                         icon: AppAssets.historyIcon,
                                         title: 'Ride History',
                                         enabled: isVerified,
@@ -279,6 +280,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                         },
                                       ),
                                       _buildDrawerItem(
+                                        context,
                                         icon: AppAssets.messageIcon,
                                         title: 'Messages',
                                         enabled: isVerified,
@@ -288,6 +290,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                         },
                                       ),
                                       _buildDrawerItem(
+                                        context,
                                         icon: AppAssets.supportIcon,
                                         title: 'Support',
                                         enabled: isVerified,
@@ -297,6 +300,7 @@ class DriverAppDrawer extends ConsumerWidget {
                                         },
                                       ),
                                       _buildDrawerItem(
+                                        context,
                                         icon: AppAssets.infoIcon,
                                         title: 'About',
                                         enabled: isVerified,
@@ -316,7 +320,7 @@ class DriverAppDrawer extends ConsumerWidget {
                             Positioned.fill(
                               child: IgnorePointer(
                                 child: Container(
-                                  color: Colors.white10.withValues(alpha: 0.05),
+                                  color: context.colors.surface.withValues(alpha: 0.05),
                                 ),
                               ),
                             ),
@@ -346,19 +350,18 @@ class DriverAppDrawer extends ConsumerWidget {
     );
   }
 
-  Widget _buildDrawerItem({
+  Widget _buildDrawerItem(BuildContext context, {
     required String icon,
     required String title,
     required VoidCallback onTap,
     bool enabled = true,
     Color? color,
   }) {
+    final colors = context.colors;
     final effectiveColor = enabled
-        ? (color ?? AppColors.accent)
-        : AppColors.textSecondary.withValues(alpha: 0.8);
-    final textColor = enabled
-        ? (color ?? AppColors.accent)
-        : AppColors.textSecondary.withValues(alpha: 0.8);
+        ? (color ?? colors.accent)
+        : colors.textSecondary.withValues(alpha: 0.8);
+    final textColor = effectiveColor;
 
     return ListTile(
       leading: ImageIcon(AssetImage(icon), color: effectiveColor, size: 18),

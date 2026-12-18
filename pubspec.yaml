@@ -80,6 +80,7 @@ flutter:
     - assets/
     - assets/flags/
     - assets/icons/
+    - assets/map/
     - assets/others/
     - shorebird.yaml
 

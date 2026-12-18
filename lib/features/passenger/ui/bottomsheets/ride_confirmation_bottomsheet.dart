@@ -4,13 +4,13 @@ import 'package:drup/features/passenger/model/ride_api_models.dart';
 import 'package:drup/features/passenger/ui/widgets/location_map_widget.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:drup/utils/extension.dart';
 
 class RideConfirmationBottomSheet extends StatelessWidget {
   final String pickupLocation;
@@ -35,9 +35,9 @@ class RideConfirmationBottomSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         borderRadius: BorderRadius.vertical(top: Radius.circular(Corners.c20)),
-        color: AppColors.accent500,
+        color: context.colors.brandPanel,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 16.0),
       child: Column(
@@ -52,14 +52,14 @@ class RideConfirmationBottomSheet extends StatelessWidget {
               children: [
                 isLoading && estimate == null
                     ? Shimmer.fromColors(
-                        baseColor: Colors.grey.withOpacity(0.5),
-                        highlightColor: Colors.grey.withOpacity(0.8),
+                        baseColor: context.colors.textHint.withOpacity(0.5),
+                        highlightColor: context.colors.textHint.withOpacity(0.8),
                         child: Container(
                           width: 100,
                           height: 30,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(20),
-                            color: AppColors.accent,
+                            color: context.colors.brandPanel,
                           ),
                         ),
                       )
@@ -68,7 +68,7 @@ class RideConfirmationBottomSheet extends StatelessWidget {
                         style: TextStyles.t1.copyWith(
                           fontSize: FontSizes.s24,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.white,
+                          color: context.colors.onBrandPanel,
                         ),
                       ),
 
@@ -81,7 +81,7 @@ class RideConfirmationBottomSheet extends StatelessWidget {
                         style: TextStyles.t1.copyWith(
                           fontSize: FontSizes.s18,
                           fontWeight: FontWeight.w700,
-                          color: AppColors.white,
+                          color: context.colors.onBrandPanel,
                         ),
                       ),
                     ],
@@ -96,7 +96,7 @@ class RideConfirmationBottomSheet extends StatelessWidget {
                           height: 20,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(20),
-                            color: AppColors.accent,
+                            color: context.colors.brandPanel,
                           ),
                         ),
                       ),
@@ -107,7 +107,7 @@ class RideConfirmationBottomSheet extends StatelessWidget {
                           height: 20,
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(20),
-                            color: AppColors.accent,
+                            color: context.colors.brandPanel,
                           ),
                         ),
                       ),
@@ -195,13 +195,13 @@ class RideConfirmationBottomSheet extends StatelessWidget {
             text: 'Schedule Ride',
             onPressed: estimate != null ? onScheduleRide : () {},
             backgroundColor: estimate != null
-                ? AppColors.white
-                : AppColors.white.withOpacity(0.2),
-            textStyle: TextStyles.btnStyle.copyWith(color: AppColors.onAccent),
+                ? context.colors.onBrandPanel
+                : context.colors.onBrandPanel.withOpacity(0.2),
+            textStyle: TextStyles.btnStyle.copyWith(color: context.colors.brandPanel),
             icon: ImageIcon(
               AssetImage(AppAssets.scheduleIcon),
               size: 20,
-              color: AppColors.onAccent,
+              color: context.colors.brandPanel,
             ),
           ),
           Gap(MediaQuery.of(context).size.height * 0.06),

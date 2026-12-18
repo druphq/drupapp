@@ -2,14 +2,13 @@ import 'dart:io';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../auth/provider/auth_notifier.dart';
+import 'package:drup/utils/extension.dart';
 
 class PersonalInfoScreen extends ConsumerStatefulWidget {
   const PersonalInfoScreen({super.key});
@@ -54,7 +53,6 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -71,7 +69,7 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
               child: Text(
                 'Edit',
                 style: TextStyles.t2.copyWith(
-                  color: AppColors.accent,
+                  color: context.colors.accent,
                   fontWeight: FontWeight.w600,
                 ),
               ),
@@ -92,8 +90,8 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
                     height: 100,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: AppColors.accent.withOpacity(0.1),
-                      border: Border.all(color: AppColors.accent, width: 3),
+                      color: context.colors.accent.withOpacity(0.1),
+                      border: Border.all(color: context.colors.accent, width: 3),
                       image: _pickedPhoto != null
                           ? DecorationImage(
                               image: FileImage(_pickedPhoto!),
@@ -107,10 +105,10 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
                           : null,
                     ),
                     child: _pickedPhoto == null && user?.profileImage == null
-                        ? const Icon(
+                        ? Icon(
                             Icons.person,
                             size: 50,
-                            color: AppColors.accent,
+                            color: context.colors.accent,
                           )
                         : null,
                   ),
@@ -122,23 +120,23 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
                         onTap: _pickPhoto,
                         child: Container(
                           padding: const EdgeInsets.all(8),
-                          decoration: const BoxDecoration(
-                            color: AppColors.accent,
+                          decoration: BoxDecoration(
+                            color: context.colors.accent,
                             shape: BoxShape.circle,
                           ),
                           child: _isUploadingPhoto
-                              ? const SizedBox(
+                              ? SizedBox(
                                   width: 18,
                                   height: 18,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
-                                    color: Colors.white,
+                                    color: context.colors.onAccent,
                                   ),
                                 )
-                              : const Icon(
+                              : Icon(
                                   Icons.camera_alt,
                                   size: 18,
-                                  color: Colors.white,
+                                  color: context.colors.onAccent,
                                 ),
                         ),
                       ),
@@ -171,9 +169,9 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
                     enabled: _isEditing,
                     keyboardType: TextInputType.emailAddress,
                     suffix: user?.isEmailVerified == true
-                        ? const Icon(
+                        ? Icon(
                             Icons.verified,
-                            color: AppColors.success,
+                            color: context.colors.success,
                             size: 20,
                           )
                         : TextButton(
@@ -188,7 +186,7 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
                             child: Text(
                               'Verify',
                               style: TextStyles.t2.copyWith(
-                                color: AppColors.warning,
+                                color: context.colors.warningText,
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
@@ -201,9 +199,9 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
                     enabled: false, // Phone cannot be changed
                     keyboardType: TextInputType.phone,
                     suffix: user?.isPhoneVerified == true
-                        ? const Icon(
+                        ? Icon(
                             Icons.verified,
-                            color: AppColors.success,
+                            color: context.colors.success,
                             size: 20,
                           )
                         : null,
@@ -237,7 +235,7 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
           label,
           style: TextStyles.t2.copyWith(
             fontSize: 14,
-            color: AppColors.textSecondary,
+            color: context.colors.textSecondary,
           ),
         ),
         const Gap(8),
@@ -248,7 +246,7 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
           style: TextStyles.t1.copyWith(fontSize: 16),
           decoration: InputDecoration(
             filled: true,
-            fillColor: enabled ? AppColors.surface : AppColors.surface,
+            fillColor: enabled ? context.colors.surfaceMuted : context.colors.surfaceMuted,
             suffixIcon: suffix,
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
@@ -256,11 +254,11 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
             ),
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.divider),
+              borderSide: BorderSide(color: context.colors.divider),
             ),
             focusedBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: AppColors.accent),
+              borderSide: BorderSide(color: context.colors.accent),
             ),
             disabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
@@ -288,7 +286,7 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: AppColors.divider,
+                  color: context.colors.divider,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -302,9 +300,9 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
               ),
               const Gap(16),
               ListTile(
-                leading: const Icon(
+                leading: Icon(
                   Icons.photo_library,
-                  color: AppColors.accent,
+                  color: context.colors.accent,
                 ),
                 title: Text(
                   'Gallery',
@@ -313,7 +311,7 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
                 onTap: () => Navigator.pop(ctx, ImageSource.gallery),
               ),
               ListTile(
-                leading: const Icon(Icons.camera_alt, color: AppColors.accent),
+                leading: Icon(Icons.camera_alt, color: context.colors.accent),
                 title: Text(
                   'Camera',
                   style: TextStyles.t1.copyWith(fontSize: 16),
@@ -357,7 +355,7 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
             content: Text(
               success ? 'Profile photo updated!' : 'Failed to upload photo',
             ),
-            backgroundColor: success ? AppColors.success : AppColors.warning,
+            backgroundColor: success ? context.colors.success : context.colors.warning,
           ),
         );
       }

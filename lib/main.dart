@@ -14,6 +14,8 @@ import 'di/notifiers.dart';
 import 'features/auth/provider/auth_notifier.dart';
 import 'features/drivers/provider/driver_notifier.dart';
 import 'theme/app_theme.dart';
+import 'theme/map_style.dart';
+import 'theme/theme_choice.dart';
 import 'router/app_router.dart';
 import 'features/ads/provider/ad_events.dart';
 import 'features/ads/provider/ads_notifier.dart';
@@ -31,7 +33,20 @@ void main() async {
     DeviceOrientation.portraitDown,
   ]);
 
-  runApp(const ProviderScope(child: DrupApp()));
+  // Read the saved look first, so the first frame is already right (AC-4).
+  final themeChoice = await readSavedThemeChoice();
+  // And the dark map style, so a dark map is dark from its first frame (AC-8).
+  final darkMapStyle = await loadDarkMapStyle();
+
+  runApp(
+    ProviderScope(
+      overrides: [
+        initialThemeChoiceProvider.overrideWithValue(themeChoice),
+        darkMapStyleProvider.overrideWithValue(darkMapStyle),
+      ],
+      child: const DrupApp(),
+    ),
+  );
 
   // Shorebird: download any patch in the background so launch isn't delayed.
   // It applies the next time the app starts.
@@ -115,10 +130,22 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     // session exists (spec 0010, AC-10). Slots read it; nothing rebuilds here.
     ref.listen(adsProvider, (_, _) {});
 
+    // Switching looks fades over 200 ms, or is instant when the phone asks
+    // for reduced motion (AC-5).
+    final reduceMotion = WidgetsBinding
+        .instance
+        .platformDispatcher
+        .accessibilityFeatures
+        .disableAnimations;
+
     return MaterialApp.router(
       title: 'Drup',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.lightTheme,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: ref.watch(themeModeProvider),
+      themeAnimationDuration: themeFadeDuration(reduceMotion: reduceMotion),
+      themeAnimationCurve: Curves.easeInOut,
       routerConfig: router,
     );
   }

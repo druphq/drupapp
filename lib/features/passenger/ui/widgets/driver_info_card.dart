@@ -1,7 +1,6 @@
 import 'package:drup/features/passenger/model/model.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:drup/utils/util_functions.dart';
@@ -19,7 +18,7 @@ class DriverInfoCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(Corners.c20),
-        border: Border.all(color: AppColors.grey50),
+        border: Border.all(color: context.colors.divider),
       ),
       padding: EdgeInsets.all(16.0),
       child: Row(
@@ -27,7 +26,7 @@ class DriverInfoCard extends StatelessWidget {
         children: [
           CircleAvatar(
             radius: 25,
-            backgroundColor: Colors.black.withValues(alpha: 0.1),
+            backgroundColor: context.colors.textPrimary.withValues(alpha: 0.1),
             backgroundImage: driverInfo != null
                 ? driverInfo.profilePhoto.isNotEmptyOrNull
                       ? AssetImage(AppAssets.privacyIcon)
@@ -48,10 +47,10 @@ class DriverInfoCard extends StatelessWidget {
                             style: TextStyles.t1.copyWith(
                               fontSize: FontSizes.s16,
                               fontWeight: FontWeight.w700,
-                              color: AppColors.onAccent,
+                              color: context.colors.textPrimary,
                             ),
                           )
-                        : _buildBlurWidget(),
+                        : _buildBlurWidget(context),
                     driverInfo != null
                         ? Container(
                             padding: EdgeInsets.symmetric(
@@ -59,20 +58,20 @@ class DriverInfoCard extends StatelessWidget {
                               vertical: 2.0,
                             ),
                             decoration: BoxDecoration(
-                              border: Border.all(color: AppColors.accent),
+                              border: Border.all(color: context.colors.accent),
                               borderRadius: BorderRadius.circular(Corners.c4),
-                              color: AppColors.grey50,
+                              color: context.colors.surfaceMuted,
                             ),
                             child: Text(
                               'ABC-123-XY',
                               style: TextStyles.t2.copyWith(
                                 fontSize: FontSizes.s11,
-                                color: AppColors.accent,
+                                color: context.colors.accent,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
                           )
-                        : _buildBlurWidget(),
+                        : _buildBlurWidget(context),
                   ],
                 ),
                 Gap(4.0),
@@ -82,7 +81,7 @@ class DriverInfoCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                   style: TextStyles.t2.copyWith(
                     fontSize: FontSizes.s14,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                 ),
               ],
@@ -93,12 +92,12 @@ class DriverInfoCard extends StatelessWidget {
     );
   }
 
-  Widget _buildBlurWidget({double? width}) {
+  Widget _buildBlurWidget(BuildContext context, {double? width}) {
     return Container(
       height: 18,
       width: width ?? 80,
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.1),
+        color: context.colors.textPrimary.withOpacity(0.1),
         borderRadius: BorderRadius.circular(8),
       ),
     );

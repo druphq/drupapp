@@ -23,6 +23,7 @@ import '../../../passenger/model/location_model.dart';
 import '../../../../core/utils/map_helper.dart';
 import '../../../../data/services/location_service.dart';
 import '../../../../di/providers.dart';
+import 'package:drup/theme/map_style.dart';
 
 /// The waiting card carries an ad only while the driver is online with
 /// nothing waiting, accepted or under way, and drops it the moment a request
@@ -140,8 +141,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
         padding: const EdgeInsets.all(24.0),
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: context.colors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: SafeArea(
@@ -153,7 +154,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey[300],
+                  color: context.colors.divider,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -163,12 +164,12 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 height: 80,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: context.colors.info.withValues(alpha: 0.1),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.location_on,
                   size: 40,
-                  color: AppColors.primary,
+                  color: context.colors.info,
                 ),
               ),
               const SizedBox(height: 24),
@@ -180,7 +181,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               const SizedBox(height: 12),
               Text(
                 'We need your location to show you on the map and receive nearby ride requests.',
-                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -204,18 +205,18 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                     }
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: context.colors.info,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Enable Location',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                      color: context.colors.onAccent,
                     ),
                   ),
                 ),
@@ -225,7 +226,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 onPressed: () => Navigator.pop(context),
                 child: Text(
                   'Skip for now',
-                  style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                  style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
                 ),
               ),
             ],
@@ -249,8 +250,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       backgroundColor: Colors.transparent,
       builder: (context) => Container(
         padding: const EdgeInsets.all(24.0),
-        decoration: const BoxDecoration(
-          color: Colors.white,
+        decoration: BoxDecoration(
+          color: context.colors.surface,
           borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: SafeArea(
@@ -262,7 +263,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey[300],
+                  color: context.colors.divider,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -272,12 +273,12 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 height: 80,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.primary.withValues(alpha: 0.1),
+                  color: context.colors.info.withValues(alpha: 0.1),
                 ),
                 child: Icon(
                   isAppSettings ? Icons.settings : Icons.location_off,
                   size: 40,
-                  color: AppColors.primary,
+                  color: context.colors.info,
                 ),
               ),
               const SizedBox(height: 24),
@@ -296,7 +297,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 isAppSettings
                     ? 'Location access was denied. Please enable it in your device settings to use Drup.'
                     : 'Please enable location services on your device to receive ride requests.',
-                style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -312,18 +313,18 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                     }
                   },
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primary,
+                    backgroundColor: context.colors.info,
                     padding: const EdgeInsets.symmetric(vertical: 16),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text(
+                  child: Text(
                     'Open Settings',
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w600,
-                      color: Colors.white,
+                      color: context.colors.onAccent,
                     ),
                   ),
                 ),
@@ -333,7 +334,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 onPressed: () => Navigator.pop(context),
                 child: Text(
                   'Maybe Later',
-                  style: TextStyle(fontSize: 14, color: Colors.grey[600]),
+                  style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
                 ),
               ),
             ],
@@ -469,11 +470,12 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       extendBodyBehindAppBar: true,
       drawer: const DriverAppDrawer(),
       body: AnnotatedRegion<SystemUiOverlayStyle>(
-        value: SystemUiOverlayStyle.dark,
+        value: context.statusBarStyle,
         child: Stack(
           children: [
             // ── Map ──
             GoogleMap(
+              style: ref.mapStyle(context),
               mapType: MapType.normal,
               onMapCreated: _onMapCreated,
               initialCameraPosition: CameraPosition(
@@ -560,11 +562,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         width: 52,
         height: 52,
         decoration: BoxDecoration(
-          color: AppColors.accent,
+          color: context.colors.accent,
           shape: BoxShape.circle,
           boxShadow: [
             BoxShadow(
-              color: AppColors.accent.withValues(alpha: 0.3),
+              color: context.colors.accent.withValues(alpha: 0.3),
               blurRadius: 12,
               offset: const Offset(0, 4),
             ),
@@ -573,14 +575,14 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         child: Stack(
           alignment: Alignment.center,
           children: [
-            const Icon(Icons.drive_eta, color: Colors.white, size: 24),
+            Icon(Icons.drive_eta, color: context.colors.onAccent, size: 24),
             Positioned(
               top: 4,
               right: 4,
               child: Container(
                 padding: const EdgeInsets.all(4),
-                decoration: const BoxDecoration(
-                  color: AppColors.red400,
+                decoration: BoxDecoration(
+                  color: context.colors.error,
                   shape: BoxShape.circle,
                 ),
                 child: Text(
@@ -588,7 +590,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   style: TextStyles.t2.copyWith(
                     fontSize: 10,
                     fontWeight: FontWeight.w700,
-                    color: Colors.white,
+                    color: context.colors.onAccent,
                   ),
                 ),
               ),
@@ -624,11 +626,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
             // Menu
             Container(
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.colors.surface,
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
+                    color: context.colors.shadow.withValues(alpha: 0.12),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -637,7 +639,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               child: Builder(
                 builder: (ctx) => IconButton(
                   icon: const Icon(Icons.menu, size: 22),
-                  color: AppColors.onAccent,
+                  color: context.colors.textPrimary,
                   onPressed: () => Scaffold.of(ctx).openDrawer(),
                 ),
               ),
@@ -647,11 +649,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               decoration: BoxDecoration(
-                color: Colors.white,
+                color: context.colors.surface,
                 borderRadius: BorderRadius.circular(30),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.12),
+                    color: context.colors.shadow.withValues(alpha: 0.12),
                     blurRadius: 8,
                     offset: const Offset(0, 2),
                   ),
@@ -666,7 +668,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                     height: 8,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: isOnline ? AppColors.success : AppColors.error,
+                      color: isOnline ? context.colors.success : context.colors.error,
                     ),
                   ),
                   const Gap(6),
@@ -675,7 +677,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                     style: TextStyles.t2.copyWith(
                       fontSize: FontSizes.s14,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   SizedBox(
@@ -689,7 +691,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                                   .read(driverNotifierProvider.notifier)
                                   .toggleAvailability();
                             },
-                      activeThumbColor: AppColors.success,
+                      activeThumbColor: context.colors.success,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
                   ),
@@ -715,11 +717,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         child: Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.colors.surface,
             borderRadius: BorderRadius.circular(Corners.c20),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.10),
+                color: context.colors.shadow.withValues(alpha: 0.10),
                 blurRadius: 12,
                 offset: const Offset(0, -2),
               ),
@@ -731,7 +733,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               Icon(
                 Icons.wifi_off_rounded,
                 size: 36,
-                color: AppColors.textLight,
+                color: context.colors.textHint,
               ),
               const Gap(10),
               Text(
@@ -746,7 +748,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 'Go online to start receiving ride requests.',
                 style: TextStyles.t2.copyWith(
                   fontSize: FontSizes.s14,
-                  color: AppColors.textSecondary,
+                  color: context.colors.textSecondary,
                 ),
                 textAlign: TextAlign.center,
               ),
@@ -756,8 +758,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 height: 50,
                 child: ElevatedButton(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accent,
-                    foregroundColor: Colors.white,
+                    backgroundColor: context.colors.accent,
+                    foregroundColor: context.colors.onAccent,
                     elevation: 0,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(Corners.c10),
@@ -790,15 +792,15 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   Widget _buildMyLocationFab(LocationModel? loc) {
     return FloatingActionButton.small(
       heroTag: 'myLoc',
-      backgroundColor: Colors.white,
+      backgroundColor: context.colors.surface,
       onPressed: () {
         if (loc != null && _mapController != null) {
           _mapController!.animateCamera(CameraUpdate.newLatLng(loc.latLng));
         }
       },
-      child: const Icon(
+      child: Icon(
         Icons.my_location,
-        color: AppColors.textPrimary,
+        color: context.colors.textPrimary,
         size: 20,
       ),
     );
@@ -848,13 +850,13 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: context.colors.surface,
           borderRadius: const BorderRadius.vertical(
             top: Radius.circular(Corners.c20),
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.10),
+              color: context.colors.shadow.withValues(alpha: 0.10),
               blurRadius: 12,
               offset: const Offset(0, -2),
             ),
@@ -875,12 +877,12 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: AppColors.accent.withValues(alpha: 0.1),
+                    color: context.colors.accent.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
                     Icons.explore_outlined,
-                    color: AppColors.accent,
+                    color: context.colors.accent,
                     size: 22,
                   ),
                 ),
@@ -906,16 +908,16 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                             : 'You\'ll be notified when a request comes in.',
                         style: TextStyles.t2.copyWith(
                           fontSize: 12,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                       ),
                     ],
                   ),
                 ),
                 if (hasRequests)
-                  const Icon(
+                  Icon(
                     Icons.chevron_right,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
               ],
             ),
@@ -988,11 +990,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         child: Container(
           margin: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: context.colors.surface,
             borderRadius: BorderRadius.circular(Corners.c20),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.12),
+                color: context.colors.shadow.withValues(alpha: 0.12),
                 blurRadius: 12,
                 offset: const Offset(0, -2),
               ),
@@ -1021,7 +1023,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                             vertical: 5,
                           ),
                           decoration: BoxDecoration(
-                            color: statusBg(status),
+                            color: statusBg(context, status),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
@@ -1029,7 +1031,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                             style: TextStyles.t2.copyWith(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
-                              color: statusColor(status),
+                              color: statusColor(context, status),
                             ),
                           ),
                         ),
@@ -1039,7 +1041,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                               ? Icons.local_shipping_outlined
                               : Icons.drive_eta,
                           size: 16,
-                          color: AppColors.textSecondary,
+                          color: context.colors.textSecondary,
                         ),
                         const Spacer(),
                         Text(
@@ -1062,7 +1064,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                           children: [
                             CircleAvatar(
                               radius: 14,
-                              backgroundColor: AppColors.accent.withValues(
+                              backgroundColor: context.colors.accent.withValues(
                                 alpha: 0.1,
                               ),
                               child: Text(
@@ -1070,7 +1072,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                                 style: TextStyles.t2.copyWith(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w700,
-                                  color: AppColors.accent,
+                                  color: context.colors.accent,
                                 ),
                               ),
                             ),
@@ -1101,8 +1103,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                       height: 44,
                       child: ElevatedButton(
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: AppColors.accent,
-                          foregroundColor: Colors.white,
+                          backgroundColor: context.colors.accent,
+                          foregroundColor: context.colors.onAccent,
                           elevation: 0,
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(Corners.c10),
@@ -1119,7 +1121,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                           style: TextStyles.t2.copyWith(
                             fontSize: FontSizes.s14,
                             fontWeight: FontWeight.w600,
-                            color: Colors.white,
+                            color: context.colors.onAccent,
                           ),
                         ),
                       ),
@@ -1152,10 +1154,10 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   color: AppColors.pickupMarker,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.circle, color: Colors.white, size: 5),
+                child: Icon(Icons.circle, color: context.colors.onAccent, size: 5),
               ),
-              Expanded(child: Container(width: 2, color: AppColors.divider)),
-              const Icon(Icons.location_on, size: 16, color: AppColors.red400),
+              Expanded(child: Container(width: 2, color: context.colors.divider)),
+              Icon(Icons.location_on, size: 16, color: context.colors.error),
             ],
           ),
           const Gap(8),

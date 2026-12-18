@@ -3,12 +3,12 @@ import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../di/providers.dart';
 import '../../provider/ride_notifier.dart';
 import '../../model/location_model.dart';
+import 'package:drup/utils/extension.dart';
 
 class NigeriaAirportsScreen extends ConsumerStatefulWidget {
   final bool isPickupLocation;
@@ -83,7 +83,6 @@ class _NigeriaAirportsScreenState extends ConsumerState<NigeriaAirportsScreen> {
       extendBodyBehindAppBar: true,
       extendBody: true,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         backgroundColor: Colors.transparent,
         elevation: 0,
         centerTitle: true,
@@ -104,18 +103,18 @@ class _NigeriaAirportsScreenState extends ConsumerState<NigeriaAirportsScreen> {
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.05),
+                  color: context.colors.surface.withValues(alpha: 0.05),
                 ),
                 child: _isLoading
-                    ? const Center(
-                        child: CircularProgressIndicator(color: Colors.white),
+                    ? Center(
+                        child: CircularProgressIndicator(color: context.colors.accent),
                       )
                     : _airports.isEmpty
                     ? Center(
                         child: Text(
                           'No airports found',
                           style: TextStyles.t1.copyWith(
-                            color: Colors.white,
+                            color: context.colors.onAccent,
                             fontSize: 16,
                           ),
                         ),
@@ -148,7 +147,7 @@ class _NigeriaAirportsScreenState extends ConsumerState<NigeriaAirportsScreen> {
         contentPadding: const EdgeInsets.symmetric(horizontal: 16),
         leading: ImageIcon(
           AssetImage(AppAssets.flightIcon),
-          color: Colors.grey,
+          color: context.colors.textSecondary,
           size: 18,
         ),
         title: Text(

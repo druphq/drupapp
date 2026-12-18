@@ -4,13 +4,13 @@ class SearchingRipple extends StatefulWidget {
   const SearchingRipple({
     super.key,
     required this.primaryColor,
-    this.secondaryColor = Colors.white,
+    this.secondaryColor,
     this.duration = const Duration(milliseconds: 1500),
     this.size = 280,
   });
 
   final Color primaryColor;
-  final Color secondaryColor;
+  final Color? secondaryColor;
   final double size;
   final Duration duration;
 

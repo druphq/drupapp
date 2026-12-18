@@ -1,8 +1,8 @@
 import 'package:drup/resources/app_assets.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class ConnectDriverWidget extends StatelessWidget {
   const ConnectDriverWidget({super.key});
@@ -26,7 +26,7 @@ class ConnectDriverWidget extends StatelessWidget {
                       style: TextStyles.t1.copyWith(
                         fontSize: FontSizes.s18,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.onAccent,
+                        color: context.colors.textPrimary,
                       ),
                     ),
                     // Gap(4),
@@ -35,7 +35,7 @@ class ConnectDriverWidget extends StatelessWidget {
                       textAlign: TextAlign.start,
                       style: TextStyles.t2.copyWith(
                         fontSize: FontSizes.s14,
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -44,11 +44,11 @@ class ConnectDriverWidget extends StatelessWidget {
               Container(
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: AppColors.red400.withOpacity(0.1),
-                  border: Border.all(color: AppColors.red400),
+                  color: context.colors.error.withOpacity(0.1),
+                  border: Border.all(color: context.colors.error),
                 ),
                 padding: EdgeInsets.all(4),
-                child: Icon(Icons.drive_eta, color: AppColors.red400, size: 24),
+                child: Icon(Icons.drive_eta, color: context.colors.error, size: 24),
               ),
             ],
           ),
@@ -88,7 +88,7 @@ class ConnectDriverWidget extends StatelessWidget {
                     style: TextStyles.t1.copyWith(
                       fontSize: FontSizes.s16,
                       fontWeight: FontWeight.w600,
-                      color: AppColors.onAccent,
+                      color: context.colors.textPrimary,
                     ),
                   ),
                   Gap(3.0),
@@ -97,7 +97,7 @@ class ConnectDriverWidget extends StatelessWidget {
                     'Processing...',
                     style: TextStyles.t2.copyWith(
                       fontSize: FontSizes.s10,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
 
@@ -115,8 +115,8 @@ class ConnectDriverWidget extends StatelessWidget {
           Gap(30.0),
 
           LinearProgressIndicator(
-            valueColor: AlwaysStoppedAnimation<Color>(AppColors.accent),
-            backgroundColor: AppColors.accent.withOpacity(0.2),
+            valueColor: AlwaysStoppedAnimation<Color>(context.colors.accent),
+            backgroundColor: context.colors.accent.withOpacity(0.2),
             minHeight: 6,
             value: 0.5,
             trackGap: 8.0,

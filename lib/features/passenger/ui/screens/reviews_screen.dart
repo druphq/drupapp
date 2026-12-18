@@ -1,9 +1,8 @@
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class ReviewsScreen extends ConsumerWidget {
   const ReviewsScreen({super.key});
@@ -16,10 +15,9 @@ class ReviewsScreen extends ConsumerWidget {
     final totalReviews = 0;
 
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: context.colors.background,
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
-        backgroundColor: Colors.white,
+        backgroundColor: context.colors.surface,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -36,8 +34,8 @@ class ReviewsScreen extends ConsumerWidget {
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(24),
-            decoration: const BoxDecoration(
-              color: Colors.white,
+            decoration: BoxDecoration(
+              color: context.colors.surface,
               borderRadius: BorderRadius.vertical(bottom: Radius.circular(20)),
             ),
             child: Column(
@@ -66,7 +64,7 @@ class ReviewsScreen extends ConsumerWidget {
                                   : index < averageRating
                                   ? Icons.star_half
                                   : Icons.star_border,
-                              color: AppColors.orange400,
+                              color: context.colors.attention,
                               size: 24,
                             ),
                           ),
@@ -76,7 +74,7 @@ class ReviewsScreen extends ConsumerWidget {
                           '$totalReviews reviews',
                           style: TextStyles.t2.copyWith(
                             fontSize: 14,
-                            color: AppColors.textSecondary,
+                            color: context.colors.textSecondary,
                           ),
                         ),
                       ],
@@ -86,11 +84,11 @@ class ReviewsScreen extends ConsumerWidget {
                 const Gap(24),
 
                 // Rating Breakdown
-                _buildRatingBar(5, 0, totalReviews),
-                _buildRatingBar(4, 0, totalReviews),
-                _buildRatingBar(3, 0, totalReviews),
-                _buildRatingBar(2, 0, totalReviews),
-                _buildRatingBar(1, 0, totalReviews),
+                _buildRatingBar(context, 5, 0, totalReviews),
+                _buildRatingBar(context, 4, 0, totalReviews),
+                _buildRatingBar(context, 3, 0, totalReviews),
+                _buildRatingBar(context, 2, 0, totalReviews),
+                _buildRatingBar(context, 1, 0, totalReviews),
               ],
             ),
           ),
@@ -99,12 +97,12 @@ class ReviewsScreen extends ConsumerWidget {
           // Reviews List
           Expanded(
             child: reviews.isEmpty
-                ? _buildEmptyState()
+                ? _buildEmptyState(context)
                 : ListView.builder(
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     itemCount: reviews.length,
                     itemBuilder: (context, index) {
-                      return _buildReviewCard(reviews[index]);
+                      return _buildReviewCard(context, reviews[index]);
                     },
                   ),
           ),
@@ -113,7 +111,7 @@ class ReviewsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildRatingBar(int stars, int count, int total) {
+  Widget _buildRatingBar(BuildContext context, int stars, int count, int total) {
     final percentage = total > 0 ? count / total : 0.0;
 
     return Padding(
@@ -124,20 +122,20 @@ class ReviewsScreen extends ConsumerWidget {
             '$stars',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: AppColors.textSecondary,
+              color: context.colors.textSecondary,
             ),
           ),
           const Gap(4),
-          Icon(Icons.star, size: 16, color: AppColors.orange400),
+          Icon(Icons.star, size: 16, color: context.colors.attention),
           const Gap(8),
           Expanded(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: LinearProgressIndicator(
                 value: percentage,
-                backgroundColor: AppColors.divider,
+                backgroundColor: context.colors.divider,
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  AppColors.orange400 ?? AppColors.warning,
+                  context.colors.attention ?? context.colors.warning,
                 ),
                 minHeight: 8,
               ),
@@ -150,7 +148,7 @@ class ReviewsScreen extends ConsumerWidget {
               '$count',
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
           ),
@@ -159,7 +157,7 @@ class ReviewsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildEmptyState() {
+  Widget _buildEmptyState(BuildContext context) {
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -167,13 +165,13 @@ class ReviewsScreen extends ConsumerWidget {
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: AppColors.accent.withOpacity(0.1),
+              color: context.colors.accent.withOpacity(0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.star_outline,
               size: 64,
-              color: AppColors.accent,
+              color: context.colors.accent,
             ),
           ),
           const Gap(24),
@@ -192,7 +190,7 @@ class ReviewsScreen extends ConsumerWidget {
               textAlign: TextAlign.center,
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
           ),
@@ -201,12 +199,12 @@ class ReviewsScreen extends ConsumerWidget {
     );
   }
 
-  Widget _buildReviewCard(Map<String, dynamic> review) {
+  Widget _buildReviewCard(BuildContext context, Map<String, dynamic> review) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Column(
@@ -216,12 +214,12 @@ class ReviewsScreen extends ConsumerWidget {
             children: [
               CircleAvatar(
                 radius: 24,
-                backgroundColor: AppColors.accent.withOpacity(0.1),
+                backgroundColor: context.colors.accent.withOpacity(0.1),
                 backgroundImage: review['reviewerImage'] != null
                     ? NetworkImage(review['reviewerImage'])
                     : null,
                 child: review['reviewerImage'] == null
-                    ? const Icon(Icons.person, color: AppColors.accent)
+                    ? Icon(Icons.person, color: context.colors.accent)
                     : null,
               ),
               const Gap(12),
@@ -240,7 +238,7 @@ class ReviewsScreen extends ConsumerWidget {
                       review['date'] ?? '',
                       style: TextStyles.t2.copyWith(
                         fontSize: 12,
-                        color: AppColors.textSecondary,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                   ],
@@ -252,13 +250,13 @@ class ReviewsScreen extends ConsumerWidget {
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.orange400?.withOpacity(0.1),
+                  color: context.colors.attention?.withOpacity(0.1),
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.star, size: 16, color: AppColors.orange400),
+                    Icon(Icons.star, size: 16, color: context.colors.attention),
                     const Gap(4),
                     Text(
                       '${review['rating'] ?? 0}',
@@ -278,7 +276,7 @@ class ReviewsScreen extends ConsumerWidget {
               review['comment'],
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textPrimary,
+                color: context.colors.textPrimary,
                 height: 1.5,
               ),
             ),
@@ -288,22 +286,22 @@ class ReviewsScreen extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: AppColors.surface,
+                color: context.colors.surfaceMuted,
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
                 children: [
-                  const Icon(
+                  Icon(
                     Icons.directions_car,
                     size: 16,
-                    color: AppColors.textSecondary,
+                    color: context.colors.textSecondary,
                   ),
                   const Gap(8),
                   Text(
                     review['tripInfo'],
                     style: TextStyles.t2.copyWith(
                       fontSize: 12,
-                      color: AppColors.textSecondary,
+                      color: context.colors.textSecondary,
                     ),
                   ),
                 ],

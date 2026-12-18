@@ -3,8 +3,8 @@ import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/passenger/provider/ride_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
+import 'package:drup/theme/app_theme.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -37,19 +37,10 @@ class _ScheduleDetailBottomSheetState
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: AppColors.accent,
-              onPrimary: Colors.white,
-              secondary: AppColors.accent,
-              onSecondary: Colors.white,
-              surface: Colors.white,
-              onSurface: AppColors.onAccent,
-              tertiary: AppColors.accent,
-              onTertiary: Colors.white,
-            ),
+            colorScheme: AppTheme.pickerScheme(context),
             textButtonTheme: TextButtonThemeData(
               style: TextButton.styleFrom(
-                foregroundColor: AppColors.accent,
+                foregroundColor: context.colors.accent,
                 textStyle: TextStyles.t1.copyWith(
                   fontSize: FontSizes.s18,
                   fontWeight: FontWeight.w600,
@@ -80,19 +71,10 @@ class _ScheduleDetailBottomSheetState
           data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: false),
           child: Theme(
             data: context.theme.copyWith(
-              colorScheme: ColorScheme.light(
-                primary: AppColors.accent,
-                onPrimary: Colors.white,
-                secondary: AppColors.accent,
-                onSecondary: Colors.white,
-                surface: Colors.white,
-                onSurface: AppColors.onAccent,
-                tertiary: AppColors.accent,
-                onTertiary: Colors.white,
-              ),
+              colorScheme: AppTheme.pickerScheme(context),
               textButtonTheme: TextButtonThemeData(
                 style: TextButton.styleFrom(
-                  foregroundColor: AppColors.accent,
+                  foregroundColor: context.colors.accent,
                   textStyle: TextStyles.t1.copyWith(
                     fontSize: FontSizes.s18,
                     fontWeight: FontWeight.w600,
@@ -149,7 +131,7 @@ class _ScheduleDetailBottomSheetState
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.colors.surface,
         borderRadius: BorderRadius.only(
           topLeft: Radius.circular(Corners.c20),
           topRight: Radius.circular(Corners.c20),
@@ -170,11 +152,11 @@ class _ScheduleDetailBottomSheetState
                   style: TextStyles.t1.copyWith(
                     fontSize: FontSizes.s20,
                     fontWeight: FontWeight.w700,
-                    color: AppColors.onAccent,
+                    color: context.colors.textPrimary,
                   ),
                 ),
                 IconButton(
-                  icon: Icon(Icons.close, color: AppColors.onAccent),
+                  icon: Icon(Icons.close, color: context.colors.textPrimary),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
               ],
@@ -184,7 +166,7 @@ class _ScheduleDetailBottomSheetState
               'Select your preferred pickup date and time',
               style: TextStyles.t2.copyWith(
                 fontSize: FontSizes.s14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
             Gap(24),
@@ -196,7 +178,7 @@ class _ScheduleDetailBottomSheetState
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(Corners.c20),
-                  color: AppColors.grey50,
+                  color: context.colors.surfaceMuted,
                 ),
                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Column(
@@ -207,7 +189,7 @@ class _ScheduleDetailBottomSheetState
                       style: TextStyles.t2.copyWith(
                         fontSize: FontSizes.s18,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.greyStrong,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                     Gap(4),
@@ -223,8 +205,8 @@ class _ScheduleDetailBottomSheetState
                             style: TextStyles.t2.copyWith(
                               fontSize: FontSizes.s20,
                               color: _selectedDate != null
-                                  ? AppColors.onAccent
-                                  : AppColors.textSecondary,
+                                  ? context.colors.textPrimary
+                                  : context.colors.textSecondary,
                               fontWeight: _selectedDate != null
                                   ? FontWeight.w600
                                   : FontWeight.w400,
@@ -247,7 +229,7 @@ class _ScheduleDetailBottomSheetState
               child: Container(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(Corners.c20),
-                  color: AppColors.grey50,
+                  color: context.colors.surfaceMuted,
                 ),
                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Column(
@@ -259,7 +241,7 @@ class _ScheduleDetailBottomSheetState
                       style: TextStyles.t2.copyWith(
                         fontSize: FontSizes.s18,
                         fontWeight: FontWeight.w600,
-                        color: AppColors.greyStrong,
+                        color: context.colors.textSecondary,
                       ),
                     ),
                     Gap(4),
@@ -273,8 +255,8 @@ class _ScheduleDetailBottomSheetState
                             style: TextStyles.t2.copyWith(
                               fontSize: FontSizes.s20,
                               color: _selectedTime != null
-                                  ? AppColors.onAccent
-                                  : AppColors.textSecondary,
+                                  ? context.colors.textPrimary
+                                  : context.colors.textSecondary,
                               fontWeight: _selectedTime != null
                                   ? FontWeight.w600
                                   : FontWeight.w400,
@@ -295,7 +277,7 @@ class _ScheduleDetailBottomSheetState
                   text: 'Get ready for pick-up between\t',
                   style: TextStyles.t1.copyWith(
                     fontSize: FontSizes.s18,
-                    color: AppColors.greyStronger,
+                    color: context.colors.textSecondary,
                   ),
                   children: [
                     TextSpan(
@@ -303,7 +285,7 @@ class _ScheduleDetailBottomSheetState
                       style: TextStyles.t1.copyWith(
                         fontSize: FontSizes.s18,
                         fontWeight: FontWeight.w600,
-                        color: Colors.black,
+                        color: context.colors.textPrimary,
                       ),
                     ),
                     TextSpan(text: '\tand\t'),
@@ -312,7 +294,7 @@ class _ScheduleDetailBottomSheetState
                       style: TextStyles.t1.copyWith(
                         fontSize: FontSizes.s18,
                         fontWeight: FontWeight.w600,
-                        color: Colors.black,
+                        color: context.colors.textPrimary,
                       ),
                     ),
                   ],
@@ -356,8 +338,8 @@ class _ScheduleDetailBottomSheetState
                     .getAvailableSlots();
               },
               backgroundColor: _canConfirm
-                  ? AppColors.accent
-                  : AppColors.accentLighter,
+                  ? context.colors.accent
+                  : context.colors.surfaceMuted,
               isLoading:
                   rideState.rideScheduleState ==
                   RideScheduleState.showSearchingRide,
@@ -376,7 +358,7 @@ class _ScheduleDetailBottomSheetState
                           'By ordering a scheduled ride, you confirm that you have read and accepted',
                       style: TextStyles.t1.copyWith(
                         fontSize: FontSizes.s14,
-                        color: AppColors.greyStrong,
+                        color: context.colors.textSecondary,
                       ),
                       children: [
                         TextSpan(
@@ -384,7 +366,7 @@ class _ScheduleDetailBottomSheetState
                           style: TextStyles.t1.copyWith(
                             fontSize: FontSizes.s14,
                             decoration: TextDecoration.underline,
-                            decorationColor: AppColors.greyStrong,
+                            decorationColor: context.colors.textSecondary,
                           ),
                         ),
                       ],

@@ -1,9 +1,8 @@
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class MessagesScreen extends ConsumerStatefulWidget {
   const MessagesScreen({super.key});
@@ -19,8 +18,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
-        backgroundColor: Colors.white,
+        backgroundColor: context.colors.surface,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -52,13 +50,13 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.start,
           children: [
-            Icon(Icons.chat_bubble_outline, size: 80, color: AppColors.textLight),
+            Icon(Icons.chat_bubble_outline, size: 80, color: context.colors.textHint),
             const Gap(16),
             Text(
               'No messages yet',
               style: TextStyles.t2.copyWith(
                 fontSize: 16,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
             const Gap(8),
@@ -69,7 +67,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                 textAlign: TextAlign.center,
                 style: TextStyles.t2.copyWith(
                   fontSize: 14,
-                  color: AppColors.textLight,
+                  color: context.colors.textHint,
                 ),
               ),
             ),
@@ -85,18 +83,18 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: isUnread ? AppColors.primary.withOpacity(0.05) : Colors.white,
+        color: isUnread ? context.colors.info.withOpacity(0.05) : context.colors.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider, width: 1),
+        border: Border.all(color: context.colors.divider, width: 1),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         leading: CircleAvatar(
           radius: 24,
-          backgroundColor: AppColors.accent.withOpacity(0.1),
+          backgroundColor: context.colors.accent.withOpacity(0.1),
           child: Icon(
             message['isSupport'] == true ? Icons.support_agent : Icons.person,
-            color: AppColors.accent,
+            color: context.colors.accent,
           ),
         ),
         title: Row(
@@ -114,7 +112,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
               message['time'] ?? '',
               style: TextStyles.t2.copyWith(
                 fontSize: 12,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
           ],
@@ -125,7 +123,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
             message['lastMessage'] ?? '',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: isUnread ? AppColors.textPrimary : AppColors.textSecondary,
+              color: isUnread ? context.colors.textPrimary : context.colors.textSecondary,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -135,8 +133,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
             ? Container(
                 width: 10,
                 height: 10,
-                decoration: const BoxDecoration(
-                  color: AppColors.accent,
+                decoration: BoxDecoration(
+                  color: context.colors.accent,
                   shape: BoxShape.circle,
                 ),
               )

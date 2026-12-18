@@ -1,32 +1,37 @@
-import 'package:drup/theme/app_colors.dart';
 import 'package:flutter/material.dart';
 
-Color statusColor(String status) {
+import 'extension.dart';
+
+/// Text and icon color for a ride status badge (spec 0011 roles).
+Color statusColor(BuildContext context, String status) {
+  final c = context.colors;
   switch (status.toLowerCase()) {
     case 'completed':
-      return AppColors.green400;
+      return c.successText;
     case 'cancelled' || 'expired':
-      return AppColors.red400;
+      return c.errorText;
     case 'in_progress' || 'matched' || 'picked_up':
-      return AppColors.accent;
+      return c.accent;
     case 'confirmed':
-      return AppColors.accent;
+      return c.accent;
     default:
-      return AppColors.orange400;
+      return c.warningText;
   }
 }
 
-Color statusBg(String status) {
+/// Background for a ride status badge.
+Color statusBg(BuildContext context, String status) {
+  final c = context.colors;
   switch (status.toLowerCase()) {
     case 'completed':
-      return AppColors.green50;
+      return c.successSoft;
     case 'cancelled' || 'expired':
-      return AppColors.red50;
+      return c.errorSoft;
     case 'in_progress' || 'matched' || 'picked_up':
-      return AppColors.accent.withValues(alpha: 0.1);
+      return c.accentSoft;
     case 'confirmed':
-      return AppColors.accent.withValues(alpha: 0.1);
+      return c.accentSoft;
     default:
-      return AppColors.orange50;
+      return c.warningSoft;
   }
 }

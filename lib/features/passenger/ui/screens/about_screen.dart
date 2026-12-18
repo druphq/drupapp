@@ -2,12 +2,11 @@ import 'dart:io';
 
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_strings.dart';
-import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:drup/utils/extension.dart';
 
 class AboutScreen extends ConsumerStatefulWidget {
   const AboutScreen({super.key});
@@ -25,7 +24,6 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        systemOverlayStyle: SystemUiOverlayStyle.dark,
         elevation: 0,
         centerTitle: true,
         title: Text(
@@ -45,8 +43,8 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
             const Gap(20),
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-              decoration: const BoxDecoration(
-                color: AppColors.accent,
+              decoration: BoxDecoration(
+                color: context.colors.accent,
                 shape: BoxShape.rectangle,
                 borderRadius: BorderRadius.vertical(
                   bottom: Radius.circular(12),
@@ -68,7 +66,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
               'Version $_appVersion (Build $_buildNumber)',
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
             const Gap(8),
@@ -76,7 +74,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
               'Your reliable airports ride booking companion',
               style: TextStyles.t2.copyWith(
                 fontSize: 14,
-                color: AppColors.textSecondary,
+                color: context.colors.textSecondary,
               ),
             ),
             const Gap(32),
@@ -198,7 +196,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
               '© ${DateTime.now().year} Drup. All rights reserved.',
               style: TextStyles.t2.copyWith(
                 fontSize: 12,
-                color: AppColors.textLight,
+                color: context.colors.textHint,
               ),
             ),
             const Gap(20),
@@ -224,7 +222,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
           content,
           style: TextStyles.t2.copyWith(
             fontSize: 14,
-            color: AppColors.textSecondary,
+            color: context.colors.textSecondary,
             height: 1.5,
           ),
         ),
@@ -233,7 +231,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   }
 
   Widget _buildDivider() {
-    return const Divider(height: 1, color: AppColors.divider);
+    return Divider(height: 1, color: context.colors.divider);
   }
 
   Widget _buildLinkTile({
@@ -243,7 +241,7 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
   }) {
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      leading: Icon(icon, color: AppColors.accent, size: 20),
+      leading: Icon(icon, color: context.colors.accent, size: 20),
       title: Text(
         title,
         style: TextStyles.t1.copyWith(
@@ -251,10 +249,10 @@ class _AboutScreenState extends ConsumerState<AboutScreen> {
           fontWeight: FontWeight.w500,
         ),
       ),
-      trailing: const Icon(
+      trailing: Icon(
         Icons.arrow_forward_ios,
         size: 16,
-        color: AppColors.textSecondary,
+        color: context.colors.textSecondary,
       ),
       onTap: onTap,
     );
