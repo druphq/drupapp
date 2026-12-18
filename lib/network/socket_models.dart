@@ -173,14 +173,29 @@ class MatchedDriver {
 
   String get fullName => '$firstName $lastName';
 
+  /// The server sends the photo as `{url, publicId}`, or a plain link on older
+  /// replies.
+  static String? _photoUrl(Object? raw) => switch (raw) {
+    String url when url.isNotEmpty => url,
+    {'url': String url} when url.isNotEmpty => url,
+    _ => null,
+  };
+
+  /// The server sends `{average, count}`; older replies sent a bare number.
+  static double _rating(Object? raw) => switch (raw) {
+    num value => value.toDouble(),
+    {'average': num value} => value.toDouble(),
+    _ => 0,
+  };
+
   factory MatchedDriver.fromJson(Map<String, dynamic> json) {
     return MatchedDriver(
-      id: json['_id'] as String,
-      firstName: json['firstName'] as String,
-      lastName: json['lastName'] as String,
-      phone: json['phone'] as String,
-      profilePhoto: json['profilePhoto'] as String?,
-      rating: (json['rating'] as num).toDouble(),
+      id: json['id'] as String? ?? json['_id'] as String? ?? '',
+      firstName: json['firstName'] as String? ?? '',
+      lastName: json['lastName'] as String? ?? '',
+      phone: json['phone'] as String? ?? '',
+      profilePhoto: _photoUrl(json['profilePhoto']),
+      rating: _rating(json['rating']),
     );
   }
 
@@ -211,10 +226,10 @@ class MatchedVehicle {
 
   factory MatchedVehicle.fromJson(Map<String, dynamic> json) {
     return MatchedVehicle(
-      make: json['make'] as String,
-      model: json['model'] as String,
-      licensePlate: json['licensePlate'] as String,
-      color: json['color'] as String,
+      make: json['make'] as String? ?? '',
+      model: json['model'] as String? ?? '',
+      licensePlate: json['licensePlate'] as String? ?? '',
+      color: json['color'] as String? ?? '',
     );
   }
 
@@ -228,29 +243,36 @@ class MatchedVehicle {
 
 class RideMatchedEvent {
   final String rideId;
-  final String rideNumber;
+  final String? rideNumber;
   final MatchedDriver driver;
-  final MatchedVehicle vehicle;
-  final int estimatedArrival; // minutes
-  final String message;
+  final MatchedVehicle? vehicle;
+  final int? estimatedArrival; // minutes
+  final String? message;
 
   const RideMatchedEvent({
     required this.rideId,
-    required this.rideNumber,
+    this.rideNumber,
     required this.driver,
-    required this.vehicle,
-    required this.estimatedArrival,
-    required this.message,
+    this.vehicle,
+    this.estimatedArrival,
+    this.message,
   });
 
+  /// The server sends `{rideId, driver}`, with the vehicle inside the driver.
+  /// Ride number, arrival estimate and message are not sent today.
   factory RideMatchedEvent.fromJson(Map<String, dynamic> json) {
+    final driver = Map<String, dynamic>.from(json['driver'] as Map);
+    final vehicle = json['vehicle'] ?? driver['vehicle'];
+
     return RideMatchedEvent(
       rideId: json['rideId'] as String,
-      rideNumber: json['rideNumber'] as String,
-      driver: MatchedDriver.fromJson(json['driver'] as Map<String, dynamic>),
-      vehicle: MatchedVehicle.fromJson(json['vehicle'] as Map<String, dynamic>),
-      estimatedArrival: json['estimatedArrival'] as int,
-      message: json['message'] as String,
+      rideNumber: json['rideNumber'] as String?,
+      driver: MatchedDriver.fromJson(driver),
+      vehicle: vehicle is Map
+          ? MatchedVehicle.fromJson(Map<String, dynamic>.from(vehicle))
+          : null,
+      estimatedArrival: (json['estimatedArrival'] as num?)?.toInt(),
+      message: json['message'] as String?,
     );
   }
 
@@ -258,7 +280,7 @@ class RideMatchedEvent {
     'rideId': rideId,
     'rideNumber': rideNumber,
     'driver': driver.toJson(),
-    'vehicle': vehicle.toJson(),
+    'vehicle': vehicle?.toJson(),
     'estimatedArrival': estimatedArrival,
     'message': message,
   };

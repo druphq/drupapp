@@ -197,7 +197,7 @@ class SocketClient {
           Map<String, dynamic>.from(data as Map),
         );
         debugPrint(
-          'SocketClient: ride:matched → ${event.rideNumber} '
+          'SocketClient: ride:matched → ${event.rideNumber ?? event.rideId} '
           '(driver: ${event.driver.fullName})',
         );
         _rideMatchedController.add(event);
