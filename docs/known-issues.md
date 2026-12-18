@@ -40,11 +40,47 @@ A living list of problems found in the app that are not fixed yet. Add new finds
 - **Where**: `lib/core/widgets/custom_button.dart` sets only `disabledBackgroundColor`; callers often pass a fixed text color in `textStyle`, which also wins when disabled.
 - **Suggested fix**: when `onPressed` is null, use `context.colors.textSecondary` for the label. Disabled text is exempt from contrast rules, but people still need to read what the button will do.
 
+### 7. Ride start code is never checked by the server
+- **Found**: 2026-12-18, driver walk against the local API.
+- **What you see**: Start Ride asks the driver for the passenger's 4 digit code, but any 4 digits start the ride.
+- **Where**: `drup-api`, `src/services/ride.service.js`, `startRide(rideId, driverId, _otp)` ignores the code. The rider app also never showed a code to read out during the walk.
+- **Suggested fix**: decide whether the code is wanted (it is a safety check that the right passenger is in the car). If yes, generate it at matching, show it on the rider's trip screen, and verify it in `startRide`. If no, remove the dialog so drivers aren't asked for something that does nothing.
+
+### 8. Trip Completed shows "$0.00"
+- **Found**: 2026-12-18, rider walk.
+- **What you see**: after a ₦2,550 ride, the Trip Completed dialog says "Total Fare: $0.00".
+- **Where**: `lib/features/passenger/ui/screens/ride_status_screen.dart`, lines 179 and 217 hard code `$` and read `estimatedFare`, which is 0 on this ride.
+- **Suggested fix**: show `₦` with `formatThousand`, reading the ride's total fare (`fare.totalFare`), like the rest of the app.
+
+### 9. A placeholder plate number shows on the rider's driver card
+- **Found**: 2026-12-18.
+- **What you see**: the matched driver card shows "ABC-123-XY" whatever the real plate is.
+- **Where**: `lib/features/passenger/ui/widgets/driver_info_card.dart` (line 66) and `driver_matched_widget.dart` (line 115) hard code `'ABC-123-XY'`.
+- **Suggested fix**: show the driver's `vehicle.licensePlate` from the ride, and hide the chip when it is missing.
+
+### 10. Driver ride detail says the passenger is not assigned
+- **Found**: 2026-12-18, driver walk.
+- **What you see**: on an accepted, in progress or completed ride, the driver's Ride Details says "Passenger details will appear once assigned". The Ride Request screen before accepting did show the passenger's name.
+- **Where**: `lib/features/drivers/ui/screens/driver_ride_detail_screen.dart` (around line 92) only shows the passenger when the ride carries `passenger` or `user` as a full object. Most likely the accepted ride sends `user` as a plain id (not yet confirmed against the API response).
+- **Suggested fix**: read the passenger the same way the ride request screen does, or have the driver ride endpoint populate it.
+
+### 11. Awkward copy
+- **Found**: 2026-12-18.
+- **What you see**: "Arriving in Tomorrow at 3:10 PM" (rider driver card), "Ride in progress successfully." and "Ride arrived successfully." (driver snackbars).
+- **Suggested fix**: "Arriving tomorrow at 3:10 PM", "Ride started", "Marked as arrived".
+
+### 12. The rider's ride details don't update live
+- **Found**: 2026-12-18, local API (push notifications off).
+- **What you see**: Ride Details stays on "Matched" after the driver arrives and starts; the rider only reaches the trip screen through a push notification.
+- **Where**: `ride_details_screen.dart` loads once. Home does not show an active trip either.
+- **Suggested fix**: listen for ride status socket events (or refresh on resume), and give the home screen an "ongoing trip" card that opens the ride status screen. Check this on the hosted server too, where pushes are on.
+
 ## Not checked yet in dark mode
 
-These screens need a second, verified driver account (or two simulators), so the 2026-12-18 walk did not reach them:
-- Rider: finding a driver (ripple and ad slot), driver matched, ride status, live tracking, Trip Completed dialog, delivery booking and details.
-- Driver: incoming ride popup, accepted rides sheet, ride request detail, driver ride detail with Arrived, Start and Complete buttons.
+The 2026-12-18 walks covered sign in, booking, payment, the rider trip (through a push), and the full driver flow (request, accept, arrive, start, complete). Still not walked:
+- Delivery booking and delivery details, for rider and driver (package pickup and drop off).
+- Shared rides (several passengers, pickup order, no show).
+- Messages with real conversations, and rating a ride.
 
 ## Testing against the local API
 
@@ -56,7 +92,13 @@ Notes from the 2026-12-18 walk, so the next one starts faster:
 - Seed airports and prices with `node scripts/seed-airports.js` (set `MONGODB_URI`).
 - `mongosh` on this Mac is broken (a missing Homebrew library), so query the local database with a small Node script using the API's `mongoose`.
 - Set the simulator's location to Lagos, the service area: `xcrun simctl location <device> set 6.5244,3.3792`.
+- To get a test driver: sign up a user, call `POST /users/apply-driver`, then set the driver's `status: 'active'`, `profileStatus: 'complete'`, `vehicle.isVerified` and a `bankAccount` in the test database (standing in for the admin review), and sign in through `/auth/driver/*`.
+- Every ride is scheduled; drivers see paid rides under Ride Requests. Pay through Paystack's test checkout (choose Success) so the server confirms the ride itself.
+- The rider's trip screen opens from a push: allow notifications, then `xcrun simctl push <device> com.drup.app payload.json` with `"gcm.message_id"` and `"type": "ride_started"` in the payload, and tap the banner.
+- The start ride code can be any 4 digits (see issue 7).
 
 ## Fixed
 
-_Nothing yet._
+- **Tapping a ride matched, driver arrived or ride started push showed "GoException: no routes for location: /ride-status".** The ride status screen (`AppScreens.riderStatusRoute`) was defined but never registered in the router. Now registered, with a test that fails if any declared route is left out (`test/notifications/routes_registered_test.dart`). Found 2026-12-18.
+- **The driver's Ride Requests list crashed ("type 'int' is not a subtype of type 'double'") for whole number fares.** `formatThousand` only took a `double`; it now takes any number (`test/utils/format_thousand_test.dart`). Found 2026-12-18.
+- **The navy pickup pin almost vanished on the dark map** (rider home and the driver's own location). Dark now uses `assets/icons/pickup_dark.png`, the same pin with a light outline. Found 2026-12-18.
