@@ -254,7 +254,11 @@ class _RideRequestDetailScreenState
   // ---------------------------------------------------------------------------
 
   Widget _buildMapPreview() {
-    final coords = _pickup['coordinates'] ?? _pickup['location'];
+    var coords = _pickup['coordinates'] ?? _pickup['location'];
+    // The server sends GeoJSON: `{type: 'Point', coordinates: [lng, lat]}`.
+    if (coords is Map && coords['coordinates'] is List) {
+      coords = coords['coordinates'];
+    }
     double? lat;
     double? lng;
     if (coords is Map) {

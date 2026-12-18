@@ -716,6 +716,15 @@ class DriverNotifier extends StateNotifier<DriverState> {
   // 9. ACCEPT / DECLINE RIDE
   // ===========================================================================
 
+  /// Accept and every ride step (arrive, start, pick up, drop off) reply
+  /// `{ride: {...}}`. Storing the wrapper as the ride left it with no id,
+  /// pickup, dropoff or fare, so accepted rides showed "Pickup", "Dropoff" and
+  /// a zero fare and could not be started.
+  static Map<String, dynamic> _rideFrom(Map<String, dynamic> reply) =>
+      reply['ride'] is Map
+      ? Map<String, dynamic>.from(reply['ride'] as Map)
+      : reply;
+
   /// Accept a ride request — adds it to [acceptedRides] queue
   Future<bool> acceptRide(String rideId) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
@@ -724,9 +733,11 @@ class DriverNotifier extends StateNotifier<DriverState> {
       final response = await repo.acceptRide(rideId);
 
       if (response.success && response.data != null) {
+        final ride = _rideFrom(response.data!);
+
         // Add to accepted queue and remove from nearby list
         final updated = List<Map<String, dynamic>>.from(state.acceptedRides)
-          ..add(response.data!);
+          ..add(ride);
         state = state.copyWith(
           acceptedRides: updated,
           nearbyRides: state.nearbyRides
@@ -800,7 +811,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       final response = await repo.arrivedAtPickup(rideId);
 
       if (response.success && response.data != null) {
-        state = state.copyWith(activeRide: response.data, isLoading: false);
+        state = state.copyWith(
+          activeRide: _rideFrom(response.data!),
+          isLoading: false,
+        );
         return true;
       }
       state = state.copyWith(
@@ -822,7 +836,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       final response = await repo.startRide(rideId, otp: otp);
 
       if (response.success && response.data != null) {
-        state = state.copyWith(activeRide: response.data, isLoading: false);
+        state = state.copyWith(
+          activeRide: _rideFrom(response.data!),
+          isLoading: false,
+        );
         return true;
       }
       state = state.copyWith(
@@ -890,7 +907,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       final response = await repo.arrivedAtPassengerPickup(rideId, passengerId);
 
       if (response.success && response.data != null) {
-        state = state.copyWith(activeRide: response.data, isLoading: false);
+        state = state.copyWith(
+          activeRide: _rideFrom(response.data!),
+          isLoading: false,
+        );
         return true;
       }
       state = state.copyWith(
@@ -912,7 +932,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       final response = await repo.pickUpPassenger(rideId, passengerId);
 
       if (response.success && response.data != null) {
-        state = state.copyWith(activeRide: response.data, isLoading: false);
+        state = state.copyWith(
+          activeRide: _rideFrom(response.data!),
+          isLoading: false,
+        );
         return true;
       }
       state = state.copyWith(
@@ -934,7 +957,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       final response = await repo.markPassengerNoShow(rideId, passengerId);
 
       if (response.success && response.data != null) {
-        state = state.copyWith(activeRide: response.data, isLoading: false);
+        state = state.copyWith(
+          activeRide: _rideFrom(response.data!),
+          isLoading: false,
+        );
         return true;
       }
       state = state.copyWith(
@@ -962,7 +988,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
 
       if (response.success && response.data != null) {
-        state = state.copyWith(activeRide: response.data, isLoading: false);
+        state = state.copyWith(
+          activeRide: _rideFrom(response.data!),
+          isLoading: false,
+        );
         return true;
       }
       state = state.copyWith(
@@ -984,7 +1013,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       final response = await repo.dropOffPassenger(rideId, passengerId);
 
       if (response.success && response.data != null) {
-        state = state.copyWith(activeRide: response.data, isLoading: false);
+        state = state.copyWith(
+          activeRide: _rideFrom(response.data!),
+          isLoading: false,
+        );
         return true;
       }
       state = state.copyWith(
