@@ -1,4 +1,6 @@
 import 'package:drup/di/notifiers.dart';
+import 'package:drup/features/ads/model/ad.dart';
+import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -220,6 +222,18 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
                                 const Text(
                                   'Thank you for riding with us!',
                                   textAlign: TextAlign.center,
+                                ),
+                                // Ad slot (spec 0010). A tap that opens an
+                                // app screen leaves the dialog and this
+                                // finished ride the way Done does, so going
+                                // back never lands on Complete Trip again.
+                                AdSlot(
+                                  placement: AdPlacement.rideComplete,
+                                  padding: const EdgeInsets.only(top: 16),
+                                  beforeScreenAction: () {
+                                    Navigator.pop(context);
+                                    context.go(AppRoutes.homeRoute);
+                                  },
                                 ),
                               ],
                             ),

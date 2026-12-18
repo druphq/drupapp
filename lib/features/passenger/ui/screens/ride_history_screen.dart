@@ -1,3 +1,5 @@
+import 'package:drup/features/ads/model/ad.dart';
+import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
@@ -260,6 +262,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
             emptyTitle: emptyConfig.title,
             emptySubtitle: emptyConfig.subtitle,
             onRefresh: onRefresh,
+            showAdWhenEmpty: !isDelivery,
           ),
         ),
       ],
@@ -273,6 +276,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
     required String emptyTitle,
     required String emptySubtitle,
     required Future<void> Function() onRefresh,
+    bool showAdWhenEmpty = false,
   }) {
     final height = MediaQuery.of(context).size.height;
 
@@ -295,6 +299,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
       emptyTitle: emptyTitle,
       emptySubtitle: emptySubtitle,
       onRefresh: onRefresh,
+      showAdWhenEmpty: showAdWhenEmpty,
     );
   }
 
@@ -304,6 +309,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
     required String emptyTitle,
     required String emptySubtitle,
     required Future<void> Function() onRefresh,
+    bool showAdWhenEmpty = false,
   }) {
     final height = MediaQuery.of(context).size.height;
     if (rides.isEmpty) {
@@ -330,6 +336,12 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
                   color: AppColors.textLight,
                 ),
               ),
+              // Ad slot (spec 0010): Rides tab only, below the empty message.
+              if (showAdWhenEmpty)
+                const AdSlot(
+                  placement: AdPlacement.ridesEmpty,
+                  padding: EdgeInsets.fromLTRB(16, 24, 16, 0),
+                ),
             ],
           ),
         ),

@@ -1,4 +1,6 @@
 import 'package:drup/core/animation/searching_ripple.dart';
+import 'package:drup/features/ads/model/ad.dart';
+import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
@@ -80,6 +82,15 @@ class SearchRideWidget extends StatelessWidget {
                 size: 180,
                 primaryColor: AppColors.accent, // teal-ish outer rings
               ),
+            ),
+            // Ad slot (spec 0010): only while searching, takes no space
+            // unless a banner has loaded. Links open in the in app browser,
+            // but a screen action would leave a live search, so it does
+            // nothing here.
+            const AdSlot(
+              placement: AdPlacement.findingDriver,
+              padding: EdgeInsets.only(top: 8),
+              screenActions: false,
             ),
             Gap(MediaQuery.of(context).size.height * 0.06),
           ],

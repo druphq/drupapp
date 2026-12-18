@@ -1,3 +1,5 @@
+import 'package:drup/features/ads/model/ad.dart';
+import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/features/drivers/ui/widgets/accepted_rides_sheet.dart';
 import 'package:drup/features/drivers/ui/widgets/driver_app_drawer.dart';
 import 'package:drup/features/drivers/ui/widgets/incoming_ride_popup.dart';
@@ -17,9 +19,19 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../provider/driver_notifier.dart';
+import '../../../passenger/model/location_model.dart';
 import '../../../../core/utils/map_helper.dart';
 import '../../../../data/services/location_service.dart';
 import '../../../../di/providers.dart';
+
+/// The waiting card carries an ad only while the driver is online with
+/// nothing waiting, accepted or under way, and drops it the moment a request
+/// arrives (spec 0010, AC-11).
+bool showDriverWaitingAd(DriverState state) =>
+    state.isOnline &&
+    state.activeRide == null &&
+    state.nearbyRides.isEmpty &&
+    state.acceptedRides.isEmpty;
 
 class DriverHomeScreen extends ConsumerStatefulWidget {
   const DriverHomeScreen({super.key});
@@ -443,6 +455,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     final nearbyRides = driverState.nearbyRides;
     final acceptedRides = driverState.acceptedRides;
     final loc = driverState.currentLocation;
+    final showWaitingAd = showDriverWaitingAd(driverState);
 
     // Center on driver once location arrives (if map was ready first)
     if (!_hasCenteredOnDriver && loc != null) {
@@ -486,26 +499,14 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               ),
 
             // ── My-location FAB ──
-            Positioned(
-              right: 16,
-              bottom: activeRide != null ? 240 : 100,
-              child: FloatingActionButton.small(
-                heroTag: 'myLoc',
-                backgroundColor: Colors.white,
-                onPressed: () {
-                  if (loc != null && _mapController != null) {
-                    _mapController!.animateCamera(
-                      CameraUpdate.newLatLng(loc.latLng),
-                    );
-                  }
-                },
-                child: const Icon(
-                  Icons.my_location,
-                  color: AppColors.textPrimary,
-                  size: 20,
-                ),
+            // While the waiting card may carry an ad, it rides on top of the
+            // card instead, so a banner growing the card never covers it.
+            if (!showWaitingAd)
+              Positioned(
+                right: 16,
+                bottom: activeRide != null ? 240 : 100,
+                child: _buildMyLocationFab(loc),
               ),
-            ),
 
             // ── Accepted-rides FAB (only when we have queued rides) ──
             if (isOnline && activeRide == null && acceptedRides.isNotEmpty)
@@ -521,7 +522,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
             else if (activeRide != null)
               _buildActiveRideCard(activeRide)
             else
-              _buildWaitingIndicator(nearbyRides.length),
+              _buildWaitingIndicator(
+                nearbyRides.length,
+                showAd: showWaitingAd,
+                fab: showWaitingAd ? _buildMyLocationFab(loc) : null,
+              ),
           ],
         ),
       ),
@@ -782,87 +787,139 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   // Waiting indicator (online but no rides)
   // ---------------------------------------------------------------------------
 
+  Widget _buildMyLocationFab(LocationModel? loc) {
+    return FloatingActionButton.small(
+      heroTag: 'myLoc',
+      backgroundColor: Colors.white,
+      onPressed: () {
+        if (loc != null && _mapController != null) {
+          _mapController!.animateCamera(CameraUpdate.newLatLng(loc.latLng));
+        }
+      },
+      child: const Icon(
+        Icons.my_location,
+        color: AppColors.textPrimary,
+        size: 20,
+      ),
+    );
+  }
+
   /// Pop-ups close after 30 seconds, but the request stays open until a driver
   /// takes it. With requests waiting, this card counts them and opens the full
   /// list, so a missed pop-up is never lost.
-  Widget _buildWaitingIndicator(int waiting) {
+  Widget _buildWaitingIndicator(
+    int waiting, {
+    required bool showAd,
+    Widget? fab,
+  }) {
     final hasRequests = waiting > 0;
     return Positioned(
       left: 16,
       right: 16,
       bottom: 0,
       child: SafeArea(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: hasRequests
-              ? () => context.push(AppRoutes.driverRideRequestsRoute)
-              : null,
-          child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(Corners.c20),
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (fab != null) ...[fab, const Gap(12)],
+            _buildWaitingCard(
+              waiting,
+              hasRequests: hasRequests,
+              showAd: showAd,
             ),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.10),
-                blurRadius: 12,
-                offset: const Offset(0, -2),
-              ),
-            ],
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: AppColors.accent.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  Icons.explore_outlined,
-                  color: AppColors.accent,
-                  size: 22,
-                ),
-              ),
-              const Gap(14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      hasRequests
-                          ? '$waiting ride request${waiting == 1 ? '' : 's'} waiting'
-                          : 'Nearby rides will show here',
-                      style: TextStyles.t1.copyWith(
-                        fontSize: FontSizes.s16,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Gap(2),
-                    Text(
-                      hasRequests
-                          ? 'Tap to see them all'
-                          : 'You\'ll be notified when a request comes in.',
-                      style: TextStyles.t2.copyWith(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (hasRequests)
-                const Icon(
-                  Icons.chevron_right,
-                  color: AppColors.textSecondary,
-                ),
-            ],
-          ),
+          ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildWaitingCard(
+    int waiting, {
+    required bool hasRequests,
+    required bool showAd,
+  }) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: hasRequests
+          ? () => context.push(AppRoutes.driverRideRequestsRoute)
+          : null,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: const BorderRadius.vertical(
+            top: Radius.circular(Corners.c20),
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.10),
+              blurRadius: 12,
+              offset: const Offset(0, -2),
+            ),
+          ],
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Ad slot (spec 0010): only while waiting with nothing to do.
+            if (showAd)
+              const AdSlot(
+                placement: AdPlacement.driverWaiting,
+                padding: EdgeInsets.only(bottom: 12),
+              ),
+            Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.accent.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    Icons.explore_outlined,
+                    color: AppColors.accent,
+                    size: 22,
+                  ),
+                ),
+                const Gap(14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        hasRequests
+                            ? '$waiting ride request${waiting == 1 ? '' : 's'} waiting'
+                            : 'Nearby rides will show here',
+                        style: TextStyles.t1.copyWith(
+                          fontSize: FontSizes.s16,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const Gap(2),
+                      Text(
+                        hasRequests
+                            ? 'Tap to see them all'
+                            : 'You\'ll be notified when a request comes in.',
+                        style: TextStyles.t2.copyWith(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (hasRequests)
+                  const Icon(
+                    Icons.chevron_right,
+                    color: AppColors.textSecondary,
+                  ),
+              ],
+            ),
+          ],
         ),
       ),
     );

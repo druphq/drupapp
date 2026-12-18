@@ -46,6 +46,11 @@
     </application>
    
     <queries>
+        <!-- Ad links open in the in app browser (url_launcher, spec 0010). -->
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>

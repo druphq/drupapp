@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import '../../../../di/notifiers.dart';
+import '../../../ads/provider/ads_notifier.dart';
 import '../../../auth/provider/auth_notifier.dart';
 import '../../../drivers/provider/driver_notifier.dart';
 
@@ -388,16 +389,6 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       if (!success) {
         throw Exception(error ?? 'Failed to delete account');
       }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Account deleted successfully'),
-            backgroundColor: AppColors.success,
-          ),
-        );
-        context.go(AppRoutes.loginRoute);
-      }
     } catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
@@ -408,6 +399,22 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           ),
         );
       }
+      return;
+    }
+
+    // The account is gone. Deleting skips the normal sign out, so drop this
+    // person's ads here, outside the try: nothing after this point may report
+    // the deletion as failed.
+    ref.read(adsProvider.notifier).forgetSession();
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Account deleted successfully'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+      context.go(AppRoutes.loginRoute);
     }
   }
 }

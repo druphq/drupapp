@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../ads/provider/ads_notifier.dart';
 import '../../../di/providers.dart';
 import '../../../network/api_exceptions.dart' show plainErrorMessage;
 import '../../../network/socket_models.dart';
@@ -238,6 +239,8 @@ class DriverNotifier extends StateNotifier<DriverState> {
           isOnline: data.driverProfile?.isOnline ?? false,
           isLoading: false,
         );
+        // The new token sees the other mode's ads (spec 0010, AC-10).
+        ref.read(adsProvider.notifier).onModeSwitched(data.user.activeRole);
         return true;
       }
 

@@ -1,4 +1,6 @@
 import 'package:drup/di/notifiers.dart';
+import 'package:drup/features/ads/model/ad.dart';
+import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_colors.dart';
@@ -70,6 +72,12 @@ class HomeContentWidget extends ConsumerWidget {
                 ),
               ],
             ),
+          ),
+
+          // Ad slot (spec 0010): takes no space unless a banner has loaded.
+          const AdSlot(
+            placement: AdPlacement.home,
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 0),
           ),
 
           // HorizontalListWidget(

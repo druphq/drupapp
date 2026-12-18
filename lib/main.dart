@@ -15,6 +15,8 @@ import 'features/auth/provider/auth_notifier.dart';
 import 'features/drivers/provider/driver_notifier.dart';
 import 'theme/app_theme.dart';
 import 'router/app_router.dart';
+import 'features/ads/provider/ad_events.dart';
+import 'features/ads/provider/ads_notifier.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -66,10 +68,22 @@ class DrupApp extends ConsumerStatefulWidget {
 class _DrupAppState extends ConsumerState<DrupApp> {
   StreamSubscription<String>? _tokenRefresh;
 
+  /// Back in the foreground: refetch ads if the cache is 15 minutes old
+  /// (spec 0010, AC-10). Into the background: send waiting ad views and taps.
+  late final AppLifecycleListener _lifecycle;
+
   @override
   void initState() {
     super.initState();
-    PushNotifications.init(open: (route) => ref.read(routerProvider).push(route));
+    PushNotifications.init(
+      open: (route) => ref.read(routerProvider).push(route),
+    );
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.read(adsProvider.notifier).refreshIfStale(),
+      // Going to the background: send the waiting ad views and taps
+      // (spec 0010, AC-18).
+      onHide: () => ref.read(adEventsProvider).flush(),
+    );
 
     // Firebase can replace the push token at any time. Send the new one, or
     // pushes stop reaching this phone until the next sign in.
@@ -90,12 +104,16 @@ class _DrupAppState extends ConsumerState<DrupApp> {
   @override
   void dispose() {
     _tokenRefresh?.cancel();
+    _lifecycle.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final router = ref.watch(routerProvider);
+    // Start the ads cache with the app, so it fetches as soon as a signed in
+    // session exists (spec 0010, AC-10). Slots read it; nothing rebuilds here.
+    ref.listen(adsProvider, (_, _) {});
 
     return MaterialApp.router(
       title: 'Drup',

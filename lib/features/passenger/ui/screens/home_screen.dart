@@ -1,4 +1,5 @@
 import 'package:drup/di/notifiers.dart';
+import 'package:drup/features/ads/ui/ad_actions.dart';
 import 'package:drup/features/passenger/ui/widgets/location_dot_widget.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/router/app_routes.dart';
@@ -71,6 +72,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _pinTranslation = Tween<double>(begin: 0, end: -16).animate(
       CurvedAnimation(parent: _pinAnimController, curve: Curves.easeOut),
     );
+
+    // An ad tapped before home was built may have left a request here.
+    _runPendingHomeAction();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeLocation();
@@ -440,6 +444,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   Widget build(BuildContext context) {
     final rideState = ref.watch(rideNotifierProvider);
+    // An ad can ask home to open its schedule sheet (spec 0010, AC-14).
+    ref.listen<String?>(pendingHomeActionProvider, (_, next) {
+      if (next != null) _runPendingHomeAction();
+    });
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -670,6 +678,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         ),
       ),
     );
+  }
+
+  /// Runs and clears a one time request left for home, such as an ad's
+  /// schedule action. Called after a frame, never during build.
+  void _runPendingHomeAction() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (takePendingHomeAction(ref) == AdScreen.schedule) {
+        _scheduleRideBottomsheet();
+      }
+    });
   }
 
   void _scheduleRideBottomsheet() {

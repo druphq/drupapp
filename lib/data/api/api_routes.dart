@@ -10,6 +10,10 @@ class ApiRoutes {
   static const String refreshToken = '/auth/user/refresh-token';
   static const String logout = '/auth/user/logout';
 
+  // ============== ADS (spec 0010) ==============
+  static const String ads = '/ads';
+  static const String adEvents = '/ads/events';
+
   // ============== USER ROUTES ==============
   static const String userProfile = '/users/profile';
   static const String updateProfile = '/users/profile';
