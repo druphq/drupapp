@@ -521,7 +521,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
             else if (activeRide != null)
               _buildActiveRideCard(activeRide)
             else
-              _buildWaitingIndicator(),
+              _buildWaitingIndicator(nearbyRides.length),
           ],
         ),
       ),
@@ -782,13 +782,22 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   // Waiting indicator (online but no rides)
   // ---------------------------------------------------------------------------
 
-  Widget _buildWaitingIndicator() {
+  /// Pop-ups close after 30 seconds, but the request stays open until a driver
+  /// takes it. With requests waiting, this card counts them and opens the full
+  /// list, so a missed pop-up is never lost.
+  Widget _buildWaitingIndicator(int waiting) {
+    final hasRequests = waiting > 0;
     return Positioned(
       left: 16,
       right: 16,
       bottom: 0,
       child: SafeArea(
-        child: Container(
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: hasRequests
+              ? () => context.push(AppRoutes.driverRideRequestsRoute)
+              : null,
+          child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
           decoration: BoxDecoration(
             color: Colors.white,
@@ -825,7 +834,9 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      'Nearby rides will show here',
+                      hasRequests
+                          ? '$waiting ride request${waiting == 1 ? '' : 's'} waiting'
+                          : 'Nearby rides will show here',
                       style: TextStyles.t1.copyWith(
                         fontSize: FontSizes.s16,
                         fontWeight: FontWeight.w600,
@@ -833,7 +844,9 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                     ),
                     const Gap(2),
                     Text(
-                      'You\'ll be notified when a request comes in.',
+                      hasRequests
+                          ? 'Tap to see them all'
+                          : 'You\'ll be notified when a request comes in.',
                       style: TextStyles.t2.copyWith(
                         fontSize: 12,
                         color: AppColors.textSecondary,
@@ -842,8 +855,14 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   ],
                 ),
               ),
+              if (hasRequests)
+                const Icon(
+                  Icons.chevron_right,
+                  color: AppColors.textSecondary,
+                ),
             ],
           ),
+        ),
         ),
       ),
     );

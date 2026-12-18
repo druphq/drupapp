@@ -125,9 +125,15 @@ class RideNewEvent {
       pickup: SocketLocation.fromJson(json['pickup'] as Map<String, dynamic>),
       dropoff: SocketLocation.fromJson(json['dropoff'] as Map<String, dynamic>),
       vehicleType: json['vehicleType'] as String,
-      fare: RideNewFare.fromJson(json['fare'] as Map<String, dynamic>),
-      estimatedDistance: json['estimatedDistance'] as int,
-      estimatedDuration: json['estimatedDuration'] as int,
+      // The server sends `estimatedFare`, not a `fare` object. Requiring `fare`
+      // made every live request fail to parse and get dropped.
+      fare: json['fare'] is Map
+          ? RideNewFare.fromJson(Map<String, dynamic>.from(json['fare'] as Map))
+          : RideNewFare(
+              totalFare: (json['estimatedFare'] as num?)?.toDouble() ?? 0,
+            ),
+      estimatedDistance: (json['estimatedDistance'] as num?)?.round() ?? 0,
+      estimatedDuration: (json['estimatedDuration'] as num?)?.round() ?? 0,
       isScheduled: json['isScheduled'] as bool? ?? false,
       package: json['package'] != null
           ? RideNewPackage.fromJson(json['package'] as Map<String, dynamic>)
