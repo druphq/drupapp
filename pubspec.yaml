@@ -33,12 +33,12 @@ dependencies:
   flutter_dotenv: ^5.1.0
   
   # Firebase
-  firebase_core: ^4.2.1
-  firebase_auth: ^6.1.2
-  cloud_firestore: ^6.1.0
-  firebase_storage: ^13.0.4
-  cloud_functions: ^6.0.4
-  firebase_messaging: ^16.0.4
+  firebase_core: ^4.15.2
+  firebase_auth: ^6.7.1
+  cloud_firestore: ^6.10.2
+  firebase_storage: ^13.6.1
+  cloud_functions: ^6.5.1
+  firebase_messaging: ^16.7.1
   google_sign_in: ^6.2.1
   gap: ^3.0.1
   the_validator: ^2.0.0
