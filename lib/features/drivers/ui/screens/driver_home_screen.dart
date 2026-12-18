@@ -13,6 +13,7 @@ import 'package:drup/utils/convert_util.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
+import 'package:drup/features/drivers/model/ride_status_label.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
@@ -984,15 +985,16 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       case 'accepted':
         statusLabel = 'Head to pickup';
         break;
+      case 'driver_arriving':
       case 'arrived':
-        statusLabel = 'Waiting for passenger';
+        statusLabel = isDelivery ? 'Pick up the package' : 'Waiting for passenger';
         break;
       case 'in_progress':
       case 'picked_up':
-        statusLabel = 'Trip in progress';
+        statusLabel = isDelivery ? 'Delivering package' : 'Trip in progress';
         break;
       default:
-        statusLabel = status.capitalizeFirstChar();
+        statusLabel = driverRideStatusLabel(status);
     }
 
     return Positioned(

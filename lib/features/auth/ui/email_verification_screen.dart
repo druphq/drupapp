@@ -4,6 +4,7 @@ import 'package:drup/features/passenger/model/user.dart';
 import 'package:drup/di/providers.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
+import 'package:drup/network/api_exceptions.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -78,7 +79,7 @@ class _EmailVerificationScreenState
       }
     } catch (e) {
       if (mounted) {
-        _showError('Error: ${e.toString()}');
+        _showError(plainErrorMessage(e));
       }
     } finally {
       if (mounted) {
@@ -108,7 +109,7 @@ class _EmailVerificationScreenState
       }
     } catch (e) {
       if (mounted) {
-        _showError('Error: ${e.toString()}');
+        _showError(plainErrorMessage(e));
       }
     } finally {
       if (mounted) {

@@ -2,7 +2,9 @@ import 'dart:io';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
+import 'package:drup/router/app_routes.dart';
 import 'package:drup/theme/app_style.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
@@ -175,14 +177,7 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
                             size: 20,
                           )
                         : TextButton(
-                            onPressed: () {
-                              // TODO: Send verification email
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text('Verification email sent!'),
-                                ),
-                              );
-                            },
+                            onPressed: _sendVerificationEmail,
                             child: Text(
                               'Verify',
                               style: TextStyles.t2.copyWith(
@@ -336,37 +331,94 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
     setState(() => _pickedPhoto = File(picked.path));
   }
 
+  void _showResult(String message, {required bool ok}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: ok ? context.colors.success : context.colors.error,
+      ),
+    );
+  }
+
+  /// Ask the server to email a new code, then open the screen to enter it.
+  Future<void> _sendVerificationEmail() async {
+    final email = _emailController.text.trim();
+    if (email.isEmpty) {
+      _showResult('Please add your email first.', ok: false);
+      return;
+    }
+    final notifier = ref.read(userNotifierProvider.notifier);
+    final sent = await notifier.resendEmailVerification();
+    if (!mounted) return;
+    if (sent) {
+      _showResult('We sent a code to $email.', ok: true);
+      context.push(AppRoutes.emailVerificationRoute, extra: {'email': email});
+    } else {
+      _showResult(
+        ref.read(userNotifierProvider).errorMessage ??
+            "We couldn't send the code. Please try again.",
+        ok: false,
+      );
+    }
+  }
+
   Future<void> _saveChanges() async {
-    setState(() => _isEditing = false);
+    final notifier = ref.read(userNotifierProvider.notifier);
+    final user = ref.read(userNotifierProvider).user;
+    final firstName = _firstNameController.text.trim();
+    final lastName = _lastNameController.text.trim();
+    final email = _emailController.text.trim();
 
-    // Check if running as a driver — upload photo via driver notifier
-    final isDriver = ref.read(isDriverProvider);
-
-    if (_pickedPhoto != null && isDriver) {
-      setState(() => _isUploadingPhoto = true);
-      final success = await ref
-          .read(driverNotifierProvider.notifier)
-          .uploadProfilePhoto(_pickedPhoto!);
-      setState(() => _isUploadingPhoto = false);
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              success ? 'Profile photo updated!' : 'Failed to upload photo',
-            ),
-            backgroundColor: success ? context.colors.success : context.colors.warning,
-          ),
-        );
-      }
-      _pickedPhoto = null;
+    final detailsChanged =
+        firstName != (user?.firstName ?? '') ||
+        lastName != (user?.lastName ?? '') ||
+        email != (user?.email ?? '');
+    if (!detailsChanged && _pickedPhoto == null) {
+      setState(() => _isEditing = false);
       return;
     }
 
-    if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile updated successfully!')),
+    setState(() => _isUploadingPhoto = true);
+    var ok = true;
+    String? problem;
+
+    if (detailsChanged) {
+      ok = await notifier.updateProfileInfo(
+        firstName: firstName,
+        lastName: lastName,
+        email: email.isEmpty ? null : email,
       );
+      if (!ok) problem = ref.read(userNotifierProvider).errorMessage;
     }
+
+    // Drivers keep their photo on the driver profile
+    if (ok && _pickedPhoto != null) {
+      final isDriver = ref.read(isDriverProvider);
+      ok = isDriver
+          ? await ref
+                .read(driverNotifierProvider.notifier)
+                .uploadProfilePhoto(_pickedPhoto!)
+          : await notifier.uploadPhoto(_pickedPhoto!);
+      if (!ok) {
+        problem = isDriver
+            ? ref.read(driverNotifierProvider).errorMessage
+            : ref.read(userNotifierProvider).errorMessage;
+      }
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _isUploadingPhoto = false;
+      // Stay in edit mode after a failure so nothing typed is lost
+      _isEditing = !ok;
+      if (ok) _pickedPhoto = null;
+    });
+    _showResult(
+      ok
+          ? 'Your profile has been updated.'
+          : problem ?? "We couldn't save your changes. Please try again.",
+      ok: ok,
+    );
   }
 }

@@ -4,18 +4,41 @@ import 'package:drup/data/api/api_routes.dart';
 import 'package:flutter/foundation.dart';
 import 'package:drup/core/cache/cache_manager.dart';
 
-/// Interceptor that handles token refresh when receiving 401 responses
+/// What happened when asking the server for a new access token.
+enum RefreshOutcome {
+  /// A new token was issued and stored.
+  refreshed,
+
+  /// The server answered 401/403 (or there is no refresh token): the session
+  /// is over.
+  rejected,
+
+  /// No usable answer (timeout, no connection, server fault): the session may
+  /// still be fine, so nothing is cleared.
+  failed,
+}
+
+/// Interceptor that handles token refresh when receiving 401 responses.
+///
+/// Tokens are cleared, and [onTokenExpired] called, only when the refresh call
+/// itself is answered with 401 or 403. A timeout or lost connection keeps the
+/// tokens and fails just that request.
 class RefreshTokenInterceptor extends Interceptor {
   final Dio _dio;
   final CacheManager _cacheManager;
   final String _baseUrl;
   final VoidCallback? onTokenExpired;
+  final Dio Function()? _refreshDioFactory;
 
   /// Storage keys for tokens
   static const String accessTokenKey = 'access_token';
   static const String refreshTokenKey = 'refresh_token';
 
-  /// Completer to coordinate token refresh across multiple requests
+  /// Marks a request that was already retried with a new token, so a second
+  /// 401 on it does not start another refresh.
+  static const String _retriedKey = 'authRetried';
+
+  /// Shared by every request that hits 401 while one refresh is running.
   Completer<String?>? _refreshCompleter;
 
   RefreshTokenInterceptor({
@@ -23,238 +46,120 @@ class RefreshTokenInterceptor extends Interceptor {
     required String baseUrl,
     CacheManager? cacheManager,
     this.onTokenExpired,
+    Dio Function()? refreshDioFactory,
   }) : _dio = dio,
        _baseUrl = baseUrl,
-       _cacheManager = cacheManager ?? CacheManager.instance;
-
-  @override
-  void onResponse(Response response, ResponseInterceptorHandler handler) async {
-    // Handle 401 in response interceptor since validateStatus treats it as success
-    if (response.statusCode == 401) {
-      debugPrint('🚨 401 Unauthorized detected in response');
-
-      // Skip refresh for login/refresh endpoints to prevent infinite loops
-      if (_isAuthEndpoint(response.requestOptions.path)) {
-        return handler.next(response);
-      }
-
-      // If already refreshing, wait for it to complete
-      if (_refreshCompleter != null && !_refreshCompleter!.isCompleted) {
-        try {
-          debugPrint('⏳ Waiting for ongoing token refresh...');
-          final newToken = await _refreshCompleter!.future;
-          if (newToken != null) {
-            // Retry the original request with new token
-            final retryResponse = await _retryRequest(
-              response.requestOptions,
-              newToken,
-            );
-            return handler.resolve(retryResponse);
-          } else {
-            return handler.next(response);
-          }
-        } catch (e) {
-          return handler.next(response);
-        }
-      }
-
-      // Start token refresh
-      _refreshCompleter = Completer<String?>();
-
-      try {
-        debugPrint('🔄 Refreshing token due to 401 error...');
-        final newToken = await _refreshToken();
-
-        if (newToken != null) {
-          debugPrint('✅ Token refreshed successfully, retrying request...');
-          // Complete the completer for other waiting requests
-          if (!_refreshCompleter!.isCompleted) {
-            _refreshCompleter!.complete(newToken);
-          }
-
-          // Retry the original request with new token
-          final retryResponse = await _retryRequest(
-            response.requestOptions,
-            newToken,
-          );
-          handler.resolve(retryResponse);
-        } else {
-          debugPrint('❌ Token refresh failed');
-          // Complete the completer with null
-          if (!_refreshCompleter!.isCompleted) {
-            _refreshCompleter!.complete(null);
-          }
-
-          // Token refresh failed - user needs to re-authenticate
-          _handleTokenExpired();
-          handler.next(response);
-        }
-      } catch (e) {
-        debugPrint('❌ Token refresh error: $e');
-
-        // Complete the completer with error
-        if (!_refreshCompleter!.isCompleted) {
-          _refreshCompleter!.completeError(e);
-        }
-
-        _handleTokenExpired();
-        handler.next(response);
-      } finally {
-        // Reset the completer after a short delay
-        Future.delayed(const Duration(milliseconds: 100), () {
-          _refreshCompleter = null;
-        });
-      }
-      return;
-    }
-    handler.next(response);
-  }
+       _cacheManager = cacheManager ?? CacheManager.instance,
+       _refreshDioFactory = refreshDioFactory;
 
   @override
   void onError(DioException err, ErrorInterceptorHandler handler) async {
-    debugPrint(
-      '🔍 RefreshTokenInterceptor.onError called with status: ${err.response?.statusCode}',
-    );
-
-    // Only handle 401 Unauthorized errors
-    if (err.response?.statusCode != 401) {
+    if (err.response?.statusCode != 401 ||
+        _isAuthEndpoint(err.requestOptions.path) ||
+        err.requestOptions.extra[_retriedKey] == true) {
       return handler.next(err);
     }
 
-    // Skip refresh for login/refresh endpoints to prevent infinite loops
-    if (_isAuthEndpoint(err.requestOptions.path)) {
-      return handler.next(err);
+    // A refresh is already running: wait for its answer.
+    final running = _refreshCompleter;
+    if (running != null && !running.isCompleted) {
+      final token = await running.future;
+      if (token == null) return handler.next(err);
+      return _retry(err, token, handler);
     }
 
-    // If already refreshing, wait for it to complete
-    if (_refreshCompleter != null && !_refreshCompleter!.isCompleted) {
-      try {
-        debugPrint('⏳ Waiting for ongoing token refresh...');
-        final newToken = await _refreshCompleter!.future;
-        if (newToken != null) {
-          // Retry the original request with new token
-          final response = await _retryRequest(err.requestOptions, newToken);
-          return handler.resolve(response);
-        } else {
-          return handler.next(err);
-        }
-      } catch (e) {
-        return handler.next(err);
-      }
-    }
-
-    // Start token refresh
-    _refreshCompleter = Completer<String?>();
-
+    final completer = _refreshCompleter = Completer<String?>();
+    String? token;
     try {
-      debugPrint('🔄 Refreshing token due to 401 error...');
-      final newToken = await _refreshToken();
-
-      if (newToken != null) {
-        debugPrint('✅ Token refreshed successfully, retrying request...');
-        // Complete the completer for other waiting requests
-        if (!_refreshCompleter!.isCompleted) {
-          _refreshCompleter!.complete(newToken);
-        }
-
-        // Retry the original request with new token
-        final response = await _retryRequest(err.requestOptions, newToken);
-        handler.resolve(response);
-      } else {
-        debugPrint('❌ Token refresh failed');
-        // Complete the completer with null
-        if (!_refreshCompleter!.isCompleted) {
-          _refreshCompleter!.complete(null);
-        }
-
-        // Token refresh failed - user needs to re-authenticate
-        _handleTokenExpired();
-        handler.next(err);
+      final (outcome, newToken) = await _refreshToken();
+      switch (outcome) {
+        case RefreshOutcome.refreshed:
+          token = newToken;
+        case RefreshOutcome.rejected:
+          await _clearTokens();
+          onTokenExpired?.call();
+        case RefreshOutcome.failed:
+          break;
       }
-    } catch (e) {
-      debugPrint('❌ Token refresh error: $e');
-
-      // Complete the completer with error
-      if (!_refreshCompleter!.isCompleted) {
-        _refreshCompleter!.completeError(e);
-      }
-
-      _handleTokenExpired();
-      handler.next(err);
     } finally {
-      // Reset the completer after a short delay
-      Future.delayed(const Duration(milliseconds: 100), () {
-        _refreshCompleter = null;
-      });
+      completer.complete(token);
+      _refreshCompleter = null;
+    }
+
+    if (token == null) return handler.next(err);
+    return _retry(err, token, handler);
+  }
+
+  /// Send the original request again with the new token. Whatever it answers,
+  /// including another 4xx, goes back to the caller as that request's own
+  /// result; it never counts as a refresh failure.
+  Future<void> _retry(
+    DioException err,
+    String token,
+    ErrorInterceptorHandler handler,
+  ) async {
+    final options = err.requestOptions;
+    options.extra[_retriedKey] = true;
+    options.headers['Authorization'] = 'Bearer $token';
+    try {
+      handler.resolve(await _dio.fetch<dynamic>(options));
+    } on DioException catch (e) {
+      handler.next(e);
+    } catch (_) {
+      handler.next(err);
     }
   }
 
-  /// Refresh the access token using the refresh token
-  Future<String?> _refreshToken() async {
+  /// Ask the server for a new access token using the stored refresh token.
+  Future<(RefreshOutcome, String?)> _refreshToken() async {
     try {
       final refreshToken = await _cacheManager.getPref(refreshTokenKey);
 
       if (refreshToken == null || refreshToken.toString().isEmpty) {
         debugPrint('No refresh token available');
-        return null;
+        return (RefreshOutcome.rejected, null);
       }
 
       // Create a new Dio instance to avoid interceptor loops
-      final refreshDio = Dio(
-        BaseOptions(
-          baseUrl: _baseUrl,
-          connectTimeout: const Duration(seconds: 30),
-          receiveTimeout: const Duration(seconds: 30),
-        ),
-      );
+      final refreshDio =
+          _refreshDioFactory?.call() ??
+          Dio(
+            BaseOptions(
+              baseUrl: _baseUrl,
+              connectTimeout: const Duration(seconds: 30),
+              receiveTimeout: const Duration(seconds: 30),
+            ),
+          );
 
       final response = await refreshDio.post(
         ApiRoutes.refreshToken,
         data: {'refreshToken': refreshToken},
       );
 
-      if (response.statusCode == 200 && response.data != null) {
-        final responseData = response.data['data'] as Map<String, dynamic>?;
-        final newAccessToken = responseData?['token'] as String?;
-        final newRefreshToken = responseData?['refreshToken'] as String?;
+      final body = response.data;
+      final data = body is Map ? body['data'] : null;
+      final newAccessToken = data is Map ? data['token'] as String? : null;
+      final newRefreshToken =
+          data is Map ? data['refreshToken'] as String? : null;
 
-        if (newAccessToken != null) {
-          await _cacheManager.storePref(accessTokenKey, newAccessToken);
+      if (newAccessToken == null) return (RefreshOutcome.failed, null);
 
-          if (newRefreshToken != null) {
-            await _cacheManager.storePref(refreshTokenKey, newRefreshToken);
-          }
-
-          debugPrint('Token refreshed successfully');
-          return newAccessToken;
-        }
+      await _cacheManager.storePref(accessTokenKey, newAccessToken);
+      if (newRefreshToken != null) {
+        await _cacheManager.storePref(refreshTokenKey, newRefreshToken);
       }
-
-      return null;
+      return (RefreshOutcome.refreshed, newAccessToken);
+    } on DioException catch (e) {
+      final status = e.response?.statusCode;
+      debugPrint('Token refresh failed: ${e.type} $status');
+      if (status == 401 || status == 403) {
+        return (RefreshOutcome.rejected, null);
+      }
+      return (RefreshOutcome.failed, null);
     } catch (e) {
       debugPrint('Error refreshing token: $e');
-      return null;
+      return (RefreshOutcome.failed, null);
     }
-  }
-
-  /// Retry a request with a new token
-  Future<Response<dynamic>> _retryRequest(
-    RequestOptions requestOptions,
-    String newToken,
-  ) async {
-    // Clone the request options and update the token
-    final newOptions = requestOptions.copyWith(
-      headers: {...requestOptions.headers, 'Authorization': 'Bearer $newToken'},
-    );
-
-    // Use fetch to bypass interceptors and prevent loops
-    return _dio.fetch<dynamic>(newOptions);
-  }
-
-  /// Handle token expiration
-  void _handleTokenExpired() {
-    _clearTokens();
-    onTokenExpired?.call();
   }
 
   /// Clear stored tokens
@@ -263,10 +168,7 @@ class RefreshTokenInterceptor extends Interceptor {
     await _cacheManager.clearPref(refreshTokenKey);
   }
 
-  /// Check if the endpoint is an auth endpoint
-  bool _isAuthEndpoint(String path) {
-    return path.contains(ApiRoutes.refreshToken) ||
-        path.contains(ApiRoutes.refreshToken) ||
-        path.contains(ApiRoutes.signIn);
-  }
+  /// Sign in, code and refresh calls are never refreshed: a 401 there is the
+  /// answer, not an expired session.
+  bool _isAuthEndpoint(String path) => path.contains('/auth/');
 }

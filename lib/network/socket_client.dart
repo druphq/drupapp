@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:socket_io_client/socket_io_client.dart' as io;
@@ -11,9 +12,8 @@ import 'socket_models.dart';
 /// Singleton Socket.IO client for real-time ride / delivery events.
 ///
 /// Connects to the server's base URL (without the `/api/v1` suffix) and
-/// authenticates with the stored JWT. The [userType] controls which namespace
-/// (`/passenger` or `/driver`) the socket joins, so each side only receives
-/// the events it cares about.
+/// authenticates with the stored JWT. The server has one namespace and sends
+/// each person only their own events (it reads rider or driver from the token).
 class SocketClient {
   static SocketClient? _instance;
 
@@ -33,6 +33,7 @@ class SocketClient {
   final _deliveryCompletedController =
       StreamController<DeliveryCompletedEvent>.broadcast();
   final _connectionController = StreamController<bool>.broadcast();
+  final _rideUpdatedController = StreamController<String>.broadcast();
 
   // ── Public streams ─────────────────────────────────────────
   /// Emits new ride/delivery requests – only relevant for **drivers**.
@@ -56,6 +57,11 @@ class SocketClient {
   /// Emits when package is delivered – only relevant for **passengers**.
   Stream<DeliveryCompletedEvent> get onDeliveryCompleted =>
       _deliveryCompletedController.stream;
+
+  /// Emits a ride ID whenever the server says something changed on that ride
+  /// (matched, driver arrived, started, completed, cancelled, expired, package
+  /// picked up or delivered). Screens refetch the ride when they see their ID.
+  Stream<String> get onRideUpdated => _rideUpdatedController.stream;
 
   /// Emits `true` / `false` when the socket connects / disconnects.
   Stream<bool> get onConnectionChange => _connectionController.stream;
@@ -84,10 +90,9 @@ class SocketClient {
   // ── Connect ────────────────────────────────────────────────
   /// Opens the socket connection for the given [userType].
   ///
-  /// * **passenger** → connects to the `/passenger` namespace.
-  /// * **driver**    → connects to the `/driver` namespace.
-  ///
-  /// The auth token is read from [CacheManager] (`accessToken`).
+  /// The server has a single (default) namespace; it tells riders and drivers
+  /// apart by the token. The token is read from [CacheManager] at connect and
+  /// again before every reconnect, so a refreshed token is picked up.
   Future<void> connect({required UserType userType}) async {
     // Avoid double-connecting to the same role.
     if (_isConnected && _userType == userType) {
@@ -101,8 +106,7 @@ class SocketClient {
     _userType = userType;
 
     final token = await CacheManager.instance.getString('access_token');
-    final namespace = userType == UserType.driver ? '/driver' : '/passenger';
-    final url = '$_baseSocketUrl$namespace';
+    final url = _baseSocketUrl;
 
     debugPrint('SocketClient: connecting to $url');
 
@@ -115,6 +119,13 @@ class SocketClient {
           .setExtraHeaders({'Authorization': 'Bearer ${token ?? ''}'})
           .build(),
     );
+
+    // Read the token on every (re)connect, so a refreshed one is used.
+    _socket!.auth = (Function send) {
+      CacheManager.instance
+          .getString('access_token')
+          .then((latest) => send({'token': latest ?? ''}));
+    };
 
     _registerCoreListeners();
     _registerEventListeners();
@@ -173,13 +184,42 @@ class SocketClient {
     });
   }
 
+  /// Socket payloads arrive as untyped nested maps; the event parsers expect
+  /// plain JSON maps all the way down.
+  static Map<String, dynamic> _asJson(dynamic data) =>
+      Map<String, dynamic>.from(jsonDecode(jsonEncode(data)) as Map);
+
+  /// Ask to receive a ride's live updates (driver location, SOS). The server
+  /// lets in only the ride's own rider and driver.
+  void joinRide(String rideId) => emit('ride:join', rideId);
+
+  void leaveRide(String rideId) => emit('ride:leave', rideId);
+
   // ── Business event listeners ───────────────────────────────
   void _registerEventListeners() {
+    for (final event in const [
+      'ride:matched',
+      'ride:driver_arrived',
+      'ride:started',
+      'ride:completed',
+      'ride:cancelled',
+      'ride:expired',
+      'delivery:package_picked_up',
+      'delivery:completed',
+    ]) {
+      _socket!.on(event, (data) {
+        final rideId = data is Map
+            ? (data['rideId'] ?? data['deliveryId'])?.toString()
+            : null;
+        if (rideId != null) _rideUpdatedController.add(rideId);
+      });
+    }
+
     // Driver-side: incoming ride / delivery requests
     _socket!.on(SocketEvents.rideNew, (data) {
       try {
         final event = RideNewEvent.fromJson(
-          Map<String, dynamic>.from(data as Map),
+          _asJson(data),
         );
         debugPrint(
           'SocketClient: ride:new → ${event.rideNumber} (${event.rideType})',
@@ -194,7 +234,7 @@ class SocketClient {
     _socket!.on(SocketEvents.rideMatched, (data) {
       try {
         final event = RideMatchedEvent.fromJson(
-          Map<String, dynamic>.from(data as Map),
+          _asJson(data),
         );
         debugPrint(
           'SocketClient: ride:matched → ${event.rideNumber ?? event.rideId} '
@@ -210,7 +250,7 @@ class SocketClient {
     _socket!.on(SocketEvents.rideDriverArrived, (data) {
       try {
         final event = RideDriverArrivedEvent.fromJson(
-          Map<String, dynamic>.from(data as Map),
+          _asJson(data),
         );
         debugPrint('SocketClient: ride:driver_arrived → ${event.rideNumber}');
         _rideDriverArrivedController.add(event);
@@ -223,7 +263,7 @@ class SocketClient {
     _socket!.on(SocketEvents.rideCancelled, (data) {
       try {
         final event = RideCancelledEvent.fromJson(
-          Map<String, dynamic>.from(data as Map),
+          _asJson(data),
         );
         debugPrint('SocketClient: ride:cancelled → ${event.rideNumber}');
         _rideCancelledController.add(event);
@@ -236,7 +276,7 @@ class SocketClient {
     _socket!.on(SocketEvents.deliveryPackagePickedUp, (data) {
       try {
         final event = DeliveryPackagePickedUpEvent.fromJson(
-          Map<String, dynamic>.from(data as Map),
+          _asJson(data),
         );
         debugPrint(
           'SocketClient: delivery:package_picked_up → ${event.rideNumber}',
@@ -253,7 +293,7 @@ class SocketClient {
     _socket!.on(SocketEvents.deliveryCompleted, (data) {
       try {
         final event = DeliveryCompletedEvent.fromJson(
-          Map<String, dynamic>.from(data as Map),
+          _asJson(data),
         );
         debugPrint('SocketClient: delivery:completed → ${event.rideNumber}');
         _deliveryCompletedController.add(event);
@@ -273,6 +313,7 @@ class SocketClient {
     _rideCancelledController.close();
     _deliveryPickedUpController.close();
     _deliveryCompletedController.close();
+    _rideUpdatedController.close();
     _connectionController.close();
     _instance = null;
   }

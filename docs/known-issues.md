@@ -75,6 +75,190 @@ A living list of problems found in the app that are not fixed yet. Add new finds
 - **Where**: `ride_details_screen.dart` loads once. Home does not show an active trip either.
 - **Suggested fix**: listen for ride status socket events (or refresh on resume), and give the home screen an "ongoing trip" card that opens the ride status screen. Check this on the hosted server too, where pushes are on.
 
+## Code audit, 2026-12-18 (app and API)
+
+Found by reading the code (six reviewers, one per area) and **cross checked by a second model** (Claude Sonnet 5.5) that re-read the code and confirmed or rejected each claim. Rejected claims are left out. Tags:
+- **Proven**: reproduced on a local copy of the API (throwaway database, never the hosted server).
+- **Confirmed**: both models agree from the code.
+- **Partly**: only the part described here was confirmed.
+
+API paths are in `drup-api/src`, app paths in `drupapp/lib`.
+
+### Critical: fix first
+
+**A1. Anyone can sign in to any account knowing only its phone number** (Proven)
+- `POST /auth/driver/resend-otp` with `{phoneNumber, method: "email", email: "<attacker>"}` emails that number's sign in code to the attacker (`services/auth.service.js` `resendDriverOTP`: `const targetEmail = email || user.email`). `verifyDriverOTP` then issues tokens for the victim. Works for riders and drivers; reproduced locally up to reading the victim's driver profile and bank details.
+- Fix: never accept an email from the caller here; send only to the account's own verified email (or drop the email option).
+- **Fixed in drup-api (2026-12-18, not yet committed):** the code goes only to the account's own verified email; the caller's email is ignored. Test: `tests/regression/resendOtpEmail.test.js`. Rechecked on the local API.
+
+**A2. One live message with no data shuts the whole API down** (Proven)
+- Socket handlers destructure `data` without a guard (`services/socket.service.js`, e.g. `handleUserLocationUpdate`), and `server.js` exits on any uncaught error. Sending `42["user:location:update"]` from any signed in socket killed the local API (`UNCAUGHT EXCEPTION … TypeError`, exit code 1). Anyone can sign up, so anyone can take production offline repeatedly.
+- Fix: validate every socket payload (or wrap handlers in try/catch), and don't exit the process from socket handlers.
+- **Fixed in drup-api (2026-12-18, not yet committed):** every socket event goes through `listen()`, which logs a throwing or rejecting handler instead of letting it reach the exit handlers. Test: `tests/regression/socketGuard.test.js`. Rechecked on the local API: the same message is now logged and the server keeps running.
+
+**A3. Wallet top up can be credited again and again** (Confirmed; checked by hand)
+- The public `GET /payments/wallet/callback` (registered before `router.use(protect)`) calls `verifyWalletTopUp`, which credits `user.wallet.balance` whenever `verifyPayment` reports success, and that includes "already verified". Reloading the callback URL for a paid top up adds the money again each time.
+- Fix: credit inside the same atomic step that marks the payment completed (or skip if a credit with that reference exists).
+- **Fixed in drup-api (2026-12-18, not yet committed):** the wallet is credited in `updateEntityPaymentStatus` by one atomic write that skips a reference the wallet already holds. Test: `tests/regression/walletTopUpOnce.test.js`. Note: top ups can't start today at all (see A42), so this was not yet exploitable.
+
+**A4. Admin two factor sign in can be bypassed with the old admin login** (Confirmed)
+- Legacy `POST /auth/admin/login` checks only the password (no lockout, no TOTP) and stores a 365 day refresh token with `userType: 'admin'`. The new `POST /admin/auth/refresh-token` accepts any such token and returns a real admin access token. Needs an admin's password.
+- Fix: remove the legacy admin login and its refresh path.
+- **Fixed in drup-api (2026-12-18, not yet committed):** the `/auth/admin` routes are removed, the rider and driver refresh routes refuse admin tokens, and the admin refresh route refuses any token living longer than `ADMIN_REFRESH_EXPIRES_IN_HOURS` (old ones lived 365 days). Test: `tests/regression/adminLegacyLogin.test.js`.
+
+### High
+
+**A5. Riders signed in by text code never get push notifications** (Confirmed; checked by hand)
+- App sends `fcmToken` (`features/auth/repository/auth_repository.dart` verifyOtp); API reads only `deviceToken` (`controllers/auth/user.auth.controller.js`), and the validator drops the unknown field. Riders get no matched/arrived/started/completed pushes until Firebase rotates their token. Logout also never clears the server token (A27), so a shared phone can get someone else's pushes.
+- Fix: send `deviceToken`, and register the token after every sign in.
+- **Fixed in the app (2026-12-18, not yet committed):** sign in sends `deviceToken`, and the token is registered after every rider sign in and on relaunch. Clearing it at logout needs an API change (A43).
+
+**A6. Rides booked 5 to 60 minutes ahead can never be paid** (Confirmed; checked by hand)
+- `calculatePaymentDeadline` (`services/ride.service.js`) falls back to `scheduled − 1h`, which is already in the past, so payment is refused ("Payment deadline has passed") and the ride expires. Undoes the "book from 5 minutes ahead" change on the server side.
+- Fix: for short lead times, set the deadline to a few minutes before pickup (or now + N minutes, capped at pickup).
+- **Fixed in drup-api (2026-12-18, not yet committed):** the deadline never falls below 10 minutes from booking, or 2 minutes before pickup. Rechecked live: a ride 10 minutes out got an 8 minute window and could be paid.
+
+**A7. Any signed in user can watch any ride's live locations and every SOS alert** (Confirmed)
+- `socket.on('ride:join')` joins any room with no ownership check. Ride rooms carry `driver:location`, `user:location` and `sos:alert`; SOS also goes to room `ride:admin:support`, which anyone can join, while admin tokens can't connect at all, so no admin ever sees SOS. Spoofed `ride:cancelled` and locations can also be sent into a ride's room.
+- Fix: check the caller belongs to the ride before joining; send SOS to a real admin channel.
+- **Fixed in drup-api (2026-12-18, not yet committed):** `ride:join` checks the caller is the ride's rider, a sharing passenger or its driver; location and SOS only go to a joined ride; fake accept and cancel relays are gone. SOS (socket and REST) opens one urgent `safety_concern` ticket per ride, and drivers can now press SOS. Rechecked live: another rider was refused.
+
+**A8. Paid rides that can't be confirmed keep the money with no refund** (Confirmed)
+- `verifyPayment` marks the payment completed before confirming the ride. If the ride expired, was cancelled, or an older payment session gets paid late, the confirm throws; the webhook swallows it and returns 200. A double charge is possible when a superseded Paystack page is paid.
+- Fix: confirm and mark paid in one step; refund automatically when the ride can't be confirmed.
+- **Fixed in drup-api (2026-12-18, not yet committed):** a payment whose ride can no longer take it is refunded automatically (`services/refund.service.js`), once, back to where it came from.
+
+**A9. Cancelling a paid ride never refunds, and the cancellation fee is never charged** (Confirmed)
+- `cancelRideByUser` only records `cancellationFee`; no refund call anywhere outside the admin route. Admin cancel is the same.
+- Fix: refund (minus the fee) on cancel, automatically.
+- **Fixed in drup-api (2026-12-18, not yet committed):** rider, driver, no show and admin cancels refund automatically, keeping the cancellation fee when a driver was on the way. A refund that fails opens an urgent `refund_request` ticket.
+
+**A10. Top ups paid but never credited** (Confirmed)
+- Only the callback credits the wallet. If the webhook or `/payments/verify/:reference` completes the payment first, or the in app browser closes before the callback, the money is taken and the wallet stays empty.
+- Fix: credit in the shared completion step (same fix as A3).
+- **Fixed with A3 (2026-12-18, not yet committed):** the webhook and verify call now credit too.
+
+**A11. Delivery drivers are never paid, and the delivery code can be skipped** (Confirmed)
+- `deliverPackage` completes deliveries without crediting earnings; only `completeRide` pays. `completeRide` has no delivery check, the code is sent to drivers (`deliveryCode` isn't hidden), and the app has no pickup/deliver screens at all, so deliveries finish through the normal ride buttons without the recipient's code.
+- Fix: pay in `deliverPackage`, block `/complete` for deliveries, hide `deliveryCode`, and add pickup/deliver steps in the driver app.
+- **Fixed in both (2026-12-18, not yet committed):** `/complete` refuses deliveries, the driver is paid on handover, `deliveryCode` is removed from every answer to a driver, and the driver app has Picked up package, then Deliver package with a code dialog. Partner deliveries now pay drivers the same commission. Walked in the app on the local API: offer arrived live, Arrived, Picked up package, a wrong code got the plain message, the right code finished it and paid the driver ₦2,000 of ₦2,500. The walk caught a crash on Confirm in the code dialog (text fields disposed during the closing animation); fixed.
+
+**A12. Instant deliveries paid by wallet or saved card are never sent to drivers** (Confirmed)
+- These payment paths set the ride confirmed directly and skip `confirmDeliveryPayment`, so no driver is notified and the recipient gets no text. Scheduled rides are rescued by the background job; instant deliveries aren't.
+- Fix: route every payment method through the same confirm function.
+- **Fixed in drup-api (2026-12-18, not yet committed):** wallet and saved card payments go through the same confirm step as Paystack, and the wallet debit is one atomic write.
+
+**A13. Any 4xx error counts as success in the app** (Confirmed)
+- `network/dio_client.dart` treats every status below 500 as fine, and `_safeRequest` returns success, so about 25 call sites that check only `.success` act on errors. Examples: "OTP resent successfully" on a 400; delete account signs the user out on a 403/404/429 and says the account was deleted.
+- Fix: treat 4xx as failures in one place (`validateStatus` or `_safeRequest`).
+- **Fixed in the app (2026-12-18, not yet committed):** only 2xx is success; 4xx errors carry the server's plain words or a plain default.
+
+**A14. A failed token refresh, even a network blip, logs the user out without telling them** (Confirmed)
+- `refresh_token_interceptor.dart` returns null on any error (including timeouts) and wipes the tokens, but the router still thinks the user is signed in, so every screen fails until a cold restart.
+- Fix: only clear tokens on 401/403 from the refresh call, and sign out through the auth notifier so the router sends the user to login.
+- **Fixed in the app (2026-12-18, not yet committed):** tokens clear only when the refresh call answers 401 or 403; the person then lands on login with "Your session has ended. Please sign in again."
+
+**A15. Rider "Personal Info → Save" saves nothing** (Confirmed)
+- `personal_info_screen.dart` `_saveChanges` makes no API call for riders but shows "Profile updated successfully!"; the email "Verify" button is a TODO that says "Verification email sent!".
+- Fix: call `updateProfileInfo` / `uploadPhoto`, and wire Verify to `/users/email/resend-verification`.
+- **Fixed in the app (2026-12-18, not yet committed):** Save calls the profile and photo endpoints, and Verify sends the verification email.
+
+**A16. Driver can't start a ride after reopening it** (Confirmed)
+- `driver_ride_detail_screen.dart` shows Start only when status is `'arrived'`; the server's status is `'driver_arriving'`. It only works in the same visit because the screen sets `'arrived'` locally. The home card also shows "Driver_arriving".
+- Fix: use `driver_arriving`.
+- **Fixed in the app (2026-12-18, not yet committed):** Start shows for `driver_arriving`, and status labels are plain words.
+
+**A17. After relaunch a driver looks online but sends no location and gets no polling** (Confirmed)
+- Tracking and polling only start inside `toggleAvailability`; restoring `isOnline` from the server doesn't start them. Meanwhile the server keeps offering rides at the old location.
+- Fix: start tracking/polling whenever the restored state is online.
+- **Fixed in the app (2026-12-18, not yet committed):** a driver restored as online starts tracking, polling and the ride listener once.
+
+**A18. A ride the passenger cancelled stays on the driver's screen** (Partly)
+- `fetchActiveRide` uses `copyWith(activeRide: null)`, which keeps the old ride, so it can't be cleared; every action then fails with a generic message.
+- Fix: clear the active ride explicitly when the server returns none.
+- **Fixed in the app (2026-12-18, not yet committed):** an empty active ride clears the screen; a network error keeps the ride.
+
+**A19. Shared rides don't work in the app** (Confirmed)
+- Riders never join an existing shared ride: `joinRideId` is never sent and the seat icons count matching rides, not seats. Drivers: `_isShared` checks `'shared'` but the server uses `shared_2`/`shared_3`, so the shared passenger UI never shows and the plain Arrived call gets a 400.
+- Fix: send `joinRideId` for a chosen slot; compare ride types correctly.
+- **Fixed in the app (2026-12-18, not yet committed):** riders join the open shared ride closest in time (`joinRideId`), seat icons count seats, and the driver's shared screens use `shared_2`/`shared_3` with passenger status `waiting`.
+
+**A20. Live socket updates never work** (Confirmed)
+- `SocketClient.connect` is never called, and it targets `/driver` and `/passenger` namespaces the server doesn't have. Drivers rely on a 15 second poll and push; riders on push only.
+- Fix: connect to the default namespace after sign in and on role switch (and fix A7 first).
+- **Fixed in the app (2026-12-18, not yet committed):** the socket connects to the default namespace while signed in (`lib/network/socket_session.dart`), reconnects on role switch with a fresh token, parses server payloads, refreshes the rider's ride on live status events, and clears a driver's ride on a live cancel.
+
+**A42. Wallet top ups always fail before reaching Paystack** (Found while fixing A3)
+- `topUpWallet` saves the payment with `entityModel: 'User'`, but the Payment model only allows `Ride`, `Delivery`, `Cruise` and `Subscription` (`models/payment.model.js`), so `Payment.create` throws and no top up can start. This has been true since the first commit of both files.
+- Fix: add `'User'` to the `entityModel` list (the A3 guard already makes crediting safe), then walk a test top up end to end.
+- **Fixed in drup-api (2026-12-18, not yet committed):** `User` is allowed as a payment's entity. Rechecked live: a top up now opens the Paystack page. Walked end to end with Paystack's test checkout: the wallet was credited ₦1,500 once, and reloading the return page added nothing. The app has no screen to start a top up yet (A47).
+
+**A43. Signing out leaves the phone registered for the account's pushes** (Found while fixing A5)
+- `PATCH /users/device-token` refuses an empty token and logout takes only the refresh token, so the app can't clear it. A shared phone keeps getting the last person's pushes.
+- Fix: clear the device token in the logout service (or accept an empty token).
+
+**A44. A driver editing their name on Personal Info gets an error** (Found while fixing A15)
+- `PATCH /users/profile` is for the rider role only, and there's no driver equivalent for name and email.
+- Fix: allow the driver role on that route, or add a driver route.
+
+**A45. Short notice bookings promise matching "about 1 hour before pickup"** (Seen on the local API)
+- `bookRide`'s message says a driver is matched about an hour before pickup, which can't be true for a ride 10 minutes away.
+- Fix: word the message by lead time.
+
+**A46. The rider's map doesn't use live driver location yet** (Follow up to A20)
+- The socket and room are ready (`SocketClient.joinRide`), but the trip map doesn't listen for `driver:location`.
+- Fix: join the ride's room on the trip screen and move the driver marker from `driver:location`.
+
+**A47. The app has no way to top up the wallet** (Found on the app walk)
+- `RideNotifier.topUpWallet` and the repository call exist, but no screen calls them, so riders can only use a wallet that is already funded.
+- Fix: add a Top up action on the wallet or payments screen that opens the Paystack page in the in app browser, like ride payment.
+
+**A48. "Start" on the driver's Accepted Rides sheet only selects the ride** (Found on the app walk)
+- The button makes the ride the active one on the home card without telling the server anything, and for deliveries the wording suggests the trip begins.
+- Fix: label it "Open" or "Go to pickup", or open the ride detail directly.
+
+### Medium
+
+- **A21. Shared ride cancellations free or block drivers** (Confirmed): a joiner cancelling frees the host's driver mid trip; driver cancel on a host leaves joiners matched and blocks the driver from accepting. `services/ride.service.js` cancel paths.
+- **A22. Shared ride join skips checks** (Confirmed): join returns before `canUserBook`/overlap checks, allows self join and joining a joiner, uses the caller's time, and the seat count races. Cancelled joiners stay in `passengers` and can be revived by `pickUpPassenger`/`startRide`.
+- **A23. One matched future ride blocks drivers and riders** (Confirmed): `findActiveRideForDriver`/`canUserBook` count `matched`, so a ride days away blocks accepting or booking anything else.
+- **A24. `acceptRide` checks too little** (Confirmed): no vehicle type, notified list, distance or schedule check; arrived/start allowed long before pickup.
+- **A25. Reconnects silently drop live events** (Confirmed): `socket.service.js` deletes the user/driver map entry when the old socket disconnects, even if a new one already registered.
+- **A26. Wallet double spend and other read then write races** (Confirmed/Partly): wallet debit, `completeRide` (duplicate earnings entries on a double tap), cancel vs accept (driver left `isOnRide`), `rateRide` double count.
+- **A27. Logout doesn't clear the server push token** (Confirmed), see A5.
+- **A28. Push tapped while the app is closed loses its target** (Confirmed): splash `context.go` replaces the pushed route, or the login redirect wins while auth loads.
+- **A29. Push opened trip screen is mock data** (Confirmed): `ride_status_screen.dart` always says "Trip Started", falls back to a San Francisco map, and "Complete Trip" calls an in memory mock, not the API.
+- **A30. Times shown in UTC** (Partly): `createdAt`, `paymentDeadline`, payment dates are parsed without `toLocal()`; "pay before" is an hour early in Lagos. Scheduled pickup times are correct.
+- **A31. "Make Payment" shown on cancelled rides** (Confirmed): details screens check only `paymentStatus`; tapping fails.
+- **A32. Location picker crashes** (Partly): delivery picker does `currentLocation!.name` with location off; both live pickers use `_selectedPickupLocation!` when only text was typed, and keep a stale pickup after editing.
+- **A33. Searching sheet never ends on failure** (Confirmed), and stale fares carry over to the next route (Partly). `provider/ride_notifier.dart`.
+- **A34. Recipient phone with spaces or dashes fails with "Validation failed"** (Confirmed): normalise before sending.
+- **A35. Ride history** (Partly): errors become empty lists, only the first 20 rides load, expired rides show under Upcoming, and the Upcoming loader can stick on a parse error.
+- **A36. Slot price can differ from booked price** (Confirmed): available slots estimate ignores `scheduledTime`, so night surcharges differ.
+- **A37. Driver avatar logic inverted** (Confirmed): `driver_info_card.dart` shows an icon when there is a photo and `NetworkImage('')` when there isn't.
+- **A38. Driver app** (Confirmed unless noted): declined rides come back on the next poll; Passenger Mode leaves the driver online (Partly); GPS stream leaks, adding a listener per online toggle; passenger info lost after accept because the API doesn't populate `user`, and photos are objects passed to `NetworkImage` as text (Partly); reapply after rejection always fails (Partly); going online without location permission silently does nothing; delete account route `/drivers/account` doesn't exist.
+- **A39. Sign in hardening** (Confirmed/Partly): wrong code guesses never count (only a per IP limit); no per phone send cooldown (each send voids the last code, texts cost money); 30 day access and 365 day refresh tokens, no rotation; codes from `Math.random`, stored in plain text; admin 2FA failures not counted; driver status visible to anyone by phone number; codes written to logs if production runs with `SMS_LOG_ONLY` or no SMS keys.
+- **A40. Payment hardening** (Confirmed): `/payments/verify/:reference` returns anyone's payment including the card authorization code; saved card charge skips ownership and deadline checks; admin refunds can't refund wallet or cash payments and leave refunded rides running; webhook signature checked on re-serialised JSON; amount and currency never compared.
+- **A41. Account deletion leaves the driver side running** (Partly): driver stays online, rides and device token untouched.
+
+### Low
+
+- Tokens stored in plain SharedPreferences, Android backup on.
+- Upload size/type errors return 500 (`handleMulterError` never mounted).
+- `GET /drivers/rides` always 500 (missing service function; the app doesn't call it). Legacy `POST /rides/delivery` validator mismatches the model (app uses `/deliveries`).
+- Drivers never marked offline on disconnect; matching ignores stale locations.
+- Driver cancel reopens the ride without clearing cancel fields and re-offers it to the same driver.
+- Host rider sees co-passengers' phone numbers.
+- Driver vehicle form accepts years the server rejects; `setState` after `await` without `mounted` in several screens.
+- Driver ride detail map preview never renders (reads GeoJSON wrongly).
+- Home X clears map markers before the user confirms.
+- Recent locations survive logout.
+- Raw exception text in address search and delete account.
+- Payment method blank on receipts (`paymentMethod` vs `method`).
+- Messages screen is an empty stub.
+- Saved places would break `User.fromJson` (latitude nested under `coordinates`), latent.
+- Admin search builds regexes from raw input.
+
 ## Not checked yet in dark mode
 
 The 2026-12-18 walks covered sign in, booking, payment, the rider trip (through a push), and the full driver flow (request, accept, arrive, start, complete). Still not walked:

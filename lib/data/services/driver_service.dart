@@ -1108,16 +1108,15 @@ class DriverService {
   Future<ApiResponse<Map<String, dynamic>>> deliverPackage(
     String rideId, {
     required String code,
-    String? receivedBy,
+    required String receivedBy,
     String? photoUrl,
     String? signatureUrl,
     String? notes,
   }) async {
     try {
-      final data = <String, dynamic>{'code': code};
-      if (receivedBy != null) data['receivedBy'] = receivedBy;
-      if (photoUrl != null) data['photoUrl'] = photoUrl;
-      if (signatureUrl != null) data['signatureUrl'] = signatureUrl;
+      final data = <String, dynamic>{'code': code, 'receivedBy': receivedBy};
+      if (photoUrl != null) data['photo'] = photoUrl;
+      if (signatureUrl != null) data['signature'] = signatureUrl;
       if (notes != null) data['notes'] = notes;
 
       final response = await _apiService.post<Map<String, dynamic>>(

@@ -401,11 +401,14 @@ class RideCancelledEvent {
     required this.message,
   });
 
+  /// The server sends `{rideId, cancelledBy, reason}`; number and message are
+  /// optional so the event is never dropped for missing them.
   factory RideCancelledEvent.fromJson(Map<String, dynamic> json) {
     return RideCancelledEvent(
-      rideId: json['rideId'] as String,
-      rideNumber: json['rideNumber'] as String,
-      message: json['message'] as String,
+      rideId: json['rideId'].toString(),
+      rideNumber: json['rideNumber'] as String? ?? '',
+      message:
+          json['message'] as String? ?? 'The passenger cancelled this ride.',
     );
   }
 

@@ -7,11 +7,14 @@ import 'package:drup/utils/convert_util.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
+import 'package:drup/features/drivers/model/ride_kind.dart';
+import 'package:drup/features/drivers/model/ride_status_label.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:drup/theme/map_style.dart';
 
 /// Driver-side ride detail screen.
@@ -51,16 +54,23 @@ class _DriverRideDetailScreenState
   String get _rideId => (_ride['_id'] ?? _ride['id'] ?? '').toString();
 
   bool get _isDelivery =>
-      (_ride['rideType'] ?? _ride['ride_type'] ?? '')
-          .toString()
-          .toLowerCase() ==
-      'delivery';
+      isDeliveryRideType(_ride['rideType'] ?? _ride['ride_type']);
 
+  /// The server names shared rides `shared_2` and `shared_3`.
   bool get _isShared =>
-      (_ride['rideType'] ?? _ride['ride_type'] ?? '')
-          .toString()
-          .toLowerCase() ==
-      'shared';
+      isSharedRideType(_ride['rideType'] ?? _ride['ride_type']);
+
+  Map<String, dynamic>? get _recipient =>
+      _ride['recipient'] is Map
+      ? Map<String, dynamic>.from(_ride['recipient'] as Map)
+      : null;
+
+  String get _recipientName => (_recipient?['name'] ?? '').toString().trim();
+
+  String get _recipientPhone => (_recipient?['phone'] ?? '').toString().trim();
+
+  DeliveryStep get _deliveryStep =>
+      _isDelivery ? deliveryStepFor(_status) : DeliveryStep.none;
 
   Map<String, dynamic> get _pickup => _ride['pickup'] is Map
       ? _ride['pickup'] as Map<String, dynamic>
@@ -105,17 +115,21 @@ class _DriverRideDetailScreenState
   /// For shared rides, arrival is per-passenger (not ride-level).
   bool get _canArrive =>
       !_isShared &&
+      (!_isDelivery || _deliveryStep == DeliveryStep.arrive) &&
       (_status == 'matched' || _status == 'confirmed' || _status == 'accepted');
 
   /// For shared rides, start only when all passengers are picked up or no-show.
   bool get _canStart {
-    if (_status != 'arrived') return false;
+    // The server calls "driver is at the pickup" driver_arriving.
+    if (_isDelivery) return false; // a delivery starts at "Picked up package"
+    if (_status != 'driver_arriving') return false;
     if (_isShared) return _allPickedUp;
     return true;
   }
 
   /// For shared rides, complete only when all passengers are dropped off or no-show.
   bool get _canComplete {
+    if (_isDelivery) return false; // a delivery finishes with the code
     if (_status != 'in_progress' && _status != 'picked_up') return false;
     if (_isShared) return _allDroppedOff;
     return true;
@@ -182,6 +196,10 @@ class _DriverRideDetailScreenState
           const Gap(12),
           _buildPassengerCard(),
           const Gap(12),
+          if (_isDelivery && _recipient != null) ...[
+            _buildRecipientCard(),
+            const Gap(12),
+          ],
           if (_isShared) ...[_buildSharedPassengersCard(), const Gap(12)],
           if (_fare != null) ...[_buildFareCard(), const Gap(12)],
           _buildHelpCard(),
@@ -240,7 +258,7 @@ class _DriverRideDetailScreenState
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  _status.replaceAll('_', ' ').capitalizeFirstChar(),
+                  driverRideStatusLabel(_status),
                   style: TextStyles.t2.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -599,8 +617,10 @@ class _DriverRideDetailScreenState
                 final pId = (p['_id'] ?? p['id'] ?? p['passengerId'] ?? '')
                     .toString();
                 final pStatus = (p['status'] ?? '').toString().toLowerCase();
+                // The server nests the rider under `user`.
+                final u = p['user'] is Map ? p['user'] as Map : p;
                 final name =
-                    '${p['firstName'] ?? p['first_name'] ?? ''} ${p['lastName'] ?? p['last_name'] ?? ''}'
+                    '${u['firstName'] ?? u['first_name'] ?? ''} ${u['lastName'] ?? u['last_name'] ?? ''}'
                         .trim();
                 final pickup =
                     (p['pickup'] is Map
@@ -715,7 +735,11 @@ class _DriverRideDetailScreenState
   Widget _buildPassengerActions(String passengerId, String pStatus) {
     final actions = <Widget>[];
 
-    if (pStatus == 'confirmed' || pStatus == 'matched') {
+    // The server starts every passenger at `waiting`.
+    if (pStatus == 'waiting' ||
+        pStatus == 'driver_arriving' ||
+        pStatus == 'confirmed' ||
+        pStatus == 'matched') {
       actions.add(
         _miniAction(
           'Arrived',
@@ -774,7 +798,9 @@ class _DriverRideDetailScreenState
       borderRadius: BorderRadius.circular(8),
       onTap: _isActioning ? null : onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        constraints: const BoxConstraints(minHeight: 48),
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
           color: c.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(8),
@@ -827,6 +853,11 @@ class _DriverRideDetailScreenState
     if (mounted) {
       setState(() => _isActioning = false);
       if (success) {
+        // The first arrival moves the whole ride to "arrived at pickup".
+        final active = ref.read(driverNotifierProvider).activeRide;
+        if (active != null && active['status'] != null) {
+          setState(() => _ride['status'] = active['status']);
+        }
         _loadPassengersIfShared();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -970,6 +1001,20 @@ class _DriverRideDetailScreenState
                 context.colors.onAccent,
                 _handleArrived,
               ),
+            if (_deliveryStep == DeliveryStep.pickUp)
+              _actionButton(
+                'Picked up package',
+                context.colors.accent,
+                context.colors.onAccent,
+                _handlePickupPackage,
+              ),
+            if (_deliveryStep == DeliveryStep.deliver)
+              _actionButton(
+                'Deliver package',
+                context.colors.success,
+                context.colors.onAccent,
+                _handleDeliverPackage,
+              ),
             if (_canStart) ...[
               _actionButton(
                 'Start Ride',
@@ -1040,7 +1085,7 @@ class _DriverRideDetailScreenState
     setState(() => _isActioning = true);
     final notifier = ref.read(driverNotifierProvider.notifier);
     final success = await notifier.arrivedAtPickup(_rideId);
-    _handleResult(success, 'arrived');
+    _handleResult(success, 'driver_arriving');
   }
 
   Future<void> _handleStartRide() async {
@@ -1052,6 +1097,53 @@ class _DriverRideDetailScreenState
     final notifier = ref.read(driverNotifierProvider.notifier);
     final success = await notifier.startRide(_rideId, otp: otp);
     _handleResult(success, 'in_progress');
+  }
+
+  Future<void> _handlePickupPackage() async {
+    setState(() => _isActioning = true);
+    final notifier = ref.read(driverNotifierProvider.notifier);
+    final success = await notifier.pickupPackage(_rideId);
+    if (!success) {
+      _failWith(ref.read(driverNotifierProvider).errorMessage);
+      return;
+    }
+    _handleResult(true, 'in_progress', message: 'Package picked up. Head to the recipient.');
+  }
+
+  Future<void> _handleDeliverPackage() async {
+    final proof = await _showDeliveryDialog();
+    if (proof == null) return;
+
+    setState(() => _isActioning = true);
+    final notifier = ref.read(driverNotifierProvider.notifier);
+    final success = await notifier.deliverPackage(
+      _rideId,
+      code: proof.code,
+      receivedBy: proof.receivedBy,
+    );
+    if (!success) {
+      _failWith(ref.read(driverNotifierProvider).errorMessage);
+      return;
+    }
+    _handleResult(
+      true,
+      'completed',
+      message: 'Package delivered. Your earnings are in your wallet.',
+    );
+  }
+
+  void _failWith(String? message) {
+    if (!mounted) return;
+    setState(() => _isActioning = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          (message ?? '').isNotEmpty
+              ? message!
+              : 'Action failed. Please try again.',
+        ),
+      ),
+    );
   }
 
   Future<void> _handleComplete() async {
@@ -1107,7 +1199,7 @@ class _DriverRideDetailScreenState
     }
   }
 
-  void _handleResult(bool success, String newStatus) {
+  void _handleResult(bool success, String newStatus, {String? message}) {
     if (!mounted) return;
     setState(() {
       _isActioning = false;
@@ -1116,7 +1208,12 @@ class _DriverRideDetailScreenState
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Ride ${newStatus.replaceAll('_', ' ')} successfully.'),
+          content: Text(message ?? switch (newStatus) {
+            'driver_arriving' => 'You are marked as arrived at pickup.',
+            'in_progress' => 'The ride has started.',
+            'completed' => 'The ride is complete.',
+            _ => 'Done.',
+          }),
         ),
       );
     } else {
@@ -1181,6 +1278,64 @@ class _DriverRideDetailScreenState
   }
 
   // ---------------------------------------------------------------------------
+  // Delivery dialog: the recipient's code and who received the package
+  // ---------------------------------------------------------------------------
+
+  Future<({String code, String receivedBy})?> _showDeliveryDialog() {
+    return showDialog<({String code, String receivedBy})>(
+      context: context,
+      builder: (_) => _DeliveryCodeDialog(recipientName: _recipientName),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Recipient card (deliveries)
+  // ---------------------------------------------------------------------------
+
+  Widget _buildRecipientCard() {
+    final phone = _recipientPhone;
+    return _card(
+      title: 'Recipient',
+      child: Row(
+        children: [
+          Icon(Icons.person_outline, color: context.colors.textSecondary),
+          const Gap(10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  _recipientName.isNotEmpty ? _recipientName : 'Recipient',
+                  style: TextStyles.t2.copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                if (phone.isNotEmpty)
+                  Text(
+                    phone,
+                    style: TextStyles.t2.copyWith(
+                      fontSize: 13,
+                      color: context.colors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (phone.isNotEmpty)
+            IconButton(
+              tooltip: 'Call recipient',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              icon: Icon(Icons.call, color: context.colors.accent),
+              onPressed: () =>
+                  launchUrl(Uri(scheme: 'tel', path: phone)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // Reusable widgets
   // ---------------------------------------------------------------------------
 
@@ -1231,6 +1386,116 @@ class _DriverRideDetailScreenState
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Asks for the recipient's 6-digit code and who received the package. Owns
+/// its text controllers and disposes them only once the dialog is gone, so its
+/// closing animation never draws a disposed field.
+class _DeliveryCodeDialog extends StatefulWidget {
+  const _DeliveryCodeDialog({required this.recipientName});
+
+  final String recipientName;
+
+  @override
+  State<_DeliveryCodeDialog> createState() => _DeliveryCodeDialogState();
+}
+
+class _DeliveryCodeDialogState extends State<_DeliveryCodeDialog> {
+  final _codeController = TextEditingController();
+  late final _nameController = TextEditingController(
+    text: widget.recipientName,
+  );
+  String? _codeError;
+  String? _nameError;
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final code = _codeController.text.trim();
+    final name = _nameController.text.trim();
+    final badCode = code.length != 6;
+    final badName = name.isEmpty;
+    if (badCode || badName) {
+      setState(() {
+        _codeError = badCode ? 'Enter the 6-digit code.' : null;
+        _nameError = badName ? "Enter the receiver's name." : null;
+      });
+      return;
+    }
+    Navigator.of(context).pop((code: code, receivedBy: name));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Deliver package'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Ask the recipient for the 6-digit code in their text message.',
+              style: TextStyles.t2.copyWith(
+                fontSize: 14,
+                color: context.colors.textSecondary,
+              ),
+            ),
+            const Gap(12),
+            TextField(
+              controller: _codeController,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              maxLength: 6,
+              textAlign: TextAlign.center,
+              onChanged: (_) {
+                if (_codeError != null) setState(() => _codeError = null);
+              },
+              decoration: InputDecoration(
+                hintText: '6-digit code',
+                counterText: '',
+                errorText: _codeError,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(Corners.c10),
+                ),
+              ),
+            ),
+            const Gap(12),
+            TextField(
+              controller: _nameController,
+              textCapitalization: TextCapitalization.words,
+              onChanged: (_) {
+                if (_nameError != null) setState(() => _nameError = null);
+              },
+              decoration: InputDecoration(
+                labelText: 'Who received it?',
+                errorText: _nameError,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(Corners.c10),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        TextButton(
+          style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+          onPressed: _confirm,
+          child: const Text('Confirm'),
+        ),
+      ],
     );
   }
 }

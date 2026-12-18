@@ -11,6 +11,7 @@ class RideCardWidget extends StatelessWidget {
   const RideCardWidget({
     super.key,
     required this.rideSlot,
+    this.requestedTime,
     required this.onTap,
     this.isSelected = false,
     this.isIndividual = false,
@@ -19,6 +20,7 @@ class RideCardWidget extends StatelessWidget {
   final bool isSelected;
   final bool isIndividual;
   final RideSlot rideSlot;
+  final DateTime? requestedTime;
   final Function() onTap;
 
   @override
@@ -74,7 +76,7 @@ class RideCardWidget extends StatelessWidget {
                       children: [
                         ...List.generate(rideSlot.totalSeats ?? 0, (index) {
                           final isFilled =
-                              index < (rideSlot.existingRides.length);
+                              index < rideSlot.filledSeats(requestedTime);
 
                           return Icon(
                             Icons.person_outline,

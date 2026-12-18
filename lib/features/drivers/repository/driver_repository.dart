@@ -409,7 +409,7 @@ class DriverRepository {
   Future<ApiResponse<Map<String, dynamic>>> deliverPackage(
     String rideId, {
     required String code,
-    String? receivedBy,
+    required String receivedBy,
     String? photoUrl,
     String? signatureUrl,
     String? notes,

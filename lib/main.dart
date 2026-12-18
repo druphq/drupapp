@@ -19,6 +19,7 @@ import 'theme/theme_choice.dart';
 import 'router/app_router.dart';
 import 'features/ads/provider/ad_events.dart';
 import 'features/ads/provider/ads_notifier.dart';
+import 'network/socket_session.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -129,6 +130,8 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     // Start the ads cache with the app, so it fetches as soon as a signed in
     // session exists (spec 0010, AC-10). Slots read it; nothing rebuilds here.
     ref.listen(adsProvider, (_, _) {});
+    // Keep the live socket connected while someone is signed in (A20).
+    ref.listen(socketSessionProvider, (_, _) {});
 
     // Switching looks fades over 200 ms, or is instant when the phone asks
     // for reduced motion (AC-5).

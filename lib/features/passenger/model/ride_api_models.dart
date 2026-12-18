@@ -354,6 +354,26 @@ class RideSlot extends Equatable {
     );
   }
 
+  /// The existing shared ride this rider should join, or null when there is
+  /// none (individual rides, or no shared ride with a free seat nearby).
+  /// The server gives no ranking, so the one closest to [requested] wins.
+  ExistingRides? joinTarget(DateTime? requested) {
+    final open = existingRides.where((r) => r.availableSeats > 0).toList();
+    if (open.isEmpty) return null;
+    if (requested == null) return open.first;
+    int gap(ExistingRides r) =>
+        r.scheduledTime.difference(requested).inMilliseconds.abs();
+    open.sort((a, b) => gap(a).compareTo(gap(b)));
+    return open.first;
+  }
+
+  /// Seats already taken on the ride the rider would join (0 for a new ride).
+  int filledSeats(DateTime? requested) {
+    final total = totalSeats ?? 0;
+    final taken = joinTarget(requested)?.bookedSeats ?? 0;
+    return taken.clamp(0, total);
+  }
+
   @override
   List<Object?> get props => [
     slotId,
@@ -398,9 +418,12 @@ class ExistingRides extends Equatable {
       availableSeats: json['availableSeats'] as int,
       pickupAddress: json['pickupAddress'] as String,
       dropoffAddress: json['dropoffAddress'] as String,
-      pickupWindow: PickupWindow.fromJson(
-        json['pickupWindow'] as Map<String, dynamic>,
-      ),
+      pickupWindow: json['pickupWindow'] is Map<String, dynamic>
+          ? PickupWindow.fromJson(json['pickupWindow'] as Map<String, dynamic>)
+          : PickupWindow(
+              start: DateTime.parse(json['scheduledTime'] as String).toLocal(),
+              end: DateTime.parse(json['scheduledTime'] as String).toLocal(),
+            ),
     );
   }
 

@@ -73,13 +73,16 @@ class ErrorInterceptor extends Interceptor {
     final statusCode = error.response?.statusCode;
     final responseData = error.response?.data;
 
-    // Try to extract error message from response
+    // Try to extract error message from response. Only plain sentences are
+    // kept; anything that looks like code falls back to the default below.
     String? serverMessage;
     if (responseData is Map<String, dynamic>) {
-      serverMessage =
-          responseData['message'] as String? ??
-          responseData['error'] as String? ??
-          responseData['detail'] as String?;
+      final raw =
+          responseData['message'] ??
+          responseData['error'] ??
+          responseData['detail'];
+      serverMessage = plainServerMessage(raw, '');
+      if (serverMessage.isEmpty) serverMessage = null;
     }
 
     switch (statusCode) {

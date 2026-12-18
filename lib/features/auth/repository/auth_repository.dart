@@ -52,7 +52,7 @@ class AuthRepository {
     final response = await _apiService.post<Map<String, dynamic>>(
       ApiRoutes.verifyOtp,
       data: request.toJson()
-        ..addAll({if (fcmToken != null) 'fcmToken': fcmToken}),
+        ..addAll({if (fcmToken != null) 'deviceToken': fcmToken}),
     );
 
     if (response.success && response.data != null) {
@@ -79,6 +79,27 @@ class AuthRepository {
       message: response.message ?? 'Failed to verify OTP',
       statusCode: response.statusCode,
     );
+  }
+
+  /// Tell the server which phone to send this rider's pushes to. Sign in
+  /// replies already carry the token, so this covers a missing permission at
+  /// that moment and sessions restored on relaunch. Never throws.
+  Future<void> registerDeviceToken() async {
+    try {
+      final token = await _apiService.getFcmToken();
+      if (token == null || token.isEmpty) return;
+      await _apiService.patch(
+        ApiRoutes.deviceToken,
+        data: {
+          'deviceToken': token,
+          'deviceType': defaultTargetPlatform == TargetPlatform.iOS
+              ? 'ios'
+              : 'android',
+        },
+      );
+    } catch (e) {
+      debugPrint('Could not register the push token: $e');
+    }
   }
 
   /// Authenticates Google account. Phone verification still required.
@@ -306,6 +327,9 @@ class AuthRepository {
 
     debugPrint('Auth data stored successfully');
   }
+
+  /// Forget the signed in session on this phone (tokens and cached user).
+  Future<void> clearLocalSession() => _clearAuthData();
 
   /// Clear authentication data
   Future<void> _clearAuthData() async {

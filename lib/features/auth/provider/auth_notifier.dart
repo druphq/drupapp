@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../network/dio_client.dart';
 import '../../passenger/model/user.dart';
 import '../../../data/services/auth_service.dart';
 import '../repository/auth_repository.dart';
@@ -7,12 +10,39 @@ import '../../../di/notifiers.dart';
 import '../../../di/providers.dart';
 import '../../drivers/provider/driver_notifier.dart';
 
+/// Shown on the login screen after the server ended the session.
+const sessionEndedMessage = 'Your session has ended. Please sign in again.';
+
+/// Set when the session ended on its own; the login screen shows it once and
+/// clears it.
+final sessionEndedMessageProvider = StateProvider<String?>((ref) => null);
+
 class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
   final Ref ref;
   final AuthRepository _authRepo = AuthRepository();
 
   AuthNotifier(this.ref) : super(const AsyncValue.loading()) {
+    DioClient.onSessionEnded = _handleSessionEnded;
     _initialize();
+  }
+
+  @override
+  void dispose() {
+    if (DioClient.onSessionEnded == _handleSessionEnded) {
+      DioClient.onSessionEnded = null;
+    }
+    super.dispose();
+  }
+
+  /// The server refused the refresh token, so tokens are already cleared.
+  /// Sign out here so the router sends the person to login, with a message.
+  Future<void> _handleSessionEnded() async {
+    if (state.value == null) return; // already signed out
+    await _authRepo.clearLocalSession();
+    _forgetSignedInPerson();
+    ref.read(sessionEndedMessageProvider.notifier).state =
+        sessionEndedMessage;
+    state = const AsyncData(null);
   }
 
   Future<void> _initialize() async {
@@ -21,9 +51,17 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     if (isAuth) {
       final user = await _authRepo.getCurrentUser();
       state = AsyncData(user);
+      _registerRiderPushToken(user);
     } else {
       state = const AsyncData(null);
     }
+  }
+
+  /// Register this phone for pushes after any kind of sign in. Drivers do it
+  /// from their home screen through the driver endpoint.
+  void _registerRiderPushToken(User? user) {
+    if (user == null || user.activeRole == 'driver') return;
+    unawaited(_authRepo.registerDeviceToken());
   }
 
   /// Login with Google
@@ -91,6 +129,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
       if (response.success && response.data != null) {
         // Tokens and user are automatically stored by repository
         state = AsyncData(response.data!.user);
+        _registerRiderPushToken(response.data!.user);
         return true;
       } else {
         state = AsyncError(
@@ -126,6 +165,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
       if (response.success && response.data != null) {
         // Tokens and user are automatically stored by repository
         state = AsyncData(response.data!.user);
+        _registerRiderPushToken(response.data!.user);
         return true;
       } else {
         state = AsyncError(

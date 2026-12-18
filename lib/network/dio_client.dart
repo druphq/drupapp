@@ -1,11 +1,9 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:pretty_dio_logger/pretty_dio_logger.dart';
 
 import 'package:drup/core/cache/cache_manager.dart';
-import 'package:drup/router/app_router.dart';
 import 'interceptors/auth_interceptor.dart';
 import 'interceptors/refresh_token_interceptor.dart';
 import 'interceptors/error_interceptor.dart';
@@ -50,9 +48,9 @@ class DioClient {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
-        // Treat 401 as valid response so it reaches response interceptor
-        // RefreshTokenInterceptor will handle it in onResponse
-        validateStatus: (status) => status != null && status < 500,
+        // Only 2xx counts as success. Every 4xx and 5xx becomes a
+        // DioException, which ErrorInterceptor turns into a plain-words
+        // ApiException and ApiService reports as a failed response.
       ),
     );
   }
@@ -98,14 +96,15 @@ class DioClient {
     );
   }
 
+  /// Called when the server refuses the refresh token, after the tokens were
+  /// cleared. The auth notifier sets this so the router sends the person to
+  /// the login screen with a plain message.
+  static VoidCallback? onSessionEnded;
+
   /// Handle when refresh token expires
   void _handleTokenExpired() {
     debugPrint('Token expired - user needs to re-authenticate');
-    final navigatorContext = rootNavigator.currentContext;
-    if (navigatorContext != null && navigatorContext.mounted) {
-      //Navigate to login screen
-      Navigator.popUntil(navigatorContext, (route) => route.isFirst);
-    }
+    onSessionEnded?.call();
   }
 
   /// Reset the singleton instance (useful for testing or logout)

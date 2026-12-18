@@ -1,5 +1,6 @@
 import 'package:drup/core/widgets/app_phone_field.dart';
 import 'package:drup/di/providers.dart';
+import 'package:drup/network/api_exceptions.dart';
 import 'package:drup/features/auth/repository/auth_repository.dart';
 import 'package:drup/features/auth/model/auth.dart';
 import 'package:drup/resources/app_dimen.dart';
@@ -31,6 +32,21 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _isLoading = false;
 
   @override
+  void initState() {
+    super.initState();
+    // The session may have ended before this screen was built.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _showSessionEnded());
+  }
+
+  /// Shows "Your session has ended" once, then forgets it.
+  void _showSessionEnded() {
+    final message = ref.read(sessionEndedMessageProvider);
+    if (message == null || !mounted) return;
+    ref.read(sessionEndedMessageProvider.notifier).state = null;
+    _showError(message);
+  }
+
+  @override
   void dispose() {
     _phoneController.dispose();
     super.dispose();
@@ -52,7 +68,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showError('Google Sign-In failed: ${e.toString()}');
+        _showError('Google sign in did not work. Please try again.');
       }
     } finally {
       if (mounted) {
@@ -137,7 +153,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         }
       } catch (e) {
         if (mounted) {
-          _showError('Error: ${e.toString()}');
+          _showError(plainErrorMessage(e));
         }
       } finally {
         if (mounted) {
@@ -179,7 +195,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       }
     } catch (e) {
       if (mounted) {
-        _showError('Error: ${e.toString()}');
+        _showError(plainErrorMessage(e));
       }
     } finally {
       if (mounted) {
@@ -196,6 +212,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<String?>(sessionEndedMessageProvider, (_, message) {
+      if (message != null) _showSessionEnded();
+    });
     return Scaffold(
       body: AnnotatedRegion<SystemUiOverlayStyle>(
         value: context.statusBarStyle,

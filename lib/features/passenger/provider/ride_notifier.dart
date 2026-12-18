@@ -952,6 +952,20 @@ class RideNotifier extends StateNotifier<RideState> {
     }
   }
 
+  /// Reload the booked ride after a live update, without a loading state, so
+  /// screens move on to its new status (matched, arrived, started, finished,
+  /// cancelled). A failed reload keeps what is shown.
+  Future<void> refreshBookedRide(String rideId) async {
+    try {
+      final response = await _repository.getRideById(rideId);
+      if (response.success && response.data != null) {
+        state = state.copyWith(bookedRide: response.data);
+      }
+    } catch (_) {
+      // Keep the current ride; the next update or push will catch up.
+    }
+  }
+
   /// Get ride details by ID
   Future<BookedRide?> getRideById(String rideId) async {
     state = state.copyWith(isLoading: true, errorMessage: null);

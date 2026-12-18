@@ -37,7 +37,7 @@ void main() {
     expect(await notifier.arrivedAtPickup(_rideId), isTrue);
     final active = container.read(driverNotifierProvider).activeRide!;
     expect(active['_id'], _rideId);
-    expect(active['status'], 'arrived');
+    expect(active['status'], 'driver_arriving');
     expect((active['pickup'] as Map)['address'], 'Murtala Muhammed Airport');
   });
 }
@@ -52,7 +52,7 @@ class _Accepts implements DriverRepository {
   @override
   Future<ApiResponse<Map<String, dynamic>>> arrivedAtPickup(
     String rideId,
-  ) async => _reply(rideId, 'arrived');
+  ) async => _reply(rideId, 'driver_arriving');
 
   ApiResponse<Map<String, dynamic>> _reply(String rideId, String status) =>
       ApiResponse.success(

@@ -148,6 +148,7 @@ class _RideBookingBottomsheetState
                 isIndividual: index == 0,
                 isSelected: selectedRideSlot?.rideType == rideSlot.rideType,
                 rideSlot: rideSlot,
+                requestedTime: ride.scheduleTime,
                 onTap: () {
                   ref
                       .read(rideNotifierProvider.notifier)
@@ -176,7 +177,12 @@ class _RideBookingBottomsheetState
 
               final result = await ref
                   .read(rideNotifierProvider.notifier)
-                  .bookRide(rideType: selectedRideSlot.rideType!);
+                  .bookRide(
+                    rideType: selectedRideSlot.rideType!,
+                    joinRideId: selectedRideSlot
+                        .joinTarget(ride.scheduleTime)
+                        ?.rideId,
+                  );
 
               if (result != null) {
                 _showBookDetailBottomsheet(result);

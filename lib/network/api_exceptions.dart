@@ -109,3 +109,20 @@ String plainErrorMessage(Object error) {
   debugPrint('Unexpected error: $error');
   return plainErrorFallback;
 }
+
+/// Picks the server's own words when they read like a sentence a person can
+/// act on, otherwise [fallback]. Messages that look like code (underscores,
+/// braces, stack or database wording) or run very long never reach the screen.
+String plainServerMessage(Object? raw, String fallback) {
+  if (raw is! String) return fallback;
+  final text = raw.trim();
+  if (text.isEmpty || text.length > 160) return fallback;
+  final looksTechnical =
+      text.contains('_') ||
+      RegExp(r'[{}\[\]<>]').hasMatch(text) ||
+      RegExp(
+        r'exception|stack|mongo|cast to|\bundefined\b|\bnull\b|typeerror|econn|enotfound',
+        caseSensitive: false,
+      ).hasMatch(text);
+  return looksTechnical ? fallback : text;
+}

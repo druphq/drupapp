@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../ads/provider/ads_notifier.dart';
 import '../../../di/providers.dart';
 import '../../../network/api_exceptions.dart' show plainErrorMessage;
+import '../model/ride_kind.dart';
 import '../../../network/socket_models.dart';
+import '../../../core/constants/constants.dart' show UserType;
 import '../../passenger/model/location_model.dart';
 import '../model/driver.dart';
 import '../model/vehicle.dart';
@@ -99,7 +101,7 @@ class DriverState {
     Map<String, dynamic>? verificationStatus,
     List<DriverDocument>? documents,
     bool? isLoading,
-    String? errorMessage,
+    Object? errorMessage = _keep,
   }) {
     return DriverState(
       driver: driver ?? this.driver,
@@ -117,9 +119,14 @@ class DriverState {
       verificationStatus: verificationStatus ?? this.verificationStatus,
       documents: documents ?? this.documents,
       isLoading: isLoading ?? this.isLoading,
-      errorMessage: errorMessage ?? this.errorMessage,
+      // Leaving it out keeps the message; passing null clears it.
+      errorMessage: identical(errorMessage, _keep)
+          ? this.errorMessage
+          : errorMessage as String?,
     );
   }
+
+  static const Object _keep = Object();
 }
 
 // =============================================================================
@@ -130,6 +137,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
   final Ref ref;
   StreamSubscription? _locationSubscription;
   StreamSubscription<RideNewEvent>? _rideNewSubscription;
+  StreamSubscription<RideCancelledEvent>? _rideCancelledSubscription;
   Timer? _nearbyRidesTimer;
 
   DriverNotifier(this.ref) : super(DriverState());
@@ -138,6 +146,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
   void dispose() {
     _locationSubscription?.cancel();
     _rideNewSubscription?.cancel();
+    _rideCancelledSubscription?.cancel();
     _nearbyRidesTimer?.cancel();
     super.dispose();
   }
@@ -239,6 +248,23 @@ class DriverNotifier extends StateNotifier<DriverState> {
           isOnline: data.driverProfile?.isOnline ?? false,
           isLoading: false,
         );
+        // Only the driver side tracks and polls.
+        if (role == 'driver') {
+          _syncOnlineWork();
+        } else {
+          _stopLocationTracking();
+          _stopNearbyRidesPolling();
+          _stopListeningForRides();
+        }
+        // The socket reads rider or driver from the token, so reconnect with
+        // the new one.
+        unawaited(
+          ref
+              .read(socketClientProvider)
+              .connect(
+                userType: role == 'driver' ? UserType.driver : UserType.rider,
+              ),
+        );
         // The new token sees the other mode's ads (spec 0010, AC-10).
         ref.read(adsProvider.notifier).onModeSwitched(data.user.activeRole);
         return true;
@@ -291,6 +317,9 @@ class DriverNotifier extends StateNotifier<DriverState> {
             isOnline: driver.isOnline,
             isLoading: false,
           );
+          // A driver restored as online after a relaunch needs tracking and
+          // polling too, and a ride they may be in the middle of.
+          if (_syncOnlineWork()) fetchActiveRide();
           return;
         }
       }
@@ -577,14 +606,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         state = state.copyWith(isOnline: newStatus, isLoading: false);
 
         if (newStatus) {
-          _startLocationTracking();
-          _startNearbyRidesPolling();
-          _startListeningForRides();
+          _syncOnlineWork();
           fetchActiveRide();
         } else {
-          _stopLocationTracking();
-          _stopNearbyRidesPolling();
-          _stopListeningForRides();
+          _syncOnlineWork();
           state = state.copyWith(nearbyRides: [], clearActiveRide: true);
         }
       } else {
@@ -596,6 +621,34 @@ class DriverNotifier extends StateNotifier<DriverState> {
     } catch (e) {
       state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
     }
+  }
+
+  /// Make location tracking, ride polling and the ride socket match
+  /// [DriverState.isOnline]: start whatever is missing when online, stop all
+  /// when offline. Safe to call any time, so a driver restored as online after
+  /// a relaunch works the same as one who just tapped Go online. Returns true
+  /// when it had to start something.
+  bool _syncOnlineWork() {
+    if (!state.isOnline) {
+      _stopLocationTracking();
+      _stopNearbyRidesPolling();
+      _stopListeningForRides();
+      return false;
+    }
+    var started = false;
+    if (_locationSubscription == null) {
+      _startLocationTracking();
+      started = true;
+    }
+    if (_nearbyRidesTimer == null) {
+      _startNearbyRidesPolling();
+      started = true;
+    }
+    if (_rideNewSubscription == null) {
+      _startListeningForRides();
+      started = true;
+    }
+    return started;
   }
 
   // ===========================================================================
@@ -684,6 +737,15 @@ class DriverNotifier extends StateNotifier<DriverState> {
   void _startListeningForRides() {
     _rideNewSubscription?.cancel();
     final socket = ref.read(socketClientProvider);
+    // A passenger cancel arrives live: refetch so the ride leaves the screen.
+    _rideCancelledSubscription?.cancel();
+    _rideCancelledSubscription = socket.onRideCancelled.listen((event) {
+      final active = state.activeRide;
+      final activeId = active?['_id'] ?? active?['id'];
+      if (activeId == null || activeId.toString() == event.rideId) {
+        fetchActiveRide();
+      }
+    });
     _rideNewSubscription = socket.onRideNew.listen((event) {
       // Convert socket event to the same Map shape the nearby-rides API uses
       final rideMap = <String, dynamic>{
@@ -713,6 +775,8 @@ class DriverNotifier extends StateNotifier<DriverState> {
   void _stopListeningForRides() {
     _rideNewSubscription?.cancel();
     _rideNewSubscription = null;
+    _rideCancelledSubscription?.cancel();
+    _rideCancelledSubscription = null;
   }
 
   // ===========================================================================
@@ -869,6 +933,69 @@ class DriverNotifier extends StateNotifier<DriverState> {
       }
       state = state.copyWith(
         errorMessage: response.message ?? 'Failed to complete ride',
+        isLoading: false,
+      );
+      return false;
+    } catch (e) {
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      return false;
+    }
+  }
+
+  /// Delivery: the driver has the package from the sender.
+  Future<bool> pickupPackage(String rideId) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      final repo = ref.read(driverRepositoryProvider);
+      final response = await repo.pickupPackage(rideId);
+
+      if (response.success && response.data != null) {
+        final reply = response.data!;
+        final delivery = reply['delivery'] is Map
+            ? Map<String, dynamic>.from(reply['delivery'] as Map)
+            : _rideFrom(reply);
+        state = state.copyWith(activeRide: delivery, isLoading: false);
+        return true;
+      }
+      state = state.copyWith(
+        errorMessage: deliveryFailureMessage(
+          response.message,
+          statusCode: response.statusCode,
+        ),
+        isLoading: false,
+      );
+      return false;
+    } catch (e) {
+      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      return false;
+    }
+  }
+
+  /// Delivery: hand over with the recipient's 6-digit code. Paying the driver
+  /// happens on the server; the active ride is cleared like a completed ride.
+  Future<bool> deliverPackage(
+    String rideId, {
+    required String code,
+    required String receivedBy,
+  }) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      final repo = ref.read(driverRepositoryProvider);
+      final response = await repo.deliverPackage(
+        rideId,
+        code: code,
+        receivedBy: receivedBy,
+      );
+
+      if (response.success) {
+        state = state.copyWith(clearActiveRide: true, isLoading: false);
+        return true;
+      }
+      state = state.copyWith(
+        errorMessage: deliveryFailureMessage(
+          response.message,
+          statusCode: response.statusCode,
+        ),
         isLoading: false,
       );
       return false;
@@ -1072,9 +1199,14 @@ class DriverNotifier extends StateNotifier<DriverState> {
 
       if (response.success && response.data != null) {
         final rideData = response.data!['ride'] as Map<String, dynamic>?;
-        state = state.copyWith(activeRide: rideData, isLoading: false);
+        // The server answers with no ride once it was cancelled or finished.
+        // copyWith(activeRide: null) would keep the old one, so clear it.
+        state = rideData == null
+            ? state.copyWith(clearActiveRide: true, isLoading: false)
+            : state.copyWith(activeRide: rideData, isLoading: false);
       } else {
-        state = state.copyWith(clearActiveRide: true, isLoading: false);
+        // No answer is not "no ride": keep what we have.
+        state = state.copyWith(isLoading: false);
       }
     } catch (e) {
       state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
