@@ -1,3 +1,4 @@
+import 'package:drup/di/providers.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../../provider/ride_notifier.dart';
 import '../../../../core/utils/map_helper.dart';
 import '../../../../core/utils/location_helper.dart';
 import '../../../../core/widgets/custom_button.dart';
+import '../widgets/driver_vehicle_row.dart';
 import 'package:drup/theme/map_style.dart';
 import 'package:drup/utils/extension.dart';
 
@@ -20,6 +22,24 @@ class UserTrackingScreen extends ConsumerStatefulWidget {
 
 class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
   GoogleMapController? _mapController;
+
+  /// The map's location dot asks for location by itself on iPhone, so it
+  /// stays off until permission is granted (spec 0005).
+  bool _locationAllowed = false;
+
+  void _checkLocationAllowed() {
+    ref.read(locationServiceProvider).hasPermission().then((ok) {
+      if (mounted && ok != _locationAllowed) {
+        setState(() => _locationAllowed = ok);
+      }
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _checkLocationAllowed();
+  }
 
   void _onMapCreated(GoogleMapController controller) {
     _mapController = controller;
@@ -111,7 +131,7 @@ class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
             ),
             markers: markers,
             polylines: polylines,
-            myLocationEnabled: true,
+            myLocationEnabled: _locationAllowed,
             myLocationButtonEnabled: true,
             zoomControlsEnabled: false,
           ),
@@ -125,12 +145,22 @@ class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // DriverInfoCard(driver: ),
                   Container(
                     padding: const EdgeInsets.all(16),
                     color: context.colors.surface,
                     child: Column(
                       children: [
+                        DriverVehicleRow(
+                          name: driver.fullName,
+                          photoUrl: driver.profilePhoto,
+                          vehicle: [
+                            driver.vehicle?.color,
+                            driver.vehicle?.make,
+                            driver.vehicle?.model,
+                          ].whereType<String>().join(' '),
+                          plate: driver.vehicle?.licensePlate,
+                        ),
+                        const SizedBox(height: 16),
                         CustomButton(
                           text: 'Start Trip',
                           onPressed: () async {

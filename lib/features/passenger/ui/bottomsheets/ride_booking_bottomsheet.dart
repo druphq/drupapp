@@ -118,7 +118,7 @@ class _RideBookingBottomsheetState
         return ConnectDriverWidget();
 
       case RideScheduleState.showDriverMatched:
-        return DriverMatchedWidget();
+        return DriverMatchedWidget(ride: rideState.bookedRide);
     }
   }
 

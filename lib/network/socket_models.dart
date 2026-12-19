@@ -228,7 +228,11 @@ class MatchedVehicle {
     required this.color,
   });
 
-  String get displayName => '$color $make $model';
+  /// "Black Toyota Corolla" from the parts that are filled in.
+  String get displayName => [color, make, model]
+      .map((part) => part.trim())
+      .where((part) => part.isNotEmpty)
+      .join(' ');
 
   factory MatchedVehicle.fromJson(Map<String, dynamic> json) {
     return MatchedVehicle(

@@ -44,6 +44,18 @@ class DriverHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
+
+  /// The map's location dot asks for location by itself on iPhone, so it
+  /// stays off until permission is granted (spec 0005).
+  bool _locationAllowed = false;
+
+  void _checkLocationAllowed() {
+    ref.read(locationServiceProvider).hasPermission().then((ok) {
+      if (mounted && ok != _locationAllowed) {
+        setState(() => _locationAllowed = ok);
+      }
+    });
+  }
   GoogleMapController? _mapController;
   bool _hasCenteredOnDriver = false;
   BitmapDescriptor? _myLocationIcon;
@@ -73,6 +85,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   @override
   void initState() {
     super.initState();
+    _checkLocationAllowed();
 
     // Load custom location icon
     BitmapDescriptor.asset(
@@ -267,6 +280,9 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       final locationService = ref.read(locationServiceProvider);
       final location = await locationService.getCurrentLocation();
       if (location != null) {
+        if (!_locationAllowed && mounted) {
+          setState(() => _locationAllowed = true);
+        }
         ref.read(driverNotifierProvider.notifier).updateLocation(location);
         _animateToDriverLocation();
       }
@@ -644,7 +660,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 zoom: 14,
               ),
               markers: markers,
-              myLocationEnabled: true,
+              myLocationEnabled: _locationAllowed,
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
               padding: EdgeInsets.only(bottom: activeRide != null ? 220 : 80),

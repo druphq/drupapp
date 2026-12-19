@@ -668,9 +668,11 @@ class BookedRide extends Equatable {
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'] as String).toLocal()
           : DateTime.now(),
-      driver: json['driver'] != null
-          ? DriverInfo.fromJson(json['driver'] as Map<String, dynamic>)
-          : null,
+      // An unpopulated driver arrives as a plain id; treat it as not shown yet.
+      driver: switch (json['driver']) {
+        Map driver => DriverInfo.fromJson(Map<String, dynamic>.from(driver)),
+        _ => null,
+      },
       matchedAt: json['matchedAt'] != null
           ? DateTime.parse(json['matchedAt'] as String).toLocal()
           : null,
@@ -783,6 +785,15 @@ class VehicleInfo extends Equatable {
     );
   }
 
+  /// "Black Toyota Corolla" from the parts the driver filled in, or null when
+  /// none are.
+  String? get displayName {
+    final parts = [color, make, model]
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty);
+    return parts.isEmpty ? null : parts.join(' ');
+  }
+
   @override
   List<Object?> get props => [type, make, model, year, color, licensePlate];
 }
@@ -812,8 +823,12 @@ class DriverInfo extends Equatable {
   final String lastName;
   final String? phone;
   final String? profilePhoto;
-  final VehicleInfo vehicle;
-  final DriverRatingInfo rating;
+  /// Missing for a driver who has not added a car, and on replies that don't
+  /// populate it.
+  final VehicleInfo? vehicle;
+
+  /// Missing on replies that don't populate it (the deliveries list).
+  final DriverRatingInfo? rating;
 
   const DriverInfo({
     required this.id,
@@ -821,8 +836,8 @@ class DriverInfo extends Equatable {
     required this.lastName,
     this.phone,
     this.profilePhoto,
-    required this.vehicle,
-    required this.rating,
+    this.vehicle,
+    this.rating,
   });
 
   /// The server sends the photo as `{url, publicId}`. Reading it as text threw,
@@ -841,8 +856,14 @@ class DriverInfo extends Equatable {
       lastName: json['lastName'] as String? ?? '',
       phone: json['phone'] as String?,
       profilePhoto: _photoUrl(json['profilePhoto']),
-      vehicle: VehicleInfo.fromJson(json['vehicle'] as Map<String, dynamic>),
-      rating: DriverRatingInfo.fromJson(json['rating'] as Map<String, dynamic>),
+      vehicle: switch (json['vehicle']) {
+        Map vehicle => VehicleInfo.fromJson(Map<String, dynamic>.from(vehicle)),
+        _ => null,
+      },
+      rating: switch (json['rating']) {
+        Map rating => DriverRatingInfo.fromJson(Map<String, dynamic>.from(rating)),
+        _ => null,
+      },
     );
   }
 

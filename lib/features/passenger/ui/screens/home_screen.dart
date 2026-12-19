@@ -64,6 +64,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// Closed for this session only (spec 0005).
   bool _bannerClosed = false;
 
+  /// The map's own location dot. On iPhone, turning it on makes Google Maps
+  /// ask for location by itself, so it stays off until permission is granted
+  /// (spec 0005: the explainer comes first).
+  bool _locationAllowed = false;
+
   /// The Getting started card (spec 0004); off until the flag is read.
   bool _showTips = false;
 
@@ -190,8 +195,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       LocationPermissionStatus.serviceDisabled => _LocationBanner.servicesOff,
       _ => _LocationBanner.denied,
     };
-    if (banner != _banner) setState(() => _banner = banner);
-    if (banner == _LocationBanner.none) await _fetchCurrentLocation();
+    final allowed = banner == _LocationBanner.none;
+    if (banner != _banner || allowed != _locationAllowed) {
+      setState(() {
+        _banner = banner;
+        _locationAllowed = allowed;
+      });
+    }
+    if (allowed) await _fetchCurrentLocation();
   }
 
   @override
@@ -562,7 +573,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 ),
                 markers: markers,
                 polylines: polylines,
-                myLocationEnabled: true,
+                myLocationEnabled: _locationAllowed,
                 myLocationButtonEnabled: false,
                 zoomControlsEnabled: false,
               ),

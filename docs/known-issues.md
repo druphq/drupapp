@@ -52,12 +52,6 @@ A living list of problems found in the app that are not fixed yet. Add new finds
 - **Where**: `lib/features/passenger/ui/screens/ride_status_screen.dart`, lines 179 and 217 hard code `$` and read `estimatedFare`, which is 0 on this ride.
 - **Suggested fix**: show `₦` with `formatThousand`, reading the ride's total fare (`fare.totalFare`), like the rest of the app.
 
-### 9. A placeholder plate number shows on the rider's driver card
-- **Found**: 2026-12-18.
-- **What you see**: the matched driver card shows "ABC-123-XY" whatever the real plate is.
-- **Where**: `lib/features/passenger/ui/widgets/driver_info_card.dart` (line 66) and `driver_matched_widget.dart` (line 115) hard code `'ABC-123-XY'`.
-- **Suggested fix**: show the driver's `vehicle.licensePlate` from the ride, and hide the chip when it is missing.
-
 ### 10. Driver ride detail says the passenger is not assigned
 - **Found**: 2026-12-18, driver walk.
 - **What you see**: on an accepted, in progress or completed ride, the driver's Ride Details says "Passenger details will appear once assigned". The Ride Request screen before accepting did show the passenger's name.
@@ -351,3 +345,4 @@ Notes from the 2026-12-18 walk, so the next one starts faster:
 - **Tapping a ride matched, driver arrived or ride started push showed "GoException: no routes for location: /ride-status".** The ride status screen (`AppScreens.riderStatusRoute`) was defined but never registered in the router. Now registered, with a test that fails if any declared route is left out (`test/notifications/routes_registered_test.dart`). Found 2026-12-18.
 - **The driver's Ride Requests list crashed ("type 'int' is not a subtype of type 'double'") for whole number fares.** `formatThousand` only took a `double`; it now takes any number (`test/utils/format_thousand_test.dart`). Found 2026-12-18.
 - **The navy pickup pin almost vanished on the dark map** (rider home and the driver's own location). Dark now uses `assets/icons/pickup_dark.png`, the same pin with a light outline. Found 2026-12-18.
+- **Riders saw a made up plate ("ABC-123-XY"), a made up driver, ETA and rating, and never the car** (was open issue 9). The driver card, the driver matched view and the trip screen now show the driver's name and photo, "colour make model" and the real plate from the ride (`driver_vehicle_row.dart`); the plate hides when the driver has none. A driver with no car or rating, or sent as a plain id, no longer breaks parsing (`test/passenger/driver_vehicle_card_test.dart`). Found 2026-12-18, fixed 2026-12-19, not committed yet.

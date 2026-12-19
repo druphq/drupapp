@@ -1,6 +1,8 @@
+import 'package:drup/di/providers.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/ads/model/ad.dart';
 import 'package:drup/features/ads/ui/ad_slot.dart';
+import 'package:drup/features/passenger/ui/widgets/driver_vehicle_row.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,9 +35,22 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
   /// "still loading".
   bool _loaded = false;
 
+  /// The map's location dot asks for location by itself on iPhone, so it
+  /// stays off until permission is granted (spec 0005).
+  bool _locationAllowed = false;
+
+  void _checkLocationAllowed() {
+    ref.read(locationServiceProvider).hasPermission().then((ok) {
+      if (mounted && ok != _locationAllowed) {
+        setState(() => _locationAllowed = ok);
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
+    _checkLocationAllowed();
     // Opened from a push, nothing from booking is in memory: load the ride so
     // the map has its pickup, drop-off and (live) driver.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -154,7 +169,7 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
             ),
             markers: markers,
             polylines: polylines,
-            myLocationEnabled: true,
+            myLocationEnabled: _locationAllowed,
             myLocationButtonEnabled: true,
             zoomControlsEnabled: false,
           ),
@@ -240,6 +255,18 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    // Who is driving and which car, so the rider can check
+                    // the car that pulls up.
+                    if (ride?.driver case final driver?
+                        when !trip.isFinished) ...[
+                      DriverVehicleRow(
+                        name: driver.fullName,
+                        photoUrl: driver.profilePhoto,
+                        vehicle: driver.vehicle?.displayName,
+                        plate: driver.vehicle?.licensePlate,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
                     if (ride != null)
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,

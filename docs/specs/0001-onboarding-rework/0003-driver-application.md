@@ -29,7 +29,8 @@ Common frame for every step: back arrow top left (step 1: close the flow; later 
 - Heading: **About you**
 - Line: **This should match your driver's licence.**
 - Fields: First name, Last name, Date of birth (the existing date picker).
-- Prefill: from the signed in user (first and last name) or, for a reapply, from `applicationStatus['driverProfile']['user']`, exactly as `_prefillFromProfile` does today. A local draft, if present, wins over both.
+- Prefill: from the signed in user (first and last name) or, for a reapply, from `applicationStatus['driverProfile']`, exactly as `_prefillFromProfile` does today. A local draft, if present, wins over both.
+- Date of birth on a reapply comes from `applicationStatus['driverProfile']['dateOfBirth']`, the `drivers.dateOfBirth` value saved with the first application. `GET /users/driver-status` must return it (drup-api change, build task 10). It arrives as an ISO date at midnight UTC; show its UTC year, month and day. If it is missing, the field stays empty and the person picks it again.
 - Button: **Next** (validates this step only; nothing is sent).
 - Validation: on Next and when leaving a field, never while typing; an error clears as soon as the person edits. Messages: "Enter your first name", "Enter your last name", "Choose your date of birth".
 
@@ -120,7 +121,8 @@ Write the draft on every field change, debounced 300 ms.
 
 | Action | Value | Source |
 |---|---|---|
-| Prefill About you and Vehicle | names, date of birth, vehicle fields | local draft, else `applicationStatus['driverProfile']` (reapply), else signed in user (names) |
+| Prefill About you and Vehicle | names, date of birth, vehicle fields | local draft, else `applicationStatus['driverProfile']` (reapply: `firstName`, `lastName`, `dateOfBirth`, `vehicle`), else signed in user (names) |
+| Reapply date of birth | date | `driverProfile.dateOfBirth` in `GET /users/driver-status`, read from `drivers.dateOfBirth` (added in drup-api `getDriverApplicationStatus`) |
 | Send application | which call | `applicationStatus['hasApplication']`: true means `updateApplication`, false means `applyAsDriver` |
 | Documents list, required, uploaded, status | per document | `getDocuments` → `DriverDocument.required`, `.uploaded`, `.status` |
 | "N of M required" | counts | derived from the `getDocuments` list |
@@ -149,6 +151,7 @@ Write the draft on every field change, debounced 300 ms.
 7. Progress page states in `verify_driver_screen.dart`, including Finish your application and the payout row, satisfies **AC-10**
 8. Resume rule on opening Verify driver and the apply flow, satisfies **AC-9**
 9. Reapply routing and the reason box, satisfies **AC-11**
+10. drup-api: `getDriverApplicationStatus` in `src/services/user.service.js` adds `dateOfBirth: driver.dateOfBirth` to `driverProfile`; the app already reads it, satisfies **AC-11**
 
 **Critical test scenarios**:
 - Happy path: About you, Vehicle, send, upload all required, add bank, land on "We're reviewing", verifies **AC-3**, **AC-4**, **AC-6**, **AC-8**
@@ -158,6 +161,7 @@ Write the draft on every field change, debounced 300 ms.
 - Finish later with 2 of 5 documents: progress page shows Finish your application listing 3, verifies **AC-6**, **AC-10**
 - Approved driver with no bank account taps Go online: sheet shows, not online, verifies **AC-8**
 - Rejected with rejected documents: Update and reapply opens Documents with the reason; without: opens About you, verifies **AC-11**
+- Reapply with no local draft (fresh install): About you shows the date of birth from the first application, same day as entered, verifies **AC-11**
 
 ## Rationale (short)
 
