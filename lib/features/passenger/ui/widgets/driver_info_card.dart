@@ -1,5 +1,4 @@
 import 'package:drup/features/passenger/model/model.dart';
-import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
@@ -14,6 +13,8 @@ class DriverInfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final driverInfo = bookedRide?.driver;
+    final rawPhoto = driverInfo?.profilePhoto?.trim();
+    final photo = (rawPhoto == null || rawPhoto.isEmpty) ? null : rawPhoto;
 
     return Container(
       decoration: BoxDecoration(
@@ -27,10 +28,9 @@ class DriverInfoCard extends StatelessWidget {
           CircleAvatar(
             radius: 25,
             backgroundColor: context.colors.textPrimary.withValues(alpha: 0.1),
-            backgroundImage: driverInfo != null
-                ? driverInfo.profilePhoto.isNotEmptyOrNull
-                      ? AssetImage(AppAssets.privacyIcon)
-                      : NetworkImage(driverInfo.profilePhoto ?? '')
+            backgroundImage: photo != null ? NetworkImage(photo) : null,
+            child: photo == null
+                ? Icon(Icons.person, color: context.colors.textSecondary)
                 : null,
           ),
           Gap(12.0),

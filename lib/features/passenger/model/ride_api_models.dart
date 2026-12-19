@@ -337,7 +337,7 @@ class RideSlot extends Equatable {
           : null,
       departureTime: json['departureTime'] as String?,
       departureDateTime: json['departureDateTime'] != null
-          ? DateTime.parse(json['departureDateTime'] as String)
+          ? DateTime.parse(json['departureDateTime'] as String).toLocal()
           : null,
       rideType: json['rideType'] as String?,
       availableSeats: json['availableSeats'] as int?,
@@ -666,19 +666,19 @@ class BookedRide extends Equatable {
       isSharedRideHost: json['isSharedRideHost'] as bool? ?? false,
       sosTriggered: json['sosTriggered'] as bool? ?? false,
       createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
+          ? DateTime.parse(json['createdAt'] as String).toLocal()
           : DateTime.now(),
       driver: json['driver'] != null
           ? DriverInfo.fromJson(json['driver'] as Map<String, dynamic>)
           : null,
       matchedAt: json['matchedAt'] != null
-          ? DateTime.parse(json['matchedAt'] as String)
+          ? DateTime.parse(json['matchedAt'] as String).toLocal()
           : null,
       completedAt: json['completedAt'] != null
-          ? DateTime.parse(json['completedAt'] as String)
+          ? DateTime.parse(json['completedAt'] as String).toLocal()
           : null,
       cancelledAt: json['cancelledAt'] != null
-          ? DateTime.parse(json['cancelledAt'] as String)
+          ? DateTime.parse(json['cancelledAt'] as String).toLocal()
           : null,
       cancelledBy: json['cancelledBy'] as String?,
       cancellationReason: json['cancellationReason'] as String?,
@@ -686,7 +686,7 @@ class BookedRide extends Equatable {
           ? RideRating.fromJson(json['driverRating'] as Map<String, dynamic>)
           : null,
       paymentDeadline: json['paymentDeadline'] != null
-          ? DateTime.parse(json['paymentDeadline'] as String)
+          ? DateTime.parse(json['paymentDeadline'] as String).toLocal()
           : null,
     );
   }
@@ -1132,7 +1132,7 @@ class WalletTransaction extends Equatable {
       reference: json['reference'] as String? ?? '',
       balanceAfter: (json['balanceAfter'] as num?)?.toDouble() ?? 0,
       createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
+          ? DateTime.parse(json['createdAt'] as String).toLocal()
           : DateTime.now(),
     );
   }
@@ -1252,7 +1252,7 @@ class PaymentHistoryItem extends Equatable {
           ? PaymentEntityInfo.fromJson(json['entityId'] as Map<String, dynamic>)
           : null,
       createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
+          ? DateTime.parse(json['createdAt'] as String).toLocal()
           : DateTime.now(),
     );
   }
@@ -1395,7 +1395,7 @@ class RideRating extends Equatable {
       rating: json['rating'] as int? ?? 0,
       comment: json['comment'] as String?,
       ratedAt: json['ratedAt'] != null
-          ? DateTime.parse(json['ratedAt'] as String)
+          ? DateTime.parse(json['ratedAt'] as String).toLocal()
           : null,
     );
   }

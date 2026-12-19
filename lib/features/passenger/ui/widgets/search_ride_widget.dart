@@ -1,4 +1,5 @@
 import 'package:drup/core/animation/searching_ripple.dart';
+import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/features/ads/model/ad.dart';
 import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/resources/app_dimen.dart';
@@ -8,11 +9,23 @@ import 'package:gap/gap.dart';
 import 'package:drup/utils/extension.dart';
 
 class SearchRideWidget extends StatelessWidget {
-  const SearchRideWidget({super.key, this.isSlotSelected = false});
+  const SearchRideWidget({
+    super.key,
+    this.isSlotSelected = false,
+    this.failed = false,
+    this.onRetry,
+    this.onCancel,
+  });
   final bool isSlotSelected;
+
+  /// The search did not work: say so and offer a retry instead of the ripple.
+  final bool failed;
+  final VoidCallback? onRetry;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
+    if (failed) return _buildFailed(context);
     return Container(
       alignment: Alignment.topCenter,
       decoration: BoxDecoration(
@@ -95,6 +108,57 @@ class SearchRideWidget extends StatelessWidget {
             Gap(MediaQuery.of(context).size.height * 0.06),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildFailed(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: context.colors.surface,
+        borderRadius: BorderRadius.only(
+          topLeft: Radius.circular(Corners.c20),
+          topRight: Radius.circular(Corners.c20),
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(
+        24,
+        30,
+        24,
+        MediaQuery.of(context).padding.bottom + 24,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isSlotSelected
+                ? 'We could not book your ride'
+                : 'We could not find rides',
+            style: TextStyles.t1.copyWith(
+              fontSize: FontSizes.s18,
+              fontWeight: FontWeight.w600,
+              color: context.colors.textPrimary,
+            ),
+          ),
+          const Gap(4),
+          Text(
+            'Check your connection and try again.',
+            style: TextStyles.t2.copyWith(
+              fontSize: FontSizes.s14,
+              color: context.colors.textSecondary,
+            ),
+          ),
+          const Gap(20),
+          CustomButton(text: 'Try again', onPressed: onRetry),
+          const Gap(8),
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+            child: TextButton(onPressed: onCancel, child: const Text('Go back')),
+          ),
+        ],
       ),
     );
   }

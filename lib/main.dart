@@ -92,7 +92,10 @@ class _DrupAppState extends ConsumerState<DrupApp> {
   void initState() {
     super.initState();
     PushNotifications.init(
-      open: (route) => ref.read(routerProvider).push(route),
+      open: (route) => PendingPush.handle(
+        route,
+        (r) => ref.read(routerProvider).push(r),
+      ),
     );
     _lifecycle = AppLifecycleListener(
       onResume: () => ref.read(adsProvider.notifier).refreshIfStale(),

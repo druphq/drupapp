@@ -306,7 +306,9 @@ class AcceptedRidesSheet extends StatelessWidget {
                 onStart(ride);
               },
               child: Text(
-                'Start',
+                // Only brings this ride up on the home screen; nothing is sent
+                // to the server, so it doesn't say "Start" (A48).
+                'Open ride',
                 style: TextStyles.t2.copyWith(
                   fontSize: FontSizes.s14,
                   fontWeight: FontWeight.w600,

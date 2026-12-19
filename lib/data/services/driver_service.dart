@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:drup/features/auth/model/auth.dart';
 import 'package:flutter/foundation.dart';
+import '../../network/api_exceptions.dart' show plainErrorMessage;
 import '../api/api_routes.dart';
 import '../api/api_service.dart';
 
@@ -1336,7 +1337,7 @@ class DriverService {
   Future<ApiResponse<void>> deleteAccount({String? reason}) async {
     try {
       final response = await _apiService.delete<Map<String, dynamic>>(
-        ApiRoutes.deleteDriverAccount,
+        ApiRoutes.deleteAccount,
         data: reason != null ? {'reason': reason} : null,
       );
 
@@ -1350,7 +1351,7 @@ class DriverService {
       );
     } catch (e) {
       debugPrint('Error deleting driver account: $e');
-      return ApiResponse.failure(message: e.toString());
+      return ApiResponse.failure(message: plainErrorMessage(e));
     }
   }
 }

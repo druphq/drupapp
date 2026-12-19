@@ -6,6 +6,7 @@ import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
+import 'package:drup/utils/phone_number.dart';
 import 'package:gap/gap.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drup/utils/extension.dart';
@@ -70,7 +71,11 @@ class _RegisterDeliveryScreenState
                     .read(rideNotifierProvider.notifier)
                     .bookDelivery(
                       recipientName: _recipientTextController.text.trim(),
-                      recipientPhone: _phoneTextController.text.trim(),
+                      recipientPhone:
+                          normalizeNigerianPhone(
+                            _phoneTextController.text,
+                          ) ??
+                          _phoneTextController.text.trim(),
                       packageDescription: _packageDescriptionController.text
                           .trim(),
                       comment: _commentController.text.trim(),
@@ -228,8 +233,8 @@ class _RegisterDeliveryScreenState
               if (value == null || value.trim().isEmpty) {
                 return 'Phone number is required';
               }
-              if (value.trim().length < 10) {
-                return 'Enter a valid phone number';
+              if (normalizeNigerianPhone(value) == null) {
+                return 'Enter a Nigerian phone number, like 0803 123 4567';
               }
               return null;
             },

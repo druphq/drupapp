@@ -1,6 +1,7 @@
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/di/providers.dart';
+import 'package:drup/features/passenger/model/rider_trip_status.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
@@ -67,7 +68,8 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
   // ---------------------------------------------------------------------------
 
   bool get _isPending =>
-      _delivery != null && _delivery!.paymentStatus.toLowerCase() == 'pending';
+      _delivery != null &&
+      isAwaitingPayment(_delivery!.status, _delivery!.paymentStatus);
 
   bool get _isExpired =>
       _delivery != null && _delivery!.status.toLowerCase() == 'expired';

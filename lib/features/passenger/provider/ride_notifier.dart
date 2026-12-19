@@ -10,7 +10,8 @@ import '../../drivers/model/ride_request.dart';
 import '../model/location_model.dart';
 import '../repository/ride_repository.dart';
 import '../../../di/providers.dart';
-import '../../../network/api_exceptions.dart' show plainErrorMessage;
+import '../../../network/api_exceptions.dart'
+    show plainErrorMessage, plainServerMessage;
 
 class RideState {
   final Ride? currentRide;
@@ -40,6 +41,12 @@ class RideState {
   final String? packageDescription;
   final String? comment;
 
+  /// The search for available rides failed: the sheet shows a retry.
+  final bool searchFailed;
+
+  /// More pages of ride history are waiting on the server.
+  final bool historyHasMore;
+
   RideState({
     this.currentRide,
     this.bookedRide,
@@ -67,6 +74,8 @@ class RideState {
     this.packageDescription,
     this.comment,
     this.rideScheduleState = RideScheduleState.idle,
+    this.searchFailed = false,
+    this.historyHasMore = false,
   });
 
   RideState copyWith({
@@ -96,30 +105,48 @@ class RideState {
     String? recipientPhone,
     String? packageDescription,
     String? comment,
+    bool? searchFailed,
+    bool? historyHasMore,
+    // Drops every fare, route and slot worked out for the old pickup/drop-off.
+    bool clearEstimates = false,
   }) {
     return RideState(
       currentRide: currentRide ?? this.currentRide,
       bookedRide: bookedRide ?? this.bookedRide,
       rideType: rideType ?? this.rideType,
       currentRequest: currentRequest ?? this.currentRequest,
-      routePoints: routePoints ?? this.routePoints,
+      routePoints: clearEstimates ? const [] : (routePoints ?? this.routePoints),
       pickupLocation: pickupLocation ?? this.pickupLocation,
       dropoffLocation: dropoffLocation ?? this.dropoffLocation,
-      deliveryEstimate: deliveryEstimate ?? this.deliveryEstimate,
+      deliveryEstimate: clearEstimates
+          ? null
+          : (deliveryEstimate ?? this.deliveryEstimate),
       scheduleTime: scheduleTime ?? this.scheduleTime,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
-      estimatedDistance: estimatedDistance ?? this.estimatedDistance,
-      estimatedDuration: estimatedDuration ?? this.estimatedDuration,
-      estimatedFare: estimatedFare ?? this.estimatedFare,
+      estimatedDistance: clearEstimates
+          ? null
+          : (estimatedDistance ?? this.estimatedDistance),
+      estimatedDuration: clearEstimates
+          ? null
+          : (estimatedDuration ?? this.estimatedDuration),
+      estimatedFare: clearEstimates
+          ? null
+          : (estimatedFare ?? this.estimatedFare),
       driverLocation: driverLocation ?? this.driverLocation,
-      fareEstimates: fareEstimates ?? this.fareEstimates,
+      fareEstimates: clearEstimates
+          ? const []
+          : (fareEstimates ?? this.fareEstimates),
       savedCards: savedCards ?? this.savedCards,
-      selectedRideSlot: selectedRideSlot ?? this.selectedRideSlot,
+      selectedRideSlot: clearEstimates
+          ? null
+          : (selectedRideSlot ?? this.selectedRideSlot),
       walletBalance: walletBalance ?? this.walletBalance,
       rideHistory: rideHistory ?? this.rideHistory,
-      rideSlots: rideSlots ?? this.rideSlots,
+      rideSlots: clearEstimates ? const [] : (rideSlots ?? this.rideSlots),
       rideScheduleState: rideScheduleState ?? this.rideScheduleState,
+      searchFailed: searchFailed ?? this.searchFailed,
+      historyHasMore: historyHasMore ?? this.historyHasMore,
     );
   }
 
@@ -139,10 +166,25 @@ enum RideScheduleState {
   idle,
 }
 
+/// Adds a freshly loaded page of rides after the ones already shown, without
+/// repeating any ride that is already there.
+List<BookedRide> mergeRidePage(List<BookedRide> shown, List<BookedRide> page) {
+  final ids = shown.map((r) => r.id).toSet();
+  return [...shown, ...page.where((r) => ids.add(r.id))];
+}
+
 class RideNotifier extends StateNotifier<RideState> {
   final Ref ref;
   StreamSubscription? _driverLocationSubscription;
   StreamSubscription? _activeRideSubscription;
+
+  /// Pickup and drop-off an answer was asked for, so a slow answer for an old
+  /// route never lands on a new one.
+  String _pairKey() {
+    final a = state.pickupLocation;
+    final b = state.dropoffLocation;
+    return '${a?.latitude},${a?.longitude}>${b?.latitude},${b?.longitude}';
+  }
 
   RideRepository get _repository => ref.read(rideRepositoryProvider);
 
@@ -187,7 +229,7 @@ class RideNotifier extends StateNotifier<RideState> {
   // ===========================================================================
 
   Future<void> setPickupLocation(LocationModel location) async {
-    state = state.copyWith(pickupLocation: location);
+    state = state.copyWith(pickupLocation: location, clearEstimates: true);
     if (state.dropoffLocation != null) {
       bool isDelivery = state.rideType == RideType.delivery;
 
@@ -205,7 +247,7 @@ class RideNotifier extends StateNotifier<RideState> {
   }
 
   Future<void> setDropoffLocation(LocationModel location) async {
-    state = state.copyWith(dropoffLocation: location);
+    state = state.copyWith(dropoffLocation: location, clearEstimates: true);
     if (state.pickupLocation != null) {
       bool isDelivery = state.rideType == RideType.delivery;
 
@@ -235,7 +277,6 @@ class RideNotifier extends StateNotifier<RideState> {
       currentRide: state.currentRide,
       bookedRide: state.bookedRide,
       currentRequest: state.currentRequest,
-      routePoints: state.routePoints,
       pickupLocation: null,
       dropoffLocation: state.dropoffLocation,
       deliveryEstimate: state.deliveryEstimate,
@@ -258,7 +299,6 @@ class RideNotifier extends StateNotifier<RideState> {
       currentRide: state.currentRide,
       bookedRide: state.bookedRide,
       currentRequest: state.currentRequest,
-      routePoints: state.routePoints,
       pickupLocation: state.pickupLocation,
       dropoffLocation: null,
       deliveryEstimate: null,
@@ -286,12 +326,14 @@ class RideNotifier extends StateNotifier<RideState> {
       return false;
     }
 
+    final asked = _pairKey();
     try {
       final mapsService = ref.read(googleMapsServiceProvider);
       final directions = await mapsService.getDirections(
         state.pickupLocation!,
         state.dropoffLocation!,
       );
+      if (asked != _pairKey()) return false;
 
       if (directions != null) {
         final distance = directions['distance'] ?? 0.0;
@@ -354,7 +396,9 @@ class RideNotifier extends StateNotifier<RideState> {
         ),
       );
 
+      final asked = _pairKey();
       final response = await _repository.getFareEstimates(request);
+      if (asked != _pairKey()) return false;
 
       if (response.success && response.data != null) {
         state = state.copyWith(
@@ -410,7 +454,9 @@ class RideNotifier extends StateNotifier<RideState> {
         packageSize: 'small',
       );
 
+      final asked = _pairKey();
       final response = await _deliveryRepository.getDeliveryEstimate(request);
+      if (asked != _pairKey()) return false;
 
       if (response.success && response.data != null) {
         state = state.copyWith(
@@ -449,6 +495,7 @@ class RideNotifier extends StateNotifier<RideState> {
     state = state.copyWith(
       isLoading: true,
       rideScheduleState: RideScheduleState.showSearchingRide,
+      searchFailed: false,
       errorMessage: null,
     );
 
@@ -484,12 +531,30 @@ class RideNotifier extends StateNotifier<RideState> {
         );
       } else {
         state = state.copyWith(
-          errorMessage: response.message ?? 'Failed to get available slots',
+          errorMessage: plainServerMessage(
+            response.message,
+            'We could not find rides right now. Please try again.',
+          ),
+          searchFailed: true,
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+        searchFailed: true,
+      );
     }
+  }
+
+  /// Leave a failed search and go back to the route summary.
+  void cancelSlotSearch() {
+    state = state.copyWith(
+      rideScheduleState: state.rideType == RideType.delivery
+          ? RideScheduleState.showDeliveryConfirmRoutes
+          : RideScheduleState.showRideConfirmRoutes,
+      searchFailed: false,
+    );
   }
 
   /// Book a ride with selected vehicle type
@@ -904,14 +969,23 @@ class RideNotifier extends StateNotifier<RideState> {
       );
 
       if (response.success && response.data != null) {
+        final data = response.data!;
         state = state.copyWith(
-          rideHistory: response.data!.rides,
+          // Page 1 starts the list again; later pages add to it.
+          rideHistory: mergeRidePage(
+            page <= 1 ? const [] : state.rideHistory,
+            data.rides,
+          ),
+          historyHasMore: data.pagination.hasMore,
           isLoading: false,
         );
         return true;
       } else {
         state = state.copyWith(
-          errorMessage: response.message ?? 'Failed to get ride history',
+          errorMessage: plainServerMessage(
+            response.message,
+            'We could not load your rides. Please try again.',
+          ),
           isLoading: false,
         );
         return false;
@@ -950,6 +1024,13 @@ class RideNotifier extends StateNotifier<RideState> {
       state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
+  }
+
+  /// Move the driver marker to a live position from the socket.
+  void updateDriverLocation(double latitude, double longitude) {
+    state = state.copyWith(
+      driverLocation: LocationModel(latitude: latitude, longitude: longitude),
+    );
   }
 
   /// Reload the booked ride after a live update, without a loading state, so

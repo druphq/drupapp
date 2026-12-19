@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import '../../model/ride_api_models.dart';
+import '../widgets/wallet_top_up_card.dart';
 import '../../../../di/providers.dart';
 import 'package:drup/utils/extension.dart';
 
@@ -72,23 +73,32 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
           ),
         ),
       ),
-      body: _isLoading
-          ? Padding(
-              padding: EdgeInsets.only(top: height * 0.2),
-              child: const Align(
-                alignment: Alignment.topCenter,
-                child: SizedBox.square(
-                  dimension: 30,
-                  child: CircularProgressIndicator(),
-                ),
-              ),
-            )
-          : _errorMessage != null
-          ? _buildErrorState(height)
-          : _payments.isEmpty
-          ? _buildEmptyState(height)
-          : _buildPaymentList(),
+      body: Column(
+        children: [
+          WalletTopUpCard(onToppedUp: _fetchPaymentHistory),
+          Expanded(child: _buildHistory(height)),
+        ],
+      ),
     );
+  }
+
+  Widget _buildHistory(double height) {
+    return _isLoading
+        ? Padding(
+            padding: EdgeInsets.only(top: height * 0.2),
+            child: const Align(
+              alignment: Alignment.topCenter,
+              child: SizedBox.square(
+                dimension: 30,
+                child: CircularProgressIndicator(),
+              ),
+            ),
+          )
+        : _errorMessage != null
+        ? _buildErrorState(height)
+        : _payments.isEmpty
+        ? _buildEmptyState(height)
+        : _buildPaymentList();
   }
 
   Widget _buildErrorState(double height) {
@@ -100,7 +110,11 @@ class _PaymentsScreenState extends ConsumerState<PaymentsScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              Icon(Icons.error_outline, size: 80, color: context.colors.textHint),
+              Icon(
+                Icons.error_outline,
+                size: 80,
+                color: context.colors.textHint,
+              ),
               const Gap(16),
               Text(
                 _errorMessage!,

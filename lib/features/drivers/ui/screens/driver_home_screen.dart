@@ -127,6 +127,31 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     }
   }
 
+  /// Going offline always works. Going online needs location, so without it
+  /// say why (with a button to the right settings) instead of doing nothing.
+  Future<void> _toggleOnline(bool isOnline) async {
+    final notifier = ref.read(driverNotifierProvider.notifier);
+    if (isOnline) {
+      await notifier.toggleAvailability();
+      return;
+    }
+    final status = await ref
+        .read(locationServiceProvider)
+        .checkPermissionStatus();
+    if (!mounted) return;
+    switch (status) {
+      case LocationPermissionStatus.granted:
+        await notifier.toggleAvailability();
+      case LocationPermissionStatus.denied:
+      case LocationPermissionStatus.notDetermined:
+        _showLocationPermissionSheet();
+      case LocationPermissionStatus.deniedForever:
+        _showOpenSettingsSheet(isAppSettings: true);
+      case LocationPermissionStatus.serviceDisabled:
+        _showOpenSettingsSheet(isAppSettings: false);
+    }
+  }
+
   Future<void> _fetchCurrentLocation() async {
     try {
       final locationService = ref.read(locationServiceProvider);
@@ -190,7 +215,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'We need your location to show you on the map and receive nearby ride requests.',
+                'You need to share your location to go online and receive nearby ride requests.',
                 style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
                 textAlign: TextAlign.center,
               ),
@@ -305,8 +330,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               const SizedBox(height: 12),
               Text(
                 isAppSettings
-                    ? 'Location access was denied. Please enable it in your device settings to use Drup.'
-                    : 'Please enable location services on your device to receive ride requests.',
+                    ? 'Location is turned off for Drup. Open settings and allow location to go online.'
+                    : 'Turn on location on your phone to go online and receive ride requests.',
                 style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
                 textAlign: TextAlign.center,
               ),
@@ -700,11 +725,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                       value: isOnline,
                       onChanged: isLoading
                           ? null
-                          : (_) {
-                              ref
-                                  .read(driverNotifierProvider.notifier)
-                                  .toggleAvailability();
-                            },
+                          : (_) => _toggleOnline(isOnline),
                       activeThumbColor: context.colors.success,
                       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                     ),
@@ -779,11 +800,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                       borderRadius: BorderRadius.circular(Corners.c10),
                     ),
                   ),
-                  onPressed: () {
-                    ref
-                        .read(driverNotifierProvider.notifier)
-                        .toggleAvailability();
-                  },
+                  onPressed: () => _toggleOnline(false),
                   child: Text(
                     'Go Online',
                     style: TextStyles.btnStyle.copyWith(

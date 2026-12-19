@@ -130,7 +130,7 @@ String _getMonthName(int month) {
 }
 
 String formatShortDate(String iso) {
-  final dt = DateTime.tryParse(iso);
+  final dt = DateTime.tryParse(iso)?.toLocal();
   if (dt == null) return iso;
   const months = [
     'Jan',

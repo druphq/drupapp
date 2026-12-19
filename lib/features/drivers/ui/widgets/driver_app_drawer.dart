@@ -331,9 +331,15 @@ class DriverAppDrawer extends ConsumerWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 24.0),
                       child: CustomButton(
                         text: 'Passenger Mode',
-                        onPressed: () {
+                        onPressed: () async {
                           final userRepo = ref.read(userRepositoryProvider);
+                          // Offline first, so no rides are offered in
+                          // passenger mode.
+                          await ref
+                              .read(driverNotifierProvider.notifier)
+                              .goOfflineBeforeLeaving();
                           userRepo.storeUserMode(AppStrings.passengerMode);
+                          if (!context.mounted) return;
 
                           context.go(AppRoutes.splashRoute);
                         },

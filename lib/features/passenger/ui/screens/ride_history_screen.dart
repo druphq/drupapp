@@ -14,9 +14,11 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../../model/ride_api_models.dart';
+import '../../model/ride_history_filter.dart';
+import '../../provider/ride_notifier.dart' show RideState;
 import '../../../../di/providers.dart';
 
-enum _StatusFilter { upcoming, completed, cancelled }
+typedef _StatusFilter = RideHistoryFilter;
 
 class RideHistoryScreen extends ConsumerStatefulWidget {
   const RideHistoryScreen({super.key});
@@ -33,6 +35,11 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
   bool _isLoadingHistory = true;
   List<BookedRide> _upcomingRides = [];
   List<BookedRide> _historyRides = [];
+  String? _upcomingError;
+  String? _historyError;
+  bool _hasMore = false;
+  bool _isLoadingMore = false;
+  int _page = 1;
 
   _StatusFilter _ridesFilter = _StatusFilter.upcoming;
   _StatusFilter _deliveryFilter = _StatusFilter.upcoming;
@@ -51,29 +58,82 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
   }
 
   Future<void> _fetchUpcomingRides() async {
-    setState(() => _isLoadingUpcoming = true);
+    setState(() {
+      _isLoadingUpcoming = true;
+      _upcomingError = null;
+    });
 
-    final rideRepo = ref.read(rideRepositoryProvider);
-    final response = await rideRepo.getActiveRideFromApi();
+    try {
+      final rideRepo = ref.read(rideRepositoryProvider);
+      final response = await rideRepo.getActiveRideFromApi();
+      final status = response.statusCode;
+      // No active ride is an ordinary answer. Only a real fault is an error.
+      final failed = !response.success && (status == null || status >= 500);
+      if (!mounted) return;
+      setState(() {
+        _upcomingRides = response.success && response.data?.ride != null
+            ? [response.data!.ride!]
+            : [];
+        _upcomingError = failed ? _loadFailedMessage : null;
+        _isLoadingUpcoming = false;
+      });
+    } catch (_) {
+      // A reply the app could not read must not leave the spinner on.
+      if (!mounted) return;
+      setState(() {
+        _upcomingRides = [];
+        _upcomingError = _loadFailedMessage;
+        _isLoadingUpcoming = false;
+      });
+    }
+  }
+
+  static const _loadFailedMessage =
+      'We could not load your rides. Check your connection and try again.';
+
+  Future<void> _fetchRideHistory() async {
+    setState(() {
+      _isLoadingHistory = true;
+      _historyError = null;
+    });
+
+    final ok = await ref.read(rideNotifierProvider.notifier).fetchRideHistory();
+    if (!mounted) return;
+    final RideState rideState = ref.read(rideNotifierProvider);
 
     setState(() {
-      _upcomingRides = response.success && response.data?.ride != null
-          ? [response.data!.ride!]
-          : [];
-      _isLoadingUpcoming = false;
+      _page = 1;
+      _hasMore = ok && rideState.historyHasMore;
+      _historyRides = ok ? rideState.rideHistory : _historyRides;
+      _historyError = ok ? null : _loadFailedMessage;
+      _isLoadingHistory = false;
     });
   }
 
-  Future<void> _fetchRideHistory() async {
-    setState(() => _isLoadingHistory = true);
+  /// The next page of ride history, added under the ones already shown.
+  Future<void> _loadMore() async {
+    if (_isLoadingMore || !_hasMore || _isLoadingHistory) return;
+    setState(() => _isLoadingMore = true);
 
-    await ref.read(rideNotifierProvider.notifier).fetchRideHistory();
+    final ok = await ref
+        .read(rideNotifierProvider.notifier)
+        .fetchRideHistory(page: _page + 1);
+    if (!mounted) return;
     final rideState = ref.read(rideNotifierProvider);
 
     setState(() {
-      _historyRides = rideState.rideHistory;
-      _isLoadingHistory = false;
+      if (ok) {
+        _page += 1;
+        _historyRides = rideState.rideHistory;
+        _hasMore = rideState.historyHasMore;
+      }
+      _isLoadingMore = false;
     });
+    if (!ok) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text(_loadFailedMessage)));
+    }
   }
 
   @override
@@ -92,33 +152,12 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
     List<BookedRide> all,
     _StatusFilter filter, {
     required bool delivery,
-  }) {
-    final byCategory = all
-        .where((r) => delivery ? _isDelivery(r) : !_isDelivery(r))
-        .toList();
-
-    switch (filter) {
-      case _StatusFilter.upcoming:
-        final activeByCategory = _upcomingRides
-            .where((r) => delivery ? _isDelivery(r) : !_isDelivery(r))
-            .toList();
-
-        final seenIds = activeByCategory.map((r) => r.id).toSet();
-
-        final historyUpcoming = byCategory.where((r) {
-          final s = r.status.toLowerCase();
-          return s != 'completed' &&
-              s != 'cancelled' &&
-              !seenIds.contains(r.id);
-        }).toList();
-
-        return [...activeByCategory, ...historyUpcoming];
-      case _StatusFilter.completed:
-        return byCategory.where((r) => r.status == 'completed').toList();
-      case _StatusFilter.cancelled:
-        return byCategory.where((r) => r.status == 'cancelled').toList();
-    }
-  }
+  }) => filterRides(
+    history: all,
+    active: _upcomingRides,
+    filter: filter,
+    delivery: delivery,
+  );
 
   Future<void> Function() _refreshForFilter(_StatusFilter filter) {
     switch (filter) {
@@ -129,6 +168,11 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
         return _fetchRideHistory;
     }
   }
+
+  String? _errorForFilter(_StatusFilter filter) =>
+      filter == _StatusFilter.upcoming
+      ? (_upcomingError ?? _historyError)
+      : _historyError;
 
   bool _isLoadingForFilter(_StatusFilter filter) {
     switch (filter) {
@@ -237,7 +281,9 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
                   selectedColor: context.colors.accent,
                   labelStyle: TextStyles.t2.copyWith(
                     fontSize: 13,
-                    color: selected ? context.colors.onAccent : context.colors.textSecondary,
+                    color: selected
+                        ? context.colors.onAccent
+                        : context.colors.textSecondary,
                   ),
                   backgroundColor: context.colors.surfaceMuted,
                   shape: RoundedRectangleBorder(
@@ -255,6 +301,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
         Expanded(
           child: _buildTab(
             isLoading: loading,
+            error: _errorForFilter(filter),
             rides: rides,
             emptyIcon: emptyConfig.icon,
             emptyTitle: emptyConfig.title,
@@ -269,6 +316,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
 
   Widget _buildTab({
     required bool isLoading,
+    String? error,
     required List<BookedRide> rides,
     required IconData emptyIcon,
     required String emptyTitle,
@@ -291,6 +339,11 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
       );
     }
 
+    // A failed load is not an empty list: say so, and offer to try again.
+    if (error != null && rides.isEmpty) {
+      return _buildError(error, onRefresh);
+    }
+
     return _buildRideList(
       rides: rides,
       emptyIcon: emptyIcon,
@@ -298,6 +351,41 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
       emptySubtitle: emptySubtitle,
       onRefresh: onRefresh,
       showAdWhenEmpty: showAdWhenEmpty,
+    );
+  }
+
+  Widget _buildError(String message, Future<void> Function() onRetry) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.wifi_off_rounded,
+              size: 64,
+              color: context.colors.textHint,
+            ),
+            const Gap(16),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyles.t2.copyWith(
+                fontSize: 16,
+                color: context.colors.textSecondary,
+              ),
+            ),
+            const Gap(16),
+            SizedBox(
+              height: 48,
+              child: FilledButton(
+                onPressed: onRetry,
+                child: const Text('Try again'),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 
@@ -362,30 +450,57 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
 
     return RefreshIndicator(
       onRefresh: onRefresh,
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          final item = items[index];
-          if (item is String) {
-            // Section header
-            return Padding(
-              padding: const EdgeInsets.only(top: 16, bottom: 8),
-              child: Text(
-                item,
-                style: TextStyles.t1.copyWith(
-                  fontSize: 16,
-                  fontWeight: FontWeight.bold,
-                  color: context.colors.textPrimary,
-                ),
-              ),
-            );
-          } else if (item is BookedRide) {
-            return _buildRideCard(item);
-          } else {
-            return const SizedBox.shrink();
-          }
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (n) {
+          if (n.metrics.extentAfter < 300) _loadMore();
+          return false;
         },
+        child: ListView.builder(
+          padding: const EdgeInsets.all(16),
+          physics: const AlwaysScrollableScrollPhysics(),
+          itemCount: items.length + (_hasMore ? 1 : 0),
+          itemBuilder: (context, index) {
+            if (index == items.length) {
+              // More rides wait on the server (scrolling here also loads them).
+              return Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Center(
+                  child: _isLoadingMore
+                      ? const SizedBox.square(
+                          dimension: 28,
+                          child: CircularProgressIndicator(),
+                        )
+                      : SizedBox(
+                          height: 48,
+                          child: TextButton(
+                            onPressed: _loadMore,
+                            child: const Text('Load more'),
+                          ),
+                        ),
+                ),
+              );
+            }
+            final item = items[index];
+            if (item is String) {
+              // Section header
+              return Padding(
+                padding: const EdgeInsets.only(top: 16, bottom: 8),
+                child: Text(
+                  item,
+                  style: TextStyles.t1.copyWith(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: context.colors.textPrimary,
+                  ),
+                ),
+              );
+            } else if (item is BookedRide) {
+              return _buildRideCard(item);
+            } else {
+              return const SizedBox.shrink();
+            }
+          },
+        ),
       ),
     );
   }

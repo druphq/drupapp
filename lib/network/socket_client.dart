@@ -34,6 +34,12 @@ class SocketClient {
       StreamController<DeliveryCompletedEvent>.broadcast();
   final _connectionController = StreamController<bool>.broadcast();
   final _rideUpdatedController = StreamController<String>.broadcast();
+  final _driverLocationController =
+      StreamController<({double latitude, double longitude})>.broadcast();
+
+  /// Rides whose live room this phone asked to join; joined again after any
+  /// reconnect, because the server forgets rooms when a socket drops.
+  final _joinedRides = <String>{};
 
   // ── Public streams ─────────────────────────────────────────
   /// Emits new ride/delivery requests – only relevant for **drivers**.
@@ -62,6 +68,10 @@ class SocketClient {
   /// (matched, driver arrived, started, completed, cancelled, expired, package
   /// picked up or delivered). Screens refetch the ride when they see their ID.
   Stream<String> get onRideUpdated => _rideUpdatedController.stream;
+
+  /// The driver's live position on a ride this phone joined.
+  Stream<({double latitude, double longitude})> get onDriverLocation =>
+      _driverLocationController.stream;
 
   /// Emits `true` / `false` when the socket connects / disconnects.
   Stream<bool> get onConnectionChange => _connectionController.stream;
@@ -143,6 +153,7 @@ class SocketClient {
     }
     _isConnected = false;
     _userType = null;
+    _joinedRides.clear();
     _connectionController.add(false);
     debugPrint('SocketClient: disconnected');
   }
@@ -161,6 +172,7 @@ class SocketClient {
   void _registerCoreListeners() {
     _socket!.onConnect((_) {
       _isConnected = true;
+      _rejoinRides();
       _connectionController.add(true);
       debugPrint('SocketClient: connected (${_userType?.name})');
     });
@@ -179,6 +191,7 @@ class SocketClient {
 
     _socket!.onReconnect((_) {
       _isConnected = true;
+      _rejoinRides();
       _connectionController.add(true);
       debugPrint('SocketClient: reconnected');
     });
@@ -191,12 +204,36 @@ class SocketClient {
 
   /// Ask to receive a ride's live updates (driver location, SOS). The server
   /// lets in only the ride's own rider and driver.
-  void joinRide(String rideId) => emit('ride:join', rideId);
+  void joinRide(String rideId) {
+    if (!_joinedRides.add(rideId)) return;
+    if (_isConnected) _socket?.emit('ride:join', rideId);
+  }
 
-  void leaveRide(String rideId) => emit('ride:leave', rideId);
+  void leaveRide(String rideId) {
+    if (!_joinedRides.remove(rideId)) return;
+    if (_isConnected) _socket?.emit('ride:leave', rideId);
+  }
+
+  void _rejoinRides() {
+    for (final rideId in _joinedRides) {
+      _socket?.emit('ride:join', rideId);
+    }
+  }
 
   // ── Business event listeners ───────────────────────────────
   void _registerEventListeners() {
+    _socket!.on('driver:location', (data) {
+      final location = data is Map ? data['location'] : null;
+      final lat = location is Map ? location['latitude'] : null;
+      final lng = location is Map ? location['longitude'] : null;
+      if (lat is num && lng is num) {
+        _driverLocationController.add((
+          latitude: lat.toDouble(),
+          longitude: lng.toDouble(),
+        ));
+      }
+    });
+
     for (final event in const [
       'ride:matched',
       'ride:driver_arrived',
@@ -314,6 +351,7 @@ class SocketClient {
     _deliveryPickedUpController.close();
     _deliveryCompletedController.close();
     _rideUpdatedController.close();
+    _driverLocationController.close();
     _connectionController.close();
     _instance = null;
   }

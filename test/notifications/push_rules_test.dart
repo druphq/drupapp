@@ -35,6 +35,17 @@ void main() {
   });
 
   group('routeFor', () {
+    test('opens the trip screen for that exact ride', () {
+      expect(
+        routeFor({'type': 'ride_started', 'rideId': 'r1'}),
+        '${AppRoutes.rideStatusRoute}?rideId=r1',
+      );
+      expect(
+        routeFor({'type': 'ride_matched'}),
+        AppRoutes.rideStatusRoute,
+      );
+    });
+
     test('ride offers open the driver ride requests list', () {
       for (final type in [
         'ride_new',

@@ -1,4 +1,5 @@
 import 'package:drup/core/animation/drup_animation.dart';
+import 'package:drup/core/notifications/push_notifications.dart';
 import 'package:drup/data/api/api_service.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/di/providers.dart';
@@ -6,6 +7,7 @@ import 'package:drup/features/drivers/model/driver.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_strings.dart';
+import 'package:drup/router/app_router.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
@@ -30,6 +32,26 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
   }
 
   Future<void> _initialize() async {
+    // Taken now: the splash is gone by the time it finishes.
+    final container = ProviderScope.containerOf(context, listen: false);
+    try {
+      await _route();
+    } finally {
+      _openWaitingPush(container);
+    }
+  }
+
+  /// A push tapped while the app was closed waits until the person is on their
+  /// home screen, then opens on top of it (only when signed in).
+  void _openWaitingPush(ProviderContainer container) {
+    final router = container.read(routerProvider);
+    final signedIn = container.read(isLoggedInProvider);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      PendingPush.settle(signedIn: signedIn, open: (r) => router.push(r));
+    });
+  }
+
+  Future<void> _route() async {
     await Future.delayed(const Duration(seconds: 1));
     final currentUser = ref.read(currentUserProvider);
     final isLoggedIn = ref.read(isLoggedInProvider);
@@ -76,8 +98,10 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
       await ref.read(userNotifierProvider.notifier).loadUserProfile();
       if (!mounted) return;
 
-      // Check for incomplete profile
-      final updatedUser = ref.read(currentUserProvider);
+      // Check for incomplete profile, from the profile just loaded (the role
+      // switch answer is a short summary of the person).
+      final updatedUser =
+          ref.read(userNotifierProvider).user ?? ref.read(currentUserProvider);
       if (updatedUser?.isEmailVerified == false ||
           updatedUser?.isPhoneVerified == false) {
         context.go(AppRoutes.completeProfileRoute);

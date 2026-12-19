@@ -40,8 +40,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     if (state.value == null) return; // already signed out
     await _authRepo.clearLocalSession();
     _forgetSignedInPerson();
-    ref.read(sessionEndedMessageProvider.notifier).state =
-        sessionEndedMessage;
+    ref.read(sessionEndedMessageProvider.notifier).state = sessionEndedMessage;
     state = const AsyncData(null);
   }
 
@@ -133,7 +132,8 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
         return true;
       } else {
         state = AsyncError(
-          response.message ?? 'Invalid OTP',
+          response.message ??
+              "That code isn't right. Please check it and try again.",
           StackTrace.current,
         );
         return false;

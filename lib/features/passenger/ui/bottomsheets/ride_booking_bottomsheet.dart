@@ -96,8 +96,12 @@ class _RideBookingBottomsheetState
         );
 
       case RideScheduleState.showSearchingRide:
+        final notifier = ref.read(rideNotifierProvider.notifier);
         return SearchRideWidget(
           isSlotSelected: rideState.selectedRideSlot != null,
+          failed: rideState.searchFailed,
+          onRetry: notifier.getAvailableSlots,
+          onCancel: notifier.cancelSlotSearch,
         );
 
       case RideScheduleState.showAvailableRides:

@@ -240,9 +240,24 @@ class _PickRideLocationScreenState
   void _checkAndPopIfBothLocationsSelected() {
     if (_pickupController.text.isNotEmpty &&
         _dropoffController.text.isNotEmpty) {
+      final pickup = _selectedPickupLocation;
+      final dropoff = _selectedDropOffLocation;
+      if (pickup == null || dropoff == null) {
+        // Only text was typed: a place has to come from the suggestions.
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              pickup == null
+                  ? 'Pick your pickup place from the suggestions.'
+                  : 'Pick your drop-off place from the suggestions.',
+            ),
+          ),
+        );
+        return;
+      }
       final rideRef = ref.read(rideNotifierProvider.notifier);
-      rideRef.setPickupLocation(_selectedPickupLocation!);
-      rideRef.setDropoffLocation(_selectedDropOffLocation!);
+      rideRef.setPickupLocation(pickup);
+      rideRef.setDropoffLocation(dropoff);
 
       context.pop(true);
     }
@@ -318,6 +333,8 @@ class _PickRideLocationScreenState
                   onChanged: (value) {
                     setState(() {
                       _isCurrentLocationField = true;
+                      // Typing again drops the place picked before.
+                      _selectedPickupLocation = null;
                     });
                     _onSearchChanged(value);
                   },
@@ -422,6 +439,7 @@ class _PickRideLocationScreenState
                   onChanged: (value) {
                     setState(() {
                       _isCurrentLocationField = false;
+                      _selectedDropOffLocation = null;
                     });
                     _onSearchChanged(value);
                   },

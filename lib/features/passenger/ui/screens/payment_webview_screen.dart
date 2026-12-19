@@ -34,6 +34,13 @@ class _PaymentWebViewScreenState extends State<PaymentWebViewScreen> {
           widget.onPaymentComplete();
         },
       )
+      // Wallet top ups report on their own channel (drup-api walletTopUpCallback).
+      ..addJavaScriptChannel(
+        'walletPayChannel',
+        onMessageReceived: (JavaScriptMessage message) {
+          widget.onPaymentComplete();
+        },
+      )
       ..setNavigationDelegate(
         NavigationDelegate(
           onPageStarted: (_) {

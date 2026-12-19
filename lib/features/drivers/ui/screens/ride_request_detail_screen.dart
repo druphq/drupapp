@@ -1,3 +1,4 @@
+import 'package:drup/utils/photo_url.dart';
 import 'package:drup/utils/api_time.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
@@ -457,7 +458,7 @@ class _RideRequestDetailScreenState
     final name =
         '${p['firstName'] ?? p['first_name'] ?? ''} ${p['lastName'] ?? p['last_name'] ?? ''}'
             .trim();
-    final photo = (p['profilePhoto'] ?? p['avatar'] ?? '').toString();
+    final photo = photoUrlOf(p['profilePhoto'] ?? p['avatar']);
     final rating = p['rating'];
 
     return _card(

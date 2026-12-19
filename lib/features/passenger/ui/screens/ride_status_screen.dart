@@ -6,14 +6,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../model/ride_api_models.dart' show RideLocation;
 import '../../provider/ride_notifier.dart';
+import '../../model/rider_trip_status.dart';
+import 'package:drup/utils/util_functions.dart' show formatThousand;
 import '../../../../core/utils/map_helper.dart';
 import '../../../../core/widgets/custom_button.dart';
 import 'package:drup/theme/map_style.dart';
 import 'package:drup/utils/extension.dart';
 
 class RideStatusScreen extends ConsumerStatefulWidget {
-  const RideStatusScreen({super.key});
+  const RideStatusScreen({super.key, this.rideId});
+
+  /// The ride a push was about. Loaded directly, so a trip that has already
+  /// ended still shows its outcome instead of waiting forever.
+  final String? rideId;
 
   @override
   ConsumerState<RideStatusScreen> createState() => _RideStatusScreenState();
@@ -21,6 +28,44 @@ class RideStatusScreen extends ConsumerStatefulWidget {
 
 class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
   GoogleMapController? _mapController;
+
+  /// True once the ride has been asked for, so "no ride" stops looking like
+  /// "still loading".
+  bool _loaded = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Opened from a push, nothing from booking is in memory: load the ride so
+    // the map has its pickup, drop-off and (live) driver.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final notifier = ref.read(rideNotifierProvider.notifier);
+      final rideId = widget.rideId;
+      if (rideId != null) {
+        await notifier.refreshBookedRide(rideId);
+      } else {
+        await notifier.fetchActiveRide();
+      }
+      if (!mounted) return;
+      setState(() => _loaded = true);
+      _updateCamera();
+    });
+  }
+
+  /// Pickup and drop-off from what was just booked, else from the ride itself.
+  (LatLng?, LatLng?) _ends(RideState rideState) {
+    final ride = rideState.bookedRide;
+    LatLng? fromRide(RideLocation? l) {
+      final c = l?.coordinates;
+      if (c == null || (c.latitude == 0 && c.longitude == 0)) return null;
+      return LatLng(c.latitude, c.longitude);
+    }
+
+    return (
+      rideState.pickupLocation?.latLng ?? fromRide(ride?.pickup),
+      rideState.dropoffLocation?.latLng ?? fromRide(ride?.dropoff),
+    );
+  }
 
   void _onMapCreated(GoogleMapController controller) {
     _mapController = controller;
@@ -32,13 +77,14 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
 
     if (_mapController == null) return;
 
-    final pickupLocation = rideState.pickupLocation;
-    final destinationLocation = rideState.dropoffLocation;
+    final (pickup, dropoff) = _ends(rideState);
+    final driver = rideState.driverLocation?.latLng;
 
-    if (pickupLocation != null && destinationLocation != null) {
+    if (pickup != null && dropoff != null) {
       final bounds = MapHelper.calculateBounds([
-        pickupLocation.latLng,
-        destinationLocation.latLng,
+        pickup,
+        dropoff,
+        if (driver != null) driver,
       ]);
 
       MapHelper.animateCameraToBounds(_mapController!, bounds, padding: 100);
@@ -49,19 +95,35 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
   Widget build(BuildContext context) {
     final rideState = ref.watch(rideNotifierProvider);
 
-    final currentRide = rideState.currentRide;
-    final pickupLocation = rideState.pickupLocation;
-    final destinationLocation = rideState.dropoffLocation;
+    final ride = rideState.bookedRide;
+    final trip = _loaded && ride == null
+        ? const RiderTripStatus(
+            RiderTripPhase.cancelled,
+            'No trip right now',
+            "You don't have a trip in progress.",
+          )
+        : riderTripStatus(ride?.status);
+    final (pickupLocation, destinationLocation) = _ends(rideState);
 
     Set<Marker> markers = {};
 
     if (pickupLocation != null) {
-      markers.add(MapHelper.createPickupMarker(pickupLocation.latLng));
+      markers.add(MapHelper.createPickupMarker(pickupLocation));
     }
 
     if (destinationLocation != null) {
+      markers.add(MapHelper.createDestinationMarker(destinationLocation));
+    }
+
+    // The driver, moved live by the socket while the ride has one (A46).
+    final driverLocation = rideState.driverLocation;
+    if (driverLocation != null) {
       markers.add(
-        MapHelper.createDestinationMarker(destinationLocation.latLng),
+        MapHelper.createDriverMarker(
+          driverLocation.latLng,
+          'live',
+          driverName: 'Your driver',
+        ),
       );
     }
 
@@ -72,8 +134,12 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Trip in Progress'),
-        leading: const SizedBox(), // Remove back button
+        title: const Text('Your trip'),
+        leading: IconButton(
+          tooltip: 'Back to home',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () => context.go(AppRoutes.homeRoute),
+        ),
       ),
       body: Stack(
         children: [
@@ -82,8 +148,8 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
             style: ref.mapStyle(context),
             onMapCreated: _onMapCreated,
             initialCameraPosition: CameraPosition(
-              target:
-                  pickupLocation?.latLng ?? const LatLng(37.7749, -122.4194),
+              // Lagos until the ride loads
+              target: pickupLocation ?? const LatLng(6.5244, 3.3792),
               zoom: 14,
             ),
             markers: markers,
@@ -106,11 +172,17 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
                     Container(
                       padding: const EdgeInsets.all(8),
                       decoration: BoxDecoration(
-                        color: context.colors.success,
+                        color: trip.phase == RiderTripPhase.cancelled
+                            ? context.colors.error
+                            : context.colors.success,
                         shape: BoxShape.circle,
                       ),
                       child: Icon(
-                        Icons.directions_car,
+                        trip.phase == RiderTripPhase.cancelled
+                            ? Icons.close
+                            : trip.phase == RiderTripPhase.completed
+                            ? Icons.check
+                            : Icons.directions_car,
                         color: context.colors.onAccent,
                         size: 24,
                       ),
@@ -121,14 +193,14 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Trip Started',
-                            style: TextStyle(
+                            trip.title,
+                            style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
                             ),
                           ),
                           Text(
-                            'Heading to your destination',
+                            trip.subtitle,
                             style: TextStyle(
                               fontSize: 14,
                               color: context.colors.textSecondary,
@@ -143,7 +215,7 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
             ),
           ),
 
-          // Complete trip button at bottom
+          // Fare, and the way home once the trip is over
           Positioned(
             bottom: 0,
             left: 0,
@@ -152,109 +224,59 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: context.colors.surface,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
                 boxShadow: [
                   BoxShadow(
                     color: context.colors.shadow,
                     blurRadius: 10,
-                    offset: Offset(0, -2),
+                    offset: const Offset(0, -2),
                   ),
                 ],
               ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (currentRide != null) ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Fare:',
-                          style: TextStyle(
-                            fontSize: 16,
-                            color: context.colors.textSecondary,
-                          ),
-                        ),
-                        Text(
-                          '\$${currentRide.estimatedFare.toStringAsFixed(2)}',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: context.colors.successText,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-
-                  CustomButton(
-                    text: 'Complete Trip',
-                    onPressed: () async {
-                      final rideState = ref.read(rideNotifierProvider);
-                      if (rideState.currentRide != null) {
-                        await ref
-                            .read(rideNotifierProvider.notifier)
-                            .completeRide(rideState.currentRide!.id);
-                      }
-
-                      if (mounted) {
-                        showDialog(
-                          context: context,
-                          barrierDismissible: false,
-                          builder: (context) => AlertDialog(
-                            title: const Text('Trip Completed!'),
-                            content: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.check_circle,
-                                  color: context.colors.success,
-                                  size: 64,
-                                ),
-                                const SizedBox(height: 16),
-                                Text(
-                                  'Total Fare: \$${currentRide?.estimatedFare.toStringAsFixed(2) ?? '0.00'}',
-                                  style: const TextStyle(
-                                    fontSize: 18,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                const Text(
-                                  'Thank you for riding with us!',
-                                  textAlign: TextAlign.center,
-                                ),
-                                // Ad slot (spec 0010). A tap that opens an
-                                // app screen leaves the dialog and this
-                                // finished ride the way Done does, so going
-                                // back never lands on Complete Trip again.
-                                AdSlot(
-                                  placement: AdPlacement.rideComplete,
-                                  padding: const EdgeInsets.only(top: 16),
-                                  beforeScreenAction: () {
-                                    Navigator.pop(context);
-                                    context.go(AppRoutes.homeRoute);
-                                  },
-                                ),
-                              ],
+              child: SafeArea(
+                top: false,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (ride != null)
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            'Fare',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: context.colors.textSecondary,
                             ),
-                            actions: [
-                              TextButton(
-                                onPressed: () {
-                                  Navigator.pop(context);
-                                  context.go(AppRoutes.homeRoute);
-                                },
-                                child: const Text('Done'),
-                              ),
-                            ],
                           ),
-                        );
-                      }
-                    },
-                    backgroundColor: context.colors.success,
-                  ),
-                ],
+                          Text(
+                            '₦${formatThousand(ride.fare.totalFare)}',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.bold,
+                              color: context.colors.successText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    if (trip.phase == RiderTripPhase.completed)
+                      AdSlot(
+                        placement: AdPlacement.rideComplete,
+                        padding: const EdgeInsets.only(top: 16),
+                        beforeScreenAction: () => context.go(AppRoutes.homeRoute),
+                      ),
+                    if (trip.isFinished) ...[
+                      const SizedBox(height: 16),
+                      CustomButton(
+                        text: 'Back to home',
+                        onPressed: () => context.go(AppRoutes.homeRoute),
+                        backgroundColor: context.colors.success,
+                      ),
+                    ],
+                  ],
+                ),
               ),
             ),
           ),

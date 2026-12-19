@@ -30,6 +30,32 @@ final socketSessionProvider = Provider<void>((ref) {
     final updates = socket.onRideUpdated.listen((rideId) {
       ref.read(rideNotifierProvider.notifier).refreshBookedRide(rideId);
     });
-    ref.onDispose(updates.cancel);
+    // Follow the driver live while a ride has one (A46).
+    final locations = socket.onDriverLocation.listen((p) {
+      ref
+          .read(rideNotifierProvider.notifier)
+          .updateDriverLocation(p.latitude, p.longitude);
+    });
+    final booked = ref.listen(
+      rideNotifierProvider.select(
+        (s) => (s.bookedRide?.id, s.bookedRide?.status),
+      ),
+      (_, next) {
+        final (rideId, status) = next;
+        if (rideId == null) return;
+        const live = {'matched', 'driver_arriving', 'in_progress'};
+        if (live.contains(status)) {
+          socket.joinRide(rideId);
+        } else {
+          socket.leaveRide(rideId);
+        }
+      },
+      fireImmediately: true,
+    );
+    ref.onDispose(() {
+      updates.cancel();
+      locations.cancel();
+      booked.close();
+    });
   }
 });

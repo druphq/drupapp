@@ -143,9 +143,26 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
       'licensePlate': _plateCtrl.text.trim(),
     };
 
-    final success = await ref
-        .read(driverNotifierProvider.notifier)
-        .applyAsDriver(
+    final notifier = ref.read(driverNotifierProvider.notifier);
+    // Someone who already applied (for example after a rejection) corrects
+    // their application; applying a second time is refused by the server.
+    final hasApplication =
+        ref.read(driverNotifierProvider).applicationStatus?['hasApplication'] ==
+        true;
+    final success = hasApplication
+        ? await notifier.updateApplication(
+            firstName: _firstNameCtrl.text.trim().isEmpty
+                ? null
+                : _firstNameCtrl.text.trim(),
+            lastName: _lastNameCtrl.text.trim().isEmpty
+                ? null
+                : _lastNameCtrl.text.trim(),
+            dateOfBirth: _dobCtrl.text.trim().isEmpty
+                ? null
+                : _dobCtrl.text.trim(),
+            vehicle: vehicle,
+          )
+        : await notifier.applyAsDriver(
           firstName: _firstNameCtrl.text.trim().isEmpty
               ? null
               : _firstNameCtrl.text.trim(),

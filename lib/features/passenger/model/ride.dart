@@ -81,15 +81,15 @@ class Ride {
       driver: json['driver'] != null
           ? Driver.fromJson(json['driver'] as Map<String, dynamic>)
           : null,
-      requestTime: DateTime.parse(json['requestTime'] as String),
+      requestTime: DateTime.parse(json['requestTime'] as String).toLocal(),
       acceptTime: json['acceptTime'] != null
-          ? DateTime.parse(json['acceptTime'] as String)
+          ? DateTime.parse(json['acceptTime'] as String).toLocal()
           : null,
       startTime: json['startTime'] != null
-          ? DateTime.parse(json['startTime'] as String)
+          ? DateTime.parse(json['startTime'] as String).toLocal()
           : null,
       endTime: json['endTime'] != null
-          ? DateTime.parse(json['endTime'] as String)
+          ? DateTime.parse(json['endTime'] as String).toLocal()
           : null,
       paymentMethod: PaymentMethod.values.firstWhere(
         (e) => e.toString() == json['paymentMethod'],

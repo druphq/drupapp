@@ -57,7 +57,7 @@ class RideRequest {
       estimatedFare: (json['estimatedFare'] as num).toDouble(),
       distanceKm: (json['distanceKm'] as num).toDouble(),
       estimatedDurationMin: json['estimatedDurationMin'] as int,
-      requestTime: DateTime.parse(json['requestTime'] as String),
+      requestTime: DateTime.parse(json['requestTime'] as String).toLocal(),
       isAccepted: json['isAccepted'] as bool? ?? false,
       acceptedByDriverId: json['acceptedByDriverId'] as String?,
     );

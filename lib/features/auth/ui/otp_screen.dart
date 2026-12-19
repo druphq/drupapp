@@ -63,7 +63,23 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
           .read(authNotifierProvider.notifier)
           .verifyOTP(widget.phoneNumber, otp);
 
-      if (!success) return;
+      if (!success) {
+        // Tell the person why (wrong, expired or used up code) and let them
+        // type it again.
+        if (mounted) {
+          final error = ref.read(authNotifierProvider).error;
+          _showError(
+            error == null
+                ? "That code isn't right. Please check it and try again."
+                : error is String
+                ? error
+                : plainErrorMessage(error),
+          );
+          _otpPinFieldController.currentState?.clearOtp();
+          setState(() => _otp = '');
+        }
+        return;
+      }
 
       await Future.delayed(const Duration(milliseconds: 500));
       final driverNotifier = ref.read(driverNotifierProvider.notifier);

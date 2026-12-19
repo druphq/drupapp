@@ -220,8 +220,17 @@ class AuthRepository {
     final storedRefreshToken = await _cacheManager.getPref(refreshTokenKey);
 
     if (storedRefreshToken != null) {
+      String? pushToken;
+      try {
+        pushToken = await _apiService.getFcmToken().timeout(
+          const Duration(seconds: 3),
+        );
+      } catch (_) {
+        // No token in time: sign out anyway.
+      }
       final request = LogoutRequest(
         refreshToken: storedRefreshToken.toString(),
+        deviceToken: pushToken,
       );
 
       await _apiService.post(ApiRoutes.logout, data: request.toJson());

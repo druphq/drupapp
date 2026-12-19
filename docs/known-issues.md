@@ -196,50 +196,95 @@ API paths are in `drup-api/src`, app paths in `drupapp/lib`.
 **A43. Signing out leaves the phone registered for the account's pushes** (Found while fixing A5)
 - `PATCH /users/device-token` refuses an empty token and logout takes only the refresh token, so the app can't clear it. A shared phone keeps getting the last person's pushes.
 - Fix: clear the device token in the logout service (or accept an empty token).
+- **Fixed in both (2026-12-18, not yet committed):** the app sends this phone's push token with sign out, and the API clears it only where it still matches, so an old phone never silences a newer one.
 
 **A44. A driver editing their name on Personal Info gets an error** (Found while fixing A15)
 - `PATCH /users/profile` is for the rider role only, and there's no driver equivalent for name and email.
 - Fix: allow the driver role on that route, or add a driver route.
+- **Fixed in drup-api (2026-12-18, not yet committed):** `GET`/`PATCH /users/profile` accept the driver role, and a name change is copied to the driver profile.
 
 **A45. Short notice bookings promise matching "about 1 hour before pickup"** (Seen on the local API)
 - `bookRide`'s message says a driver is matched about an hour before pickup, which can't be true for a ride 10 minutes away.
 - Fix: word the message by lead time.
+- **Fixed in drup-api (2026-12-18, not yet committed):** rides under about 70 minutes away are told matching starts as soon as they pay.
 
 **A46. The rider's map doesn't use live driver location yet** (Follow up to A20)
 - The socket and room are ready (`SocketClient.joinRide`), but the trip map doesn't listen for `driver:location`.
 - Fix: join the ride's room on the trip screen and move the driver marker from `driver:location`.
+- **Fixed in both (2026-12-18, not yet committed):** a driver's location update is sent to the ride they are on now (scheduled rides never set `currentRide`, so the API looks the ride up), and the Trip in Progress screen loads the ride, places pickup and drop-off from it and moves a driver marker live. Walked: the marker followed three location updates.
 
 **A47. The app has no way to top up the wallet** (Found on the app walk)
 - `RideNotifier.topUpWallet` and the repository call exist, but no screen calls them, so riders can only use a wallet that is already funded.
 - Fix: add a Top up action on the wallet or payments screen that opens the Paystack page in the in app browser, like ride payment.
+- **Fixed in the app (2026-12-18, not yet committed):** Payments has a wallet card with Top up: an amount sheet (₦100 to ₦5,000,000), Paystack in the app, then the balance and history refresh however the page closes. Walked with Paystack test payments of ₦5,000 and ₦1,000.
 
 **A48. "Start" on the driver's Accepted Rides sheet only selects the ride** (Found on the app walk)
 - The button makes the ride the active one on the home card without telling the server anything, and for deliveries the wording suggests the trip begins.
 - Fix: label it "Open" or "Go to pickup", or open the ride detail directly.
+- **Fixed in the app (2026-12-18, not yet committed):** the button reads "Open ride".
+
+**A49. The rider's Trip in Progress screen has a "Complete Trip" button** (Found on the A46 walk)
+- `ride_status_screen.dart` shows Complete Trip to the rider and calls `completeRide`, which only a driver may do, so it fails.
+- Fix: remove it for riders; the trip ends when the driver completes it.
+
+**A50. Riders with wallet entries, saved places or contacts couldn't load their profile** (Found on the A46 walk)
+- Embedded entries arrive with `_id`, but the app required `id`, and saved places carry `coordinates.latitude` while the app read `latitude`. One bad entry failed the whole profile, so a verified rider was sent to Complete Profile on every launch.
+- **Fixed in the app (2026-12-18, not yet committed):** entries accept `_id` or `id`, saved places read either shape, and an unreadable wallet entry is skipped instead of failing the profile.
+
+**A51. Switching mode stored a user without the verified flags** (Found on the A46 walk)
+- `POST /users/switch-role` returned a short user with no `isPhoneVerified`/`isEmailVerified`; the app stored it as the signed in user and read both as false.
+- **Fixed in both (2026-12-18, not yet committed):** the switch answer includes the flags and photo, and the splash checks the freshly loaded profile.
 
 ### Medium
 
-- **A21. Shared ride cancellations free or block drivers** (Confirmed): a joiner cancelling frees the host's driver mid trip; driver cancel on a host leaves joiners matched and blocks the driver from accepting. `services/ride.service.js` cancel paths.
-- **A22. Shared ride join skips checks** (Confirmed): join returns before `canUserBook`/overlap checks, allows self join and joining a joiner, uses the caller's time, and the seat count races. Cancelled joiners stay in `passengers` and can be revived by `pickUpPassenger`/`startRide`.
-- **A23. One matched future ride blocks drivers and riders** (Confirmed): `findActiveRideForDriver`/`canUserBook` count `matched`, so a ride days away blocks accepting or booking anything else.
-- **A24. `acceptRide` checks too little** (Confirmed): no vehicle type, notified list, distance or schedule check; arrived/start allowed long before pickup.
-- **A25. Reconnects silently drop live events** (Confirmed): `socket.service.js` deletes the user/driver map entry when the old socket disconnects, even if a new one already registered.
-- **A26. Wallet double spend and other read then write races** (Confirmed/Partly): wallet debit, `completeRide` (duplicate earnings entries on a double tap), cancel vs accept (driver left `isOnRide`), `rateRide` double count.
-- **A27. Logout doesn't clear the server push token** (Confirmed), see A5.
-- **A28. Push tapped while the app is closed loses its target** (Confirmed): splash `context.go` replaces the pushed route, or the login redirect wins while auth loads.
-- **A29. Push opened trip screen is mock data** (Confirmed): `ride_status_screen.dart` always says "Trip Started", falls back to a San Francisco map, and "Complete Trip" calls an in memory mock, not the API.
-- **A30. Times shown in UTC** (Partly): `createdAt`, `paymentDeadline`, payment dates are parsed without `toLocal()`; "pay before" is an hour early in Lagos. Scheduled pickup times are correct.
-- **A31. "Make Payment" shown on cancelled rides** (Confirmed): details screens check only `paymentStatus`; tapping fails.
-- **A32. Location picker crashes** (Partly): delivery picker does `currentLocation!.name` with location off; both live pickers use `_selectedPickupLocation!` when only text was typed, and keep a stale pickup after editing.
-- **A33. Searching sheet never ends on failure** (Confirmed), and stale fares carry over to the next route (Partly). `provider/ride_notifier.dart`.
-- **A34. Recipient phone with spaces or dashes fails with "Validation failed"** (Confirmed): normalise before sending.
-- **A35. Ride history** (Partly): errors become empty lists, only the first 20 rides load, expired rides show under Upcoming, and the Upcoming loader can stick on a parse error.
-- **A36. Slot price can differ from booked price** (Confirmed): available slots estimate ignores `scheduledTime`, so night surcharges differ.
-- **A37. Driver avatar logic inverted** (Confirmed): `driver_info_card.dart` shows an icon when there is a photo and `NetworkImage('')` when there isn't.
-- **A38. Driver app** (Confirmed unless noted): declined rides come back on the next poll; Passenger Mode leaves the driver online (Partly); GPS stream leaks, adding a listener per online toggle; passenger info lost after accept because the API doesn't populate `user`, and photos are objects passed to `NetworkImage` as text (Partly); reapply after rejection always fails (Partly); going online without location permission silently does nothing; delete account route `/drivers/account` doesn't exist.
-- **A39. Sign in hardening** (Confirmed/Partly): wrong code guesses never count (only a per IP limit); no per phone send cooldown (each send voids the last code, texts cost money); 30 day access and 365 day refresh tokens, no rotation; codes from `Math.random`, stored in plain text; admin 2FA failures not counted; driver status visible to anyone by phone number; codes written to logs if production runs with `SMS_LOG_ONLY` or no SMS keys.
-- **A40. Payment hardening** (Confirmed): `/payments/verify/:reference` returns anyone's payment including the card authorization code; saved card charge skips ownership and deadline checks; admin refunds can't refund wallet or cash payments and leave refunded rides running; webhook signature checked on re-serialised JSON; amount and currency never compared.
-- **A41. Account deletion leaves the driver side running** (Partly): driver stays online, rides and device token untouched.
+> Walked on the simulator on 2026-12-19 against a local API (access tokens set to 3 minutes): sign in with the resend wait and a wrong code; a full ride booked 15 minutes out, paid by card on Paystack's test page (the new amount check passed), accepted, arrived, started and completed, driver paid once; tokens refreshed and rotated with no sign out; a ride accepted 3 hours ahead survives a relaunch; a declined ride stays hidden; Passenger Mode goes offline first; history shows local times; a push tapped with the app closed opens that ride. Not walked: A21/A22 shared ride changes, A32 location pickers, A34 recipient phone, A38 reapply (whether the server clears the rejected status), account deletion.
+
+
+- **A21. Shared ride cancellations free or block drivers** (Confirmed): a joiner cancelling frees the host's driver mid trip; driver cancel on a host leaves joiners matched and blocks the driver from accepting. `services/ride.service.js` cancel paths. **Fixed in drup-api: a joiner cancelling leaves the host's driver alone and frees their seat; a driver cancelling a host ride unassigns the joiners too and can accept again. (2026-12-19, not yet committed)**
+- **A22. Shared ride join skips checks** (Confirmed): join returns before `canUserBook`/overlap checks, allows self join and joining a joiner, uses the caller's time, and the seat count races. Cancelled joiners stay in `passengers` and can be revived by `pickUpPassenger`/`startRide`. **Fixed in drup-api: joining runs the normal booking checks, refuses your own or a joiner's ride, uses the host's time, takes the last seat atomically, and cancelled joiners can't be revived. (2026-12-19, not yet committed)**
+- **A23. One matched future ride blocks drivers and riders** (Confirmed): `findActiveRideForDriver`/`canUserBook` count `matched`, so a ride days away blocks accepting or booking anything else. **Fixed in drup-api: only rides in progress, at pickup, or matched within 60 minutes block a driver or rider; later rides count by time overlap. (2026-12-19, not yet committed)**
+- **A24. `acceptRide` checks too little** (Confirmed): no vehicle type, notified list, distance or schedule check; arrived/start allowed long before pickup. **Fixed in drup-api: accept checks vehicle type, notified or within radius, and time clashes; arrived and start are refused more than 30 minutes before a scheduled pickup. (2026-12-19, not yet committed)**
+- **A25. Reconnects silently drop live events** (Confirmed): `socket.service.js` deletes the user/driver map entry when the old socket disconnects, even if a new one already registered. **Fixed in drup-api: a closing socket only removes its own entry, so a reconnect keeps live events. (2026-12-19, not yet committed)**
+- **A26. Wallet double spend and other read then write races** (Confirmed/Partly): wallet debit, `completeRide` (duplicate earnings entries on a double tap), cancel vs accept (driver left `isOnRide`), `rateRide` double count. **Fixed in drup-api: wallet debit, complete (earnings once), cancel vs accept, and ratings are atomic. (2026-12-19, not yet committed)**
+- **A27. Logout doesn't clear the server push token** (Confirmed), see A5. **Fixed with A43. (2026-12-19, not yet committed)**
+- **A28. Push tapped while the app is closed loses its target** (Confirmed): splash `context.go` replaces the pushed route, or the login redirect wins while auth loads. **Fixed in the app: a tapped push is held and opened after start up when signed in. (2026-12-19, not yet committed)**
+- **A29. Push opened trip screen is mock data** (Confirmed): `ride_status_screen.dart` always says "Trip Started", falls back to a San Francisco map, and "Complete Trip" calls an in memory mock, not the API. **Fixed in the app (with A46, A49): the trip screen loads the ride, shows its real status, follows the driver live, and has no rider Complete Trip. (2026-12-19, not yet committed)**
+- **A30. Times shown in UTC** (Partly): `createdAt`, `paymentDeadline`, payment dates are parsed without `toLocal()`; "pay before" is an hour early in Lagos. Scheduled pickup times are correct. **Fixed in the app: dates are shown in local time. (2026-12-19, not yet committed)**
+- **A31. "Make Payment" shown on cancelled rides** (Confirmed): details screens check only `paymentStatus`; tapping fails. **Fixed in the app: Make Payment only shows while the ride awaits payment (ride and delivery details). (2026-12-19, not yet committed)**
+- **A32. Location picker crashes** (Partly): delivery picker does `currentLocation!.name` with location off; both live pickers use `_selectedPickupLocation!` when only text was typed, and keep a stale pickup after editing. **Fixed in the app: no crashes; typed text must be picked from suggestions; editing clears the old pick. (2026-12-19, not yet committed)**
+- **A33. Searching sheet never ends on failure** (Confirmed), and stale fares carry over to the next route (Partly). `provider/ride_notifier.dart`. **Fixed in the app: a failed search ends with Try again; changing the route clears old fares. (2026-12-19, not yet committed)**
+- **A34. Recipient phone with spaces or dashes fails with "Validation failed"** (Confirmed): normalise before sending. **Fixed in the app: recipient numbers are normalised (spaces, dashes, leading 0) and checked on submit. (2026-12-19, not yet committed)**
+- **A35. Ride history** (Partly): errors become empty lists, only the first 20 rides load, expired rides show under Upcoming, and the Upcoming loader can stick on a parse error. **Fixed in the app: error state with retry, paging, expired rides under Cancelled, no stuck loader. (2026-12-19, not yet committed)**
+- **A36. Slot price can differ from booked price** (Confirmed): available slots estimate ignores `scheduledTime`, so night surcharges differ. **Fixed in drup-api: slot prices use the asked time, so night charges match the booked price. (2026-12-19, not yet committed)**
+- **A37. Driver avatar logic inverted** (Confirmed): `driver_info_card.dart` shows an icon when there is a photo and `NetworkImage('')` when there isn't. **Fixed in the app: the photo shows when there is one. (2026-12-19, not yet committed)**
+- **A38. Driver app** (Confirmed unless noted): declined rides come back on the next poll; Passenger Mode leaves the driver online (Partly); GPS stream leaks, adding a listener per online toggle; passenger info lost after accept because the API doesn't populate `user`, and photos are objects passed to `NetworkImage` as text (Partly); reapply after rejection always fails (Partly); going online without location permission silently does nothing; delete account route `/drivers/account` doesn't exist. **Fixed in both: declined rides stay hidden, Passenger Mode goes offline first, the GPS listener no longer leaks, driver screens get the rider's name, phone and photo, reapplying updates the existing application, going online without location explains and opens Settings, and driver delete account uses DELETE /users/account. (2026-12-19, not yet committed)**
+- **A39. Sign in hardening** (Confirmed/Partly): wrong code guesses never count (only a per IP limit); no per phone send cooldown (each send voids the last code, texts cost money); 30 day access and 365 day refresh tokens, no rotation; codes from `Math.random`, stored in plain text; admin 2FA failures not counted; driver status visible to anyone by phone number; codes written to logs if production runs with `SMS_LOG_ONLY` or no SMS keys. **Fixed in drup-api: 5 wrong tries per code, 60 second resend wait, secure random codes stored hashed, admin 2FA failures counted, no driver status leak at sign in, no codes in production logs; access tokens 1 hour and refresh tokens 60 days, rotated on every refresh. Check production's JWT_EXPIRES_IN and JWT_REFRESH_EXPIRES_IN: the local .env sets 7d/30d, which override the new defaults. (2026-12-19, not yet committed)**
+- **A40. Payment hardening** (Confirmed): `/payments/verify/:reference` returns anyone's payment including the card authorization code; saved card charge skips ownership and deadline checks; admin refunds can't refund wallet or cash payments and leave refunded rides running; webhook signature checked on re-serialised JSON; amount and currency never compared. **Fixed in drup-api: verify returns only your own payment, card authorization codes are never returned, saved card charges check ride owner and deadline, admin refunds use the refund service, the webhook signature is checked on the raw body, and Paystack's amount and currency must match. (2026-12-19, not yet committed)**
+- **A41. Account deletion leaves the driver side running** (Partly): driver stays online, rides and device token untouched. **Fixed in drup-api: deletion works for drivers, is refused mid trip, takes the driver offline, clears push tokens and signs out everywhere. (2026-12-19, not yet committed)**
+
+**A52. When the rider who started a shared ride cancels, riders who joined stay on a cancelled ride** (Found while fixing A21)
+- Their rides still point at the cancelled host and driver. Needs a product decision: should the driver still take the joiners, or should they be matched again?
+
+**A53. "Waive fee" on admin cancel is dropped** (Found while fixing A40)
+- `ride.admin.service.js` sets `cancellationFeeWaived`, which the ride schema doesn't have, so it is never saved.
+
+**A54. Admin cancel always failed** (Found while fixing A40)
+- **Fixed in drup-api (2026-12-19, not yet committed):** `admin` is now allowed as who cancelled; before, every admin cancel failed on save.
+
+**A55. A driver cancelling refunded the rider, then found them another driver** (Found while fixing A21)
+- **Fixed in drup-api (2026-12-19, not yet committed):** a driver cancel reopens the ride for another driver, so the payment is kept (this was introduced by the A9 refund work, never deployed).
+
+**A56. A refresh answer lost in transit signed the person out** (Found reviewing A39)
+- **Fixed in drup-api (2026-12-19, not yet committed):** a token a refresh just replaced is accepted again for 60 seconds, so a dropped answer or two parts of the app refreshing at once never sign someone out. Signing out ends that grace.
+
+**A57. A wrong sign in code showed nothing** (Found on the walk)
+- **Fixed in the app (2026-12-19, not yet committed):** the code screen now says "That code isn't right. Please check it and try again." (or that it expired / too many tries) and clears the boxes. It used to stop silently, hidden before because 4xx answers counted as success.
+
+**A58. Rides accepted for later vanished after reopening the app** (Found on the walk, caused by A23)
+- **Fixed in the app (2026-12-19, not yet committed):** the driver app loads its upcoming accepted rides into Accepted Rides on start up. Walked: a ride 3 hours ahead was still there after a relaunch.
+
+**A59. A push about a finished ride left the trip screen loading forever** (Found on the walk)
+- **Fixed in the app (2026-12-19, not yet committed):** ride pushes carry the ride ID to the trip screen, which loads that exact ride (showing "Trip complete" or "Trip cancelled"), and shows "No trip right now" when there is none.
 
 ### Low
 

@@ -61,7 +61,7 @@ class _PickDeliveryLocationScreenState
 
   void _setCurrentLocationBtnVisiblity() {
     final userState = ref.read(userNotifierProvider);
-    final address = userState.currentLocation!.name;
+    final address = userState.currentLocation?.name;
     _pickupController.addListener(() {
       setState(() {
         if ((_pickupController.text.isNotEmpty &&
@@ -251,13 +251,28 @@ class _PickDeliveryLocationScreenState
   void _checkAndPopIfBothLocationsSelected() async {
     if (_pickupController.text.isNotEmpty &&
         _dropoffController.text.isNotEmpty) {
+      final pickup = _selectedPickupLocation;
+      final dropoff = _selectedDropOffLocation;
+      if (pickup == null || dropoff == null) {
+        // Only text was typed: a place has to come from the suggestions.
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              pickup == null
+                  ? 'Pick your pickup place from the suggestions.'
+                  : 'Pick your drop-off place from the suggestions.',
+            ),
+          ),
+        );
+        return;
+      }
       final rideRef = ref.read(rideNotifierProvider.notifier);
 
       // Set ride type to delivery
       rideRef.setIsDelivery(true);
 
-      rideRef.setPickupLocation(_selectedPickupLocation!);
-      rideRef.setDropoffLocation(_selectedDropOffLocation!);
+      rideRef.setPickupLocation(pickup);
+      rideRef.setDropoffLocation(dropoff);
 
       context.pop(true);
     }
@@ -336,6 +351,8 @@ class _PickDeliveryLocationScreenState
                   onChanged: (value) {
                     setState(() {
                       _isCurrentLocationField = true;
+                      // Typing again drops the place picked before.
+                      _selectedPickupLocation = null;
                     });
                     _onSearchChanged(value);
                   },
@@ -444,6 +461,7 @@ class _PickDeliveryLocationScreenState
                   onChanged: (value) {
                     setState(() {
                       _isCurrentLocationField = false;
+                      _selectedDropOffLocation = null;
                     });
                     _onSearchChanged(value);
                   },

@@ -385,14 +385,18 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       }
 
       if (!success) {
-        throw Exception(error ?? 'Failed to delete account');
+        throw error ?? 'We could not delete your account. Please try again.';
       }
     } catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to delete account: $e'),
+            content: Text(
+              e is String
+                  ? e
+                  : 'We could not delete your account. Please try again.',
+            ),
             backgroundColor: context.colors.error,
           ),
         );

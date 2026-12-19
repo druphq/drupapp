@@ -24,6 +24,7 @@ enum LocationPermissionStatus {
 
 class LocationService {
   StreamController<LocationModel>? _locationController;
+  StreamSubscription<Position>? _positionSubscription;
 
   /// How long to wait for a fresh GPS fix before falling back to the last known one.
   /// Without a limit, iOS never answers when it cannot find a location.
@@ -144,6 +145,8 @@ class LocationService {
 
   /// Start location tracking stream
   Stream<LocationModel> startLocationTracking() {
+    // Starting again must not leave the first GPS listener running.
+    stopLocationTracking();
     _locationController = StreamController<LocationModel>.broadcast();
 
     const LocationSettings locationSettings = LocationSettings(
@@ -151,7 +154,9 @@ class LocationService {
       distanceFilter: 10, // Update every 10 meters
     );
 
-    Geolocator.getPositionStream(locationSettings: locationSettings).listen(
+    _positionSubscription = Geolocator.getPositionStream(
+      locationSettings: locationSettings,
+    ).listen(
       (Position position) {
         final location = LocationModel(
           latitude: position.latitude,
@@ -169,6 +174,8 @@ class LocationService {
 
   /// Stop location tracking
   void stopLocationTracking() {
+    _positionSubscription?.cancel();
+    _positionSubscription = null;
     _locationController?.close();
     _locationController = null;
   }

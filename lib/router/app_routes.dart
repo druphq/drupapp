@@ -244,7 +244,7 @@ class AppScreens {
     path: AppRoutes.rideStatusRoute,
     pageBuilder: (context, state) => slideRightTransitionPage(
       key: state.pageKey,
-      child: const RideStatusScreen(),
+      child: RideStatusScreen(rideId: state.uri.queryParameters['rideId']),
     ),
   );
 

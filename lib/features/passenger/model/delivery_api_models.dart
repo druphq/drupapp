@@ -352,10 +352,10 @@ class BookedDelivery extends Equatable {
       paymentMethod: json['paymentMethod'] as String? ?? '',
       userNotes: json['userNotes'] as String?,
       bookedAt: json['bookedAt'] != null
-          ? DateTime.parse(json['bookedAt'] as String)
+          ? DateTime.parse(json['bookedAt'] as String).toLocal()
           : DateTime.now(),
       createdAt: json['createdAt'] != null
-          ? DateTime.parse(json['createdAt'] as String)
+          ? DateTime.parse(json['createdAt'] as String).toLocal()
           : DateTime.now(),
     );
   }

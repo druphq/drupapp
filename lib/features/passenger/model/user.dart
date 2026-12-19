@@ -67,7 +67,7 @@ class User extends Equatable {
   /// Create User from API JSON response
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
-      id: json['id'] as String,
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
       phone: json['phone'] as String,
       email: json['email'] as String?,
       firstName: json['firstName'] as String?,
@@ -285,11 +285,18 @@ class SavedPlace extends Equatable {
 
   factory SavedPlace.fromJson(Map<String, dynamic> json) {
     return SavedPlace(
-      id: json['id'] as String,
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
       name: json['name'] as String,
       address: json['address'] as String,
-      latitude: (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] as num).toDouble(),
+      // drup-api keeps them under `coordinates`; older answers put them flat.
+      latitude:
+          ((json['coordinates'] as Map?)?['latitude'] ?? json['latitude'] ?? 0)
+              .toDouble(),
+      longitude:
+          ((json['coordinates'] as Map?)?['longitude'] ??
+                  json['longitude'] ??
+                  0)
+              .toDouble(),
       type: SavedPlaceType.fromString(json['type'] as String? ?? 'other'),
     );
   }
@@ -342,7 +349,7 @@ class EmergencyContact extends Equatable {
 
   factory EmergencyContact.fromJson(Map<String, dynamic> json) {
     return EmergencyContact(
-      id: json['id'] as String,
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
       name: json['name'] as String,
       phone: json['phone'] as String,
       relationship: json['relationship'] as String?,
@@ -408,13 +415,12 @@ class Wallet extends Equatable {
   factory Wallet.fromJson(Map<String, dynamic> json) {
     return Wallet(
       balance: (json['balance'] as num?)?.toDouble() ?? 0,
-      transactions:
-          (json['transactions'] as List<dynamic>?)
-              ?.map(
-                (e) => WalletTransaction.fromJson(e as Map<String, dynamic>),
-              )
-              .toList() ??
-          [],
+      // One odd entry must never stop the whole profile from loading.
+      transactions: [
+        for (final e in (json['transactions'] as List<dynamic>? ?? const []))
+          if (e is Map<String, dynamic>)
+            if (WalletTransaction.tryParse(e) case final t?) t,
+      ],
     );
   }
 
@@ -443,14 +449,26 @@ class WalletTransaction extends Equatable {
     required this.createdAt,
   });
 
+  /// The server sends each entry's id as `_id` (Mongo) or `id`.
   factory WalletTransaction.fromJson(Map<String, dynamic> json) {
     return WalletTransaction(
-      id: json['id'] as String,
+      id: (json['id'] ?? json['_id'] ?? '').toString(),
       amount: (json['amount'] as num).toDouble(),
       type: TransactionType.fromString(json['type'] as String),
       description: json['description'] as String?,
-      createdAt: DateTime.parse(json['createdAt'] as String),
+      createdAt:
+          DateTime.tryParse(json['createdAt']?.toString() ?? '')?.toLocal() ??
+          DateTime.fromMillisecondsSinceEpoch(0),
     );
+  }
+
+  /// Null when the entry can't be read, so the rest of the profile still loads.
+  static WalletTransaction? tryParse(Map<String, dynamic> json) {
+    try {
+      return WalletTransaction.fromJson(json);
+    } catch (_) {
+      return null;
+    }
   }
 
   Map<String, dynamic> toJson() => {

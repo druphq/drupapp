@@ -129,6 +129,14 @@ class DriverState {
   static const Object _keep = Object();
 }
 
+/// The nearby rides left after taking out the ones the driver declined.
+List<Map<String, dynamic>> withoutDeclinedRides(
+  List<Map<String, dynamic>> rides,
+  Set<String> declinedIds,
+) => rides
+    .where((r) => !declinedIds.contains((r['_id'] ?? r['id'])?.toString()))
+    .toList();
+
 // =============================================================================
 // DRIVER NOTIFIER
 // =============================================================================
@@ -139,6 +147,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
   StreamSubscription<RideNewEvent>? _rideNewSubscription;
   StreamSubscription<RideCancelledEvent>? _rideCancelledSubscription;
   Timer? _nearbyRidesTimer;
+
+  /// Rides this driver declined this session. The server may still list them
+  /// as nearby, so they are filtered out of every list that is shown.
+  final Set<String> _declinedRideIds = {};
 
   DriverNotifier(this.ref) : super(DriverState());
 
@@ -206,6 +218,38 @@ class DriverNotifier extends StateNotifier<DriverState> {
       state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
       return false;
     }
+  }
+
+  /// Send the corrected details of an application the person already has
+  /// (for example after a rejection). The server allows one application per
+  /// person, so applying again always fails; the profile and vehicle are
+  /// updated instead, and the rejected documents are uploaded again.
+  Future<bool> updateApplication({
+    String? firstName,
+    String? lastName,
+    String? dateOfBirth,
+    required Map<String, dynamic> vehicle,
+  }) async {
+    final dob = dateOfBirth == null ? null : DateTime.tryParse(dateOfBirth);
+    final profileOk = await updateDriverProfile(
+      firstName: firstName,
+      lastName: lastName,
+      // The profile route wants a full date and time.
+      dateOfBirth: dob == null
+          ? null
+          : DateTime.utc(dob.year, dob.month, dob.day).toIso8601String(),
+    );
+    if (!profileOk) return false;
+    final vehicleOk = await updateVehicleInfo(
+      type: vehicle['type'] as String?,
+      make: vehicle['make'] as String?,
+      model: vehicle['model'] as String?,
+      year: vehicle['year'] as int?,
+      color: vehicle['color'] as String?,
+      licensePlate: vehicle['licensePlate'] as String?,
+    );
+    if (vehicleOk) await fetchApplicationStatus();
+    return vehicleOk;
   }
 
   /// Check the current driver application status
@@ -320,6 +364,8 @@ class DriverNotifier extends StateNotifier<DriverState> {
           // A driver restored as online after a relaunch needs tracking and
           // polling too, and a ride they may be in the middle of.
           if (_syncOnlineWork()) fetchActiveRide();
+          // Rides accepted for later only lived in memory; bring them back.
+          restoreAcceptedRides();
           return;
         }
       }
@@ -623,6 +669,21 @@ class DriverNotifier extends StateNotifier<DriverState> {
     }
   }
 
+  /// Take the driver offline before they leave driver mode, so the server
+  /// stops offering them rides. Does nothing when already offline, and never
+  /// blocks leaving: a failed call is dropped.
+  Future<void> goOfflineBeforeLeaving() async {
+    if (!state.isOnline) return;
+    try {
+      final repo = ref.read(driverRepositoryProvider);
+      await repo.updateOnlineStatus(false);
+    } catch (_) {
+      // Leaving matters more than this call.
+    }
+    state = state.copyWith(isOnline: false, nearbyRides: [], clearActiveRide: true);
+    _syncOnlineWork();
+  }
+
   /// Make location tracking, ride polling and the ride socket match
   /// [DriverState.isOnline]: start whatever is missing when online, stop all
   /// when offline. Safe to call any time, so a driver restored as online after
@@ -706,7 +767,9 @@ class DriverNotifier extends StateNotifier<DriverState> {
             (response.data!['rides'] as List<dynamic>?)
                 ?.cast<Map<String, dynamic>>() ??
             [];
-        state = state.copyWith(nearbyRides: rides);
+        state = state.copyWith(
+          nearbyRides: withoutDeclinedRides(rides, _declinedRideIds),
+        );
       }
     } catch (_) {
       // Silent — will retry on next poll
@@ -764,6 +827,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       };
 
       // Avoid duplicates by rideId
+      if (_declinedRideIds.contains(event.rideId)) return;
       final current = List<Map<String, dynamic>>.from(state.nearbyRides);
       if (!current.any((r) => (r['_id'] ?? r['id']) == event.rideId)) {
         current.insert(0, rideMap);
@@ -847,6 +911,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       final response = await repo.declineRide(rideId, reason: reason);
 
       if (response.success) {
+        _declinedRideIds.add(rideId);
         state = state.copyWith(
           nearbyRides: state.nearbyRides
               .where((r) => r['_id'] != rideId && r['id'] != rideId)
@@ -1216,6 +1281,42 @@ class DriverNotifier extends StateNotifier<DriverState> {
   // ===========================================================================
   // 14. SCHEDULED RIDES
   // ===========================================================================
+
+  /// Put the rides this driver accepted for later back in [acceptedRides]
+  /// after a relaunch. Only the ride happening now comes back as the active
+  /// ride, so without this a ride accepted for tomorrow would vanish.
+  Future<void> restoreAcceptedRides() async {
+    try {
+      final repo = ref.read(driverRepositoryProvider);
+      final response = await repo.getScheduledRides(
+        page: 1,
+        limit: 50,
+        status: 'upcoming',
+      );
+      if (!response.success || response.data == null) return;
+      final rides =
+          (response.data!['rides'] as List<dynamic>?)
+              ?.whereType<Map<String, dynamic>>()
+              .where((r) => r['status'] == 'matched')
+              .toList() ??
+          [];
+      String? idOf(Map<String, dynamic>? r) =>
+          (r?['_id'] ?? r?['id'])?.toString();
+      final activeId = idOf(state.activeRide);
+      final known = {
+        for (final r in state.acceptedRides) idOf(r),
+        activeId,
+      };
+      final restored = [
+        ...state.acceptedRides,
+        for (final r in rides)
+          if (!known.contains(idOf(r))) r,
+      ];
+      state = state.copyWith(acceptedRides: restored);
+    } catch (_) {
+      // Keep what is shown; the next launch tries again.
+    }
+  }
 
   /// Fetch upcoming scheduled rides
   Future<void> fetchScheduledRides({

@@ -33,12 +33,52 @@ String? routeFor(Map<String, dynamic> data) => switch (data['type']) {
   'driver_approved' => AppRoutes.driverHomeRoute,
   // A passenger cancelled: tell the driver on their home screen.
   'ride_cancelled' when data['cancelledBy'] == 'user' => AppRoutes.driverHomeRoute,
-  'ride_matched' || 'driver_arrived' || 'ride_started' => AppRoutes.rideStatusRoute,
+  // The trip screen loads this exact ride, even one that has since ended.
+  'ride_matched' || 'driver_arrived' || 'ride_started' =>
+    data['rideId'] == null
+        ? AppRoutes.rideStatusRoute
+        : '${AppRoutes.rideStatusRoute}?rideId=${Uri.encodeQueryComponent(data['rideId'].toString())}',
   'ride_completed' ||
   'ride_cancelled' ||
   'payment_success' => AppRoutes.rideHistoryRoute,
   _ => null,
 };
+
+/// Holds the screen a tapped push wants until the app has finished starting.
+///
+/// A push tapped while the app is closed arrives before the splash has
+/// decided where the person goes. Opening it then loses it: the splash replaces
+/// it, or the login redirect wins while sign in loads. So it waits here, and
+/// the splash opens it once the person is on their home screen (signed in only).
+class PendingPush {
+  PendingPush._();
+
+  static String? _route;
+  static bool _ready = false;
+
+  /// Open [route] now, or keep it until [settle] if the app is still starting.
+  static void handle(String route, void Function(String route) open) {
+    if (_ready) {
+      open(route);
+    } else {
+      _route = route;
+    }
+  }
+
+  /// The app has started. Opens the waiting screen only when [signedIn].
+  static void settle({required bool signedIn, required void Function(String route) open}) {
+    _ready = true;
+    final route = _route;
+    _route = null;
+    if (route != null && signedIn) open(route);
+  }
+
+  /// For tests.
+  static void reset() {
+    _route = null;
+    _ready = false;
+  }
+}
 
 /// Shows pushes with sound and vibration, in every app state, for both
 /// passenger and driver mode.

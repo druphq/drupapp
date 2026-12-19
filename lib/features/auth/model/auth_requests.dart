@@ -141,12 +141,20 @@ class RefreshTokenRequest extends Equatable {
 class LogoutRequest extends Equatable {
   final String refreshToken;
 
-  const LogoutRequest({required this.refreshToken});
+  /// This phone's push token, so the server stops sending this account's
+  /// pushes here (and only here).
+  final String? deviceToken;
 
-  Map<String, dynamic> toJson() => {'refreshToken': refreshToken};
+  const LogoutRequest({required this.refreshToken, this.deviceToken});
+
+  Map<String, dynamic> toJson() => {
+    'refreshToken': refreshToken,
+    if (deviceToken != null && deviceToken!.isNotEmpty)
+      'deviceToken': deviceToken,
+  };
 
   @override
-  List<Object?> get props => [refreshToken];
+  List<Object?> get props => [refreshToken, deviceToken];
 }
 
 /// Request model for email verification

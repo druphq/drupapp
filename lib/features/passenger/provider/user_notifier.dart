@@ -115,7 +115,10 @@ class UserNotifier extends StateNotifier<UserState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -152,7 +155,10 @@ class UserNotifier extends StateNotifier<UserState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -207,7 +213,10 @@ class UserNotifier extends StateNotifier<UserState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -242,7 +251,10 @@ class UserNotifier extends StateNotifier<UserState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -280,7 +292,10 @@ class UserNotifier extends StateNotifier<UserState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -308,7 +323,10 @@ class UserNotifier extends StateNotifier<UserState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -333,7 +351,10 @@ class UserNotifier extends StateNotifier<UserState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -368,7 +389,10 @@ class UserNotifier extends StateNotifier<UserState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -409,7 +433,10 @@ class UserNotifier extends StateNotifier<UserState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -437,7 +464,10 @@ class UserNotifier extends StateNotifier<UserState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -482,7 +512,10 @@ class UserNotifier extends StateNotifier<UserState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -521,7 +554,10 @@ class UserNotifier extends StateNotifier<UserState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -545,13 +581,18 @@ class UserNotifier extends StateNotifier<UserState> {
         return true;
       } else {
         state = state.copyWith(
-          errorMessage: response.message ?? 'Invalid OTP',
+          errorMessage:
+              response.message ??
+              "That code isn't right. Please check it and try again.",
           isLoading: false,
         );
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -576,7 +617,10 @@ class UserNotifier extends StateNotifier<UserState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -600,7 +644,10 @@ class UserNotifier extends StateNotifier<UserState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
