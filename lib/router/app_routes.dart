@@ -3,8 +3,6 @@ import 'package:drup/features/passenger/ui/screens/register_delivery_screen.dart
 import 'package:drup/features/passenger/ui/screens/pick_delivery_location_screen.dart';
 import 'package:drup/router/app_router.dart';
 import 'package:drup/features/drivers/ui/screens/driver_main_screen.dart';
-import 'package:drup/features/drivers/ui/screens/driver_splash_screen.dart';
-import 'package:drup/features/drivers/ui/screens/driver_onboard_screen.dart';
 import 'package:drup/features/drivers/ui/screens/driver_home_screen.dart';
 import 'package:drup/features/drivers/ui/screens/verify_driver_screen.dart';
 import 'package:drup/features/drivers/ui/screens/apply_driver_screen.dart';
@@ -59,8 +57,6 @@ class AppRoutes {
   static const String completeProfileRoute = '/complete-profile';
   static const String homeRoute = '/home';
   static const String rideRequestRoute = '/ride-request';
-  static const String driverSplashRoute = '/driver-splash';
-  static const String driverOnboardRoute = '/driver-onboard';
   static const String driverHomeRoute = '/driver-home';
   static const String verifyDriverRoute = '/verify-driver';
   static const String applyDriverRoute = '/apply-driver';
@@ -184,24 +180,6 @@ class AppScreens {
   );
 
   //! Driver routes
-  static final driverSplashRoute = GoRoute(
-    parentNavigatorKey: rootNavigator,
-    path: AppRoutes.driverSplashRoute,
-    pageBuilder: (context, state) => fadeTransitionPage(
-      key: state.pageKey,
-      child: const DriverSplashScreen(),
-    ),
-  );
-
-  static final driverOnboardRoute = GoRoute(
-    parentNavigatorKey: rootNavigator,
-    path: AppRoutes.driverOnboardRoute,
-    pageBuilder: (context, state) => slideRightTransitionPage(
-      key: state.pageKey,
-      child: const DriverOnboardScreen(),
-    ),
-  );
-
   static final driverMainRoute = ShellRoute(
     navigatorKey: driverShellNavigator,
     pageBuilder: (context, state, child) {
@@ -384,7 +362,9 @@ class AppScreens {
     path: AppRoutes.applyDriverRoute,
     pageBuilder: (context, state) => slideRightTransitionPage(
       key: state.pageKey,
-      child: const ApplyDriverScreen(),
+      child: ApplyDriverScreen(
+        initialStep: ApplyStep.fromName(state.uri.queryParameters['step']),
+      ),
     ),
   );
 

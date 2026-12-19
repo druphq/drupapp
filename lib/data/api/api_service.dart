@@ -30,10 +30,11 @@ class ApiService {
     }
   }
 
-  // Get FCM token from Firebase Cloud Messaging
+  /// Reads the push token. It never asks for notification permission: that
+  /// happens later, after a short explainer (spec 0005). Firebase gives a
+  /// token without the permission; pushes just don't show until allowed.
   Future<String?> getFcmToken() async {
     try {
-      await requestNotificationPermission();
       final token = await FirebaseMessaging.instance.getToken();
       debugPrint('FCM Token: $token');
       return token;

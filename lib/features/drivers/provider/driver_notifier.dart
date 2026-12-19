@@ -587,7 +587,11 @@ class DriverNotifier extends StateNotifier<DriverState> {
   }
 
   /// Fetch documents from GET /drivers/documents and store typed list in state.
-  Future<void> fetchDocuments() async {
+  ///
+  /// Returns false when the list could not be loaded, so screens that unlock
+  /// something once every required document is in can fail closed (an empty
+  /// list would otherwise look complete).
+  Future<bool> fetchDocuments() async {
     try {
       final repo = ref.read(driverRepositoryProvider);
       final response = await repo.getDocuments();
@@ -598,9 +602,11 @@ class DriverNotifier extends StateNotifier<DriverState> {
             .map((e) => DriverDocument.fromJson(e as Map<String, dynamic>))
             .toList();
         state = state.copyWith(documents: docs);
+        return true;
       }
+      return false;
     } catch (_) {
-      // Non-fatal — the UI can still show empty list
+      return false;
     }
   }
 
@@ -1415,20 +1421,30 @@ class DriverNotifier extends StateNotifier<DriverState> {
   // 17. BANK ACCOUNT
   // ===========================================================================
 
-  /// Fetch driver bank account details
-  Future<void> fetchBankAccount() async {
+  /// Fetch driver bank account details.
+  ///
+  /// Returns true when the server answered, with or without an account (no
+  /// account leaves [DriverState.bankAccount] null). Returns false when the
+  /// fetch failed, so callers can tell "none saved" from "couldn't check".
+  Future<bool> fetchBankAccount() async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final repo = ref.read(driverRepositoryProvider);
       final response = await repo.getBankAccount();
 
-      if (response.success && response.data != null) {
-        state = state.copyWith(bankAccount: response.data, isLoading: false);
-      } else {
-        state = state.copyWith(isLoading: false);
+      if (response.success) {
+        state = state.copyWith(
+          bankAccount: response.data,
+          clearBankAccount: response.data == null,
+          isLoading: false,
+        );
+        return true;
       }
+      state = state.copyWith(isLoading: false);
+      return false;
     } catch (e) {
       state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      return false;
     }
   }
 

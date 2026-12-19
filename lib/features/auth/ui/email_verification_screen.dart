@@ -43,7 +43,7 @@ class _EmailVerificationScreenState
     final otp = otpCode ?? _otp;
 
     if (otp.length != 6) {
-      _showError('Please enter the complete 6-digit OTP');
+      _showError('Enter all 6 numbers from the email.');
       return;
     }
 
@@ -74,7 +74,12 @@ class _EmailVerificationScreenState
             );
           }
         } else {
-          _showError(result.message ?? 'Email verification failed');
+          _showError(
+            plainServerMessage(
+              result.message,
+              "That code didn't work. Check it and try again, or tap Resend.",
+            ),
+          );
         }
       }
     } catch (e) {
@@ -104,7 +109,12 @@ class _EmailVerificationScreenState
             _otp = '';
           });
         } else {
-          _showError(result.message ?? 'Failed to resend OTP');
+          _showError(
+            plainServerMessage(
+              result.message,
+              "We couldn't send a new code. Wait a moment and try again.",
+            ),
+          );
         }
       }
     } catch (e) {
@@ -133,10 +143,7 @@ class _EmailVerificationScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
+      appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
       body: SafeArea(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: Sizes.sm),

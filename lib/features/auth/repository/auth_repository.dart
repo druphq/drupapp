@@ -15,6 +15,10 @@ class AuthRepository {
   static const String refreshTokenKey = 'refresh_token';
   static const String userKey = 'current_user';
 
+  /// The unsent driver application (spec 0003). It holds personal details,
+  /// so it goes with the rest of the signed in data.
+  static const String applicationDraftKey = 'driver_application_draft';
+
   AuthRepository({ApiService? apiService, CacheManager? cacheManager})
     : _apiService = apiService ?? ApiService(),
       _cacheManager = cacheManager ?? CacheManager.instance;
@@ -345,6 +349,7 @@ class AuthRepository {
     await _cacheManager.clearPref(accessTokenKey);
     await _cacheManager.clearPref(refreshTokenKey);
     await _cacheManager.clearPref(userKey);
+    await _cacheManager.clearPref(applicationDraftKey);
 
     debugPrint('Auth data cleared');
   }

@@ -103,14 +103,11 @@ class LocationService {
     return await Geolocator.openAppSettings();
   }
 
-  /// Get current location
+  /// Get current location. Never asks for permission itself: without it,
+  /// returns null, and the screen shows its own explainer first (spec 0005).
   Future<LocationModel?> getCurrentLocation() async {
     try {
-      bool hasPerms = await hasPermission();
-      if (!hasPerms) {
-        hasPerms = await requestPermission();
-        if (!hasPerms) return null;
-      }
+      if (!await hasPermission()) return null;
 
       bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
       if (!serviceEnabled) {

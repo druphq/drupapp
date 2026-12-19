@@ -1,4 +1,6 @@
 import 'package:drup/core/widgets/custom_button.dart';
+import 'package:drup/core/widgets/permission_explainer_sheet.dart';
+import 'package:drup/di/providers.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
 import 'package:drup/features/passenger/ui/bottomsheets/delivery_detail_bottomsheet.dart';
@@ -81,15 +83,28 @@ class _RegisterDeliveryScreenState
                       comment: _commentController.text.trim(),
                     );
 
-                if (bookedDelivery == null) return;
+                if (bookedDelivery == null || !context.mounted) return;
 
-                if (context.mounted) {
-                  Navigator.of(context).pop();
-                  _showBookDetailBottomsheet(
-                    context: context,
-                    bookedDelivery: bookedDelivery,
-                  );
-                }
+                // This screen closes now, so keep what is needed after it.
+                final userRepo = ref.read(userRepositoryProvider);
+                final authRepo = ref.read(authRepositoryProvider);
+                final navigator = Navigator.of(context);
+                navigator.pop();
+                // First booking: say why notifications help (spec 0005),
+                // before the details sheet, which can lead on to payment.
+                await maybeAskForNotifications(
+                  navigator.context,
+                  userRepo,
+                  title: 'Know when your driver arrives',
+                  line:
+                      "We'll tell you when a driver accepts, arrives, and when your trip ends.",
+                  onAllowed: authRepo.registerDeviceToken,
+                );
+                if (!navigator.mounted) return;
+                _showBookDetailBottomsheet(
+                  context: navigator.context,
+                  bookedDelivery: bookedDelivery,
+                );
               }
             },
           ),

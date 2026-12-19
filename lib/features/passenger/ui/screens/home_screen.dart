@@ -6,7 +6,8 @@ import 'package:drup/router/app_routes.dart';
 import 'package:drup/features/passenger/ui/bottomsheets/schedule_form_bottomsheet.dart';
 import 'package:drup/features/passenger/ui/bottomsheets/ride_booking_bottomsheet.dart';
 import 'package:drup/features/passenger/ui/widgets/passenger_app_drawer.dart';
-import 'package:drup/features/passenger/ui/widgets/location_permission_bottom_sheet.dart';
+import 'package:drup/core/widgets/permission_explainer_sheet.dart';
+import 'package:drup/features/passenger/repository/user_repository.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -30,8 +31,11 @@ class HomeScreen extends ConsumerStatefulWidget {
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
 }
 
+/// Why Home shows the location banner (spec 0005).
+enum _LocationBanner { none, denied, servicesOff }
+
 class _HomeScreenState extends ConsumerState<HomeScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   final GlobalKey _bottomSheetKey = GlobalKey();
   GoogleMapController? _mapController;
   ProviderSubscription<RideState>? _rideSub;
@@ -55,6 +59,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   late AnimationController _pinAnimController;
   late Animation<double> _pinTranslation;
 
+  _LocationBanner _banner = _LocationBanner.none;
+
+  /// Closed for this session only (spec 0005).
+  bool _bannerClosed = false;
+
+  /// The Getting started card (spec 0004); off until the flag is read.
+  bool _showTips = false;
+
   bool get _showCenterPin {
     final rideState = ref.read(rideNotifierProvider);
     return rideState.pickupLocation == null &&
@@ -77,9 +89,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // An ad tapped before home was built may have left a request here.
     _runPendingHomeAction();
 
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeLocation();
       _measureBottomSheetHeight();
+      _loadTips();
     });
 
     _rideSub = ref.listenManual<RideState>(rideNotifierProvider, (prev, next) {
@@ -136,31 +150,92 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   //   });
   // }
 
+  /// First Home: explain, then ask (spec 0005). The phone reports "denied"
+  /// both before it has ever asked and after a no; the once per phone flag
+  /// tells the two apart, so the explainer never shows twice.
   Future<void> _initializeLocation() async {
     final locationService = ref.read(locationServiceProvider);
-    final permissionStatus = await locationService.checkPermissionStatus();
+    final status = await locationService.checkPermissionStatus();
+    if (!mounted) return;
 
-    switch (permissionStatus) {
-      case LocationPermissionStatus.granted:
-        await _fetchCurrentLocation();
-        break;
-
-      case LocationPermissionStatus.denied:
-        _showLocationPermissionSheet();
-        break;
-
-      case LocationPermissionStatus.deniedForever:
-        _showOpenSettingsSheet(isAppSettings: true);
-        break;
-
-      case LocationPermissionStatus.serviceDisabled:
-        _showOpenSettingsSheet(isAppSettings: false);
-        break;
-
-      case LocationPermissionStatus.notDetermined:
-        _showLocationPermissionSheet();
-        break;
+    if (status == LocationPermissionStatus.denied ||
+        status == LocationPermissionStatus.notDetermined) {
+      final userRepo = ref.read(userRepositoryProvider);
+      if (!await userRepo.getFlag(UserRepository.locationExplainerShownKey)) {
+        await userRepo.storeFlag(UserRepository.locationExplainerShownKey);
+        if (!mounted) return;
+        final allowed = await showPermissionExplainer(
+          context,
+          icon: AppAssets.pinIcon,
+          title: 'Find rides near you',
+          line:
+              'We use your location to set your pickup and show drivers nearby.',
+        );
+        if (allowed) await locationService.requestPermission();
+        if (!mounted) return;
+      }
     }
+    await _refreshLocationState();
+  }
+
+  /// Reads the permission again: fetches the location when allowed, else
+  /// shows the banner. Never asks the phone.
+  Future<void> _refreshLocationState() async {
+    final status = await ref
+        .read(locationServiceProvider)
+        .checkPermissionStatus();
+    if (!mounted) return;
+    final banner = switch (status) {
+      LocationPermissionStatus.granted => _LocationBanner.none,
+      LocationPermissionStatus.serviceDisabled => _LocationBanner.servicesOff,
+      _ => _LocationBanner.denied,
+    };
+    if (banner != _banner) setState(() => _banner = banner);
+    if (banner == _LocationBanner.none) await _fetchCurrentLocation();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back from Settings: pick up a change without asking again.
+    if (state == AppLifecycleState.resumed && _banner != _LocationBanner.none) {
+      _refreshLocationState();
+    }
+  }
+
+  /// The banner's button, tapped by the person. While the phone can still
+  /// show its own prompt (a "Not now" on our explainer), ask there: on iPhone
+  /// the app's Settings page has no Location switch until it has asked once.
+  /// After a phone level "Don't allow", open Settings.
+  Future<void> _fixLocationFromBanner() async {
+    final service = ref.read(locationServiceProvider);
+    if (_banner == _LocationBanner.servicesOff) {
+      await service.openLocationSettings();
+      return;
+    }
+    final status = await service.checkPermissionStatus();
+    if (status == LocationPermissionStatus.denied ||
+        status == LocationPermissionStatus.notDetermined) {
+      await service.requestPermission();
+      await _refreshLocationState();
+      if (_banner == _LocationBanner.none) return;
+      final after = await service.checkPermissionStatus();
+      if (after != LocationPermissionStatus.deniedForever) return;
+    }
+    await service.openAppSettings();
+  }
+
+  Future<void> _loadTips() async {
+    final done = await ref
+        .read(userRepositoryProvider)
+        .getFlag(UserRepository.riderGettingStartedDoneKey);
+    if (mounted && !done) setState(() => _showTips = true);
+  }
+
+  void _closeTips() {
+    setState(() => _showTips = false);
+    ref
+        .read(userRepositoryProvider)
+        .storeFlag(UserRepository.riderGettingStartedDoneKey);
   }
 
   Future<void> _fetchCurrentLocation() async {
@@ -449,6 +524,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     ref.listen<String?>(pendingHomeActionProvider, (_, next) {
       if (next != null) _runPendingHomeAction();
     });
+    // Any booking puts the Getting started card away (AC-15).
+    ref.listen<int>(bookingSucceededProvider, (_, __) {
+      if (_showTips) setState(() => _showTips = false);
+    });
+    final showBanner = _banner != _LocationBanner.none && !_bannerClosed;
+    final topInset = MediaQuery.of(context).padding.top;
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -515,7 +596,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                             width: _isDraggingMap ? 12 : 6,
                             height: _isDraggingMap ? 12 : 6,
                             decoration: BoxDecoration(
-                              color: context.colors.textPrimary.withValues(alpha: 0.38),
+                              color: context.colors.textPrimary.withValues(
+                                alpha: 0.38,
+                              ),
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -612,6 +695,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               ),
             ),
 
+            // ── Location banner and Getting started card, under the top
+            // bar: clear of the location button and the booking sheet ──
+            Positioned(
+              left: 16,
+              right: 16,
+              top: topInset + 64,
+              child: Column(
+                children: [
+                  _HomeReveal(
+                    visible: showBanner,
+                    child: _LocationOffBanner(
+                      servicesOff: _banner == _LocationBanner.servicesOff,
+                      onOpenSettings: _fixLocationFromBanner,
+                      onClose: () => setState(() => _bannerClosed = true),
+                    ),
+                  ),
+                  _HomeReveal(
+                    visible:
+                        _showTips &&
+                        !rideState.hasActiveRide &&
+                        !rideState.hasActiveRoutes,
+                    delay: const Duration(milliseconds: 220),
+                    child: Padding(
+                      padding: EdgeInsets.only(top: showBanner ? 8 : 0),
+                      child: _GettingStartedCard(onClose: _closeTips),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
             Positioned(
               left: 16,
               right: 16,
@@ -627,7 +741,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: context.colors.shadow.withValues(alpha: 0.15),
+                            color: context.colors.shadow.withValues(
+                              alpha: 0.15,
+                            ),
                             blurRadius: 8,
                             offset: const Offset(0, 2),
                           ),
@@ -653,7 +769,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           shape: BoxShape.circle,
                           boxShadow: [
                             BoxShadow(
-                              color: context.colors.shadow.withValues(alpha: 0.15),
+                              color: context.colors.shadow.withValues(
+                                alpha: 0.15,
+                              ),
                               blurRadius: 8,
                               offset: const Offset(0, 2),
                             ),
@@ -698,129 +816,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         onConfirm: () {
           Navigator.of(context).pop();
         },
-      ),
-    );
-  }
-
-  void _showLocationPermissionSheet() {
-    showModalBottomSheet(
-      context: context,
-      isDismissible: false,
-      enableDrag: false,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => const LocationPermissionBottomSheet(),
-    ).then((_) {
-      final userState = ref.read(userNotifierProvider);
-      if (userState.currentLocation != null && _mapController != null) {
-        currentLocation = userState.currentLocation;
-        if (mounted) setState(() {});
-        _animateCameraToUserLocation();
-      }
-    });
-  }
-
-  void _showOpenSettingsSheet({required bool isAppSettings}) {
-    final locationService = ref.read(locationServiceProvider);
-
-    showModalBottomSheet(
-      context: context,
-      isDismissible: true,
-      enableDrag: true,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        padding: const EdgeInsets.all(24.0),
-        decoration: BoxDecoration(
-          color: context.colors.surface,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-        ),
-        child: SafeArea(
-          top: false,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 40,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: context.colors.divider,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-              const SizedBox(height: 24),
-              Container(
-                width: 80,
-                height: 80,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: context.colors.info.withValues(alpha: 0.1),
-                ),
-                child: Icon(
-                  isAppSettings ? Icons.settings : Icons.location_off,
-                  size: 40,
-                  color: context.colors.info,
-                ),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                isAppSettings
-                    ? 'Location Permission Required'
-                    : 'Location Services Disabled',
-                style: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w600,
-                ),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                isAppSettings
-                    ? 'Location access was denied. Please enable it in your device settings to use Drup.'
-                    : 'Please enable location services on your device to find rides near you.',
-                style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () async {
-                    Navigator.pop(context);
-                    if (isAppSettings) {
-                      await locationService.openAppSettings();
-                    } else {
-                      await locationService.openLocationSettings();
-                    }
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: context.colors.info,
-                    padding: const EdgeInsets.symmetric(vertical: 16),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  child: Text(
-                    'Open Settings',
-                    style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: context.colors.onAccent,
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(
-                  'Maybe Later',
-                  style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
-                ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -885,6 +880,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _pinAnimController.dispose();
     _rideSub?.close();
     _userSub?.close();
@@ -906,5 +902,264 @@ class _CenterPin extends StatelessWidget {
       return Image.asset(AppAssets.pickupIconDark, width: 36, height: 53);
     }
     return Image.asset(AppAssets.pickupIcon, width: 31, height: 48);
+  }
+}
+
+/// Shows or hides a Home overlay: slides down 12 px and fades in (ease out,
+/// 220 ms), fades and collapses away (ease in, 180 ms). Instant with reduce
+/// motion on.
+class _HomeReveal extends StatefulWidget {
+  const _HomeReveal({
+    required this.visible,
+    required this.child,
+    this.delay = Duration.zero,
+  });
+
+  final bool visible;
+  final Widget child;
+  final Duration delay;
+
+  @override
+  State<_HomeReveal> createState() => _HomeRevealState();
+}
+
+class _HomeRevealState extends State<_HomeReveal>
+    with SingleTickerProviderStateMixin {
+  static const _enter = Duration(milliseconds: 220);
+  static const _exit = Duration(milliseconds: 180);
+
+  // The delay is the start of the animation itself (no timer to leak).
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: _enter + widget.delay,
+    reverseDuration: _exit,
+  );
+  late final Animation<double> _curve = CurvedAnimation(
+    parent: _c,
+    curve: Interval(
+      widget.delay.inMicroseconds / (_enter + widget.delay).inMicroseconds,
+      1,
+      curve: Curves.easeOut,
+    ),
+    reverseCurve: Curves.easeIn,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.visible) _c.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(_HomeReveal old) {
+    super.didUpdateWidget(old);
+    if (old.visible == widget.visible) return;
+    if (MediaQuery.of(context).disableAnimations) {
+      _c.value = widget.visible ? 1 : 0;
+    } else if (widget.visible) {
+      _c.forward();
+    } else {
+      _c.reverse();
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _curve,
+      builder: (context, child) {
+        if (_curve.value == 0) return const SizedBox.shrink();
+        return ClipRect(
+          child: Align(
+            alignment: Alignment.topCenter,
+            heightFactor: _c.status == AnimationStatus.reverse
+                ? _curve.value
+                : 1,
+            child: Opacity(
+              opacity: _curve.value,
+              child: Transform.translate(
+                offset: Offset(0, -12 * (1 - _curve.value)),
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+      child: widget.child,
+    );
+  }
+}
+
+/// "Location is off" with a way to fix it (spec 0005). Replaces the old
+/// "Location Permission Required" dialog.
+class _LocationOffBanner extends StatelessWidget {
+  const _LocationOffBanner({
+    required this.servicesOff,
+    required this.onOpenSettings,
+    required this.onClose,
+  });
+
+  final bool servicesOff;
+  final VoidCallback onOpenSettings;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: context.colors.surface,
+      elevation: 3,
+      shadowColor: context.colors.shadow.withValues(alpha: 0.2),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 4, 8),
+        child: Row(
+          children: [
+            Icon(Icons.location_off, color: context.colors.warning, size: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    servicesOff
+                        ? 'Location services are off on your phone.'
+                        : 'Location is off. Turn it on to set your pickup faster.',
+                    style: TextStyles.t2.copyWith(
+                      fontSize: 15,
+                      color: context.colors.textPrimary,
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: onOpenSettings,
+                    style: TextButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size(48, 44),
+                      alignment: Alignment.centerLeft,
+                      foregroundColor: context.colors.accent,
+                      textStyle: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    child: Text(
+                      servicesOff ? 'Open Settings' : 'Turn on in Settings',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.close, size: 20),
+              tooltip: 'Close',
+              color: context.colors.textSecondary,
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              onPressed: onClose,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Three light tips for a new rider (spec 0004). Closing it is for good.
+class _GettingStartedCard extends StatelessWidget {
+  const _GettingStartedCard({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget tip(String icon, String bold, String rest) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Row(
+        children: [
+          ImageIcon(AssetImage(icon), size: 20, color: context.colors.accent),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(
+                    text: bold,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  TextSpan(text: rest),
+                ],
+              ),
+              style: TextStyles.t2.copyWith(
+                fontSize: 15,
+                height: 1.35,
+                color: context.colors.textPrimary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return Material(
+      color: context.colors.surface,
+      elevation: 3,
+      shadowColor: context.colors.shadow.withValues(alpha: 0.2),
+      borderRadius: BorderRadius.circular(16),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 4, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      'Getting started',
+                      style: TextStyles.t1.copyWith(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                        color: context.colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, size: 20),
+                  tooltip: 'Close tips',
+                  color: context.colors.textSecondary,
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  onPressed: onClose,
+                ),
+              ],
+            ),
+            tip(
+              AppAssets.pinIcon,
+              'Tap "Where to?"',
+              ' and pick your drop off.',
+            ),
+            tip(
+              AppAssets.rideIcon,
+              'Choose your ride',
+              ': on your own, shared to pay less, or send a package.',
+            ),
+            tip(
+              AppAssets.walletIcon,
+              'Pay and track',
+              ' your driver live on the map.',
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

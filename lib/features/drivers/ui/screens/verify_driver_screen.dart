@@ -1,5 +1,9 @@
+import 'package:drup/core/animation/fade_rise.dart';
 import 'package:drup/core/widgets/custom_button.dart';
+import 'package:drup/resources/app_assets.dart';
 import 'package:drup/di/providers.dart';
+import 'package:drup/network/api_exceptions.dart';
+import 'package:drup/features/drivers/model/driver.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/features/drivers/ui/widgets/driver_app_drawer.dart';
 import 'package:drup/resources/app_dimen.dart';
@@ -39,11 +43,37 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
   String? _rejectionReason;
   Map<String, dynamic>? _driverProfile;
 
+  /// The bank account check answered (with or without an account).
+  bool _bankChecked = false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _fetchStatus());
   }
+
+  /// Statuses that show the review timeline, unless documents are missing.
+  static const _reviewStatuses = {
+    'pending',
+    'pending_verification',
+    'under_review',
+  };
+
+  /// Documents are checked for these (unknown statuses too, as today they
+  /// showed the review timeline).
+  bool get _needsDocCheck =>
+      _hasApplication &&
+      (_status == null ||
+          _reviewStatuses.contains(_status) ||
+          !const {
+            'rejected',
+            'approved',
+            'active',
+            'expired',
+            'suspended',
+            'deactivated',
+            'banned',
+          }.contains(_status));
 
   Future<void> _fetchStatus() async {
     setState(() {
@@ -51,30 +81,56 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
       _error = null;
     });
 
-    await ref.read(driverNotifierProvider.notifier).fetchApplicationStatus();
+    final notifier = ref.read(driverNotifierProvider.notifier);
+    await notifier.fetchApplicationStatus();
 
     if (!mounted) return;
 
     final appStatus = ref.read(driverNotifierProvider).applicationStatus;
     final errMsg = ref.read(driverNotifierProvider).errorMessage;
 
-    if (appStatus != null) {
+    if (appStatus == null) {
       setState(() {
-        _hasApplication = appStatus['hasApplication'] as bool? ?? false;
-        _status = appStatus['status'] as String?;
-        _driverProfile = appStatus['driverProfile'] as Map<String, dynamic>?;
-        _rejectedDocs =
-            appStatus['rejectedDocuments'] as List<dynamic>? ?? const [];
-        _rejectionReason = appStatus['rejectionReason'] as String?;
+        _error = plainServerMessage(
+          errMsg,
+          "We couldn't load your application. Check your connection and try again.",
+        );
         _isLoading = false;
       });
-    } else {
-      setState(() {
-        _error = errMsg ?? 'Failed to fetch driver status';
-        _isLoading = false;
-      });
+      return;
     }
+
+    _hasApplication = appStatus['hasApplication'] as bool? ?? false;
+    _status = appStatus['status'] as String?;
+    _driverProfile = appStatus['driverProfile'] as Map<String, dynamic>?;
+    _rejectedDocs =
+        appStatus['rejectedDocuments'] as List<dynamic>? ?? const [];
+    _rejectionReason = appStatus['rejectionReason'] as String?;
+
+    // "Finish your application" is worked out from the document list
+    // (spec 0003). Without the list we can't tell, so we fail closed and
+    // never claim the application is complete.
+    if (_needsDocCheck) {
+      final results = await Future.wait([
+        notifier.fetchDocuments(),
+        notifier.fetchBankAccount(),
+      ]);
+      if (!mounted) return;
+      _bankChecked = results[1];
+      if (!results[0]) {
+        setState(() {
+          _error =
+              "We couldn't load your documents. Check your connection and try again.";
+          _isLoading = false;
+        });
+        return;
+      }
+    }
+
+    setState(() => _isLoading = false);
   }
+
+  bool get _showsIntro => !_isLoading && _error == null && !_hasApplication;
 
   @override
   Widget build(BuildContext context) {
@@ -84,19 +140,24 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
         elevation: 0,
         backgroundColor: Colors.transparent,
         scrolledUnderElevation: 0,
-        leading:
-            // IconButton(
-            //   icon: const Icon(Icons.close, color: AppColors.textPrimary),
-            //   onPressed: () => context.pop(),
-            // ),
-            Builder(
-              builder: (context) => IconButton(
-                icon: const Icon(Icons.menu, size: 24.0),
+        leading: _showsIntro
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back),
+                tooltip: 'Back to rider mode',
                 color: context.colors.textPrimary,
-                onPressed: () => Scaffold.of(context).openDrawer(),
+                onPressed: _backToRiderMode,
+              )
+            : Builder(
+                builder: (context) => IconButton(
+                  icon: const Icon(Icons.menu, size: 24.0),
+                  tooltip: 'Menu',
+                  color: context.colors.textPrimary,
+                  onPressed: () => Scaffold.of(context).openDrawer(),
+                ),
               ),
-            ),
-        title: Text('Driver Verification', style: TextStyles.t1),
+        title: _showsIntro
+            ? null
+            : Text('Driver Verification', style: TextStyles.t1),
         centerTitle: true,
       ),
       drawer: const DriverAppDrawer(),
@@ -164,242 +225,216 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
   // NO APPLICATION — prompt user to apply
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  static const _neededItems = [
+    "Driver's licence",
+    'National ID',
+    'Vehicle registration',
+    'Vehicle insurance',
+    'Photos of your vehicle, inside and out',
+    'A clear photo of you',
+  ];
+
+  /// Back to rider mode, as "Maybe later" used to do.
+  void _backToRiderMode() {
+    ref.read(userRepositoryProvider).storeUserMode(AppStrings.passengerMode);
+    context.go(AppRoutes.homeRoute);
+  }
+
+  /// Opens the application flow and refreshes this page whatever happened
+  /// there, so it always shows the latest state.
+  Future<void> _openApplication([String? step]) async {
+    await context.push(
+      step == null
+          ? AppRoutes.applyDriverRoute
+          : '${AppRoutes.applyDriverRoute}?step=$step',
+    );
+    if (mounted) _fetchStatus();
+  }
+
+  /// "Drive with Drup" (spec 0002): what you get, what you need, one button.
   Widget _buildNoApplicationView() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        children: [
-          //////////////
-          Center(
-            child: Container(
-              width: 160,
-              height: 160,
-              decoration: BoxDecoration(
-                color: context.colors.accent.withValues(alpha: .1),
-                shape: BoxShape.circle,
-              ),
-              child: Stack(
-                alignment: Alignment.center,
-                children: [
-                  // Phone illustration
-                  Container(
-                    width: 72,
-                    height: 116,
-                    decoration: BoxDecoration(
-                      color: context.colors.brandPanel,
-                      borderRadius: BorderRadius.circular(12),
-                      boxShadow: [
-                        BoxShadow(
-                          color: context.colors.brandPanel.withValues(
-                            alpha: 0.3,
-                          ),
-                          blurRadius: 14,
-                          offset: const Offset(0, 7),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: context.colors.onBrandPanel.withValues(
-                              alpha: 0.2,
-                            ),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            Icons.person,
-                            color: context.colors.onBrandPanel,
-                            size: 22,
-                          ),
-                        ),
-                        const Gap(8),
-                        Container(
-                          width: 44,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: context.colors.onBrandPanel.withValues(
-                              alpha: 0.3,
-                            ),
-                            borderRadius: BorderRadius.circular(3),
-                          ),
-                        ),
-                        const Gap(4),
-                        Container(
-                          width: 28,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: context.colors.onBrandPanel.withValues(
-                              alpha: 0.2,
-                            ),
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // Checkmark badge
-                  Positioned(
-                    right: 28,
-                    top: 36,
-                    child: Container(
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: context.colors.success,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: context.colors.surface,
-                          width: 2,
+    return Column(
+      children: [
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+            children: [
+              FadeRise(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        'Drive with Drup',
+                        style: TextStyles.h1.copyWith(
+                          fontSize: 28,
+                          fontWeight: FontWeight.bold,
+                          color: context.colors.textPrimary,
                         ),
                       ),
-                      child: Icon(
-                        Icons.check,
-                        color: context.colors.onAccent,
-                        size: 14,
+                    ),
+                    const Gap(8),
+                    Text(
+                      'Earn on your own time, with your own car or motorcycle.',
+                      style: TextStyles.t2.copyWith(
+                        fontSize: 16,
+                        color: context.colors.textSecondary,
+                        height: 1.4,
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-          ),
-
-          const Gap(20),
-
-          Text(
-            'Become a Drup Driver',
-            style: TextStyles.h1.copyWith(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: context.colors.textPrimary,
-            ),
-          ),
-
-          const Gap(12),
-
-          Text(
-            'Earn money by driving with Drup. Submit your\napplication and start your journey today.',
-            textAlign: TextAlign.center,
-            style: TextStyles.t2.copyWith(
-              fontSize: 13,
-              color: context.colors.textSecondary,
-              height: 1.5,
-            ),
-          ),
-
-          const Gap(20),
-
-          // Benefits
-          _benefitCard(
-            icon: Icons.schedule,
-            title: 'Flexible Schedule',
-            description: 'Drive when you want, earn on your own terms.',
-          ),
-          const Gap(12),
-          _benefitCard(
-            icon: Icons.payments_outlined,
-            title: 'Weekly Payouts',
-            description: 'Get paid directly to your bank account every week.',
-          ),
-          const Gap(12),
-          _benefitCard(
-            icon: Icons.security_outlined,
-            title: 'Safety First',
-            description:
-                'All rides are tracked and insured for your protection.',
-          ),
-
-          const Gap(30),
-
-          CustomButton(
-            text: 'Apply Now',
-            onPressed: () async {
-              final result = await context.push<bool>(
-                AppRoutes.applyDriverRoute,
-              );
-              if (result == true && mounted) {
-                _fetchStatus();
-              }
-            },
-          ),
-
-          const Gap(5),
-
-          Center(
-            child: TextButton(
-              onPressed: () {
-                final userRepo = ref.read(userRepositoryProvider);
-                userRepo.storeUserMode(AppStrings.passengerMode);
-
-                context.go(AppRoutes.homeRoute);
-              },
-              child: Text(
-                'Maybe later',
+              const Gap(24),
+              for (final (i, b) in const [
+                (
+                  AppAssets.scheduleIcon,
+                  'Choose your hours',
+                  "Go online when it suits you, and off when it doesn't.",
+                ),
+                (
+                  AppAssets.walletIcon,
+                  'Get paid to your bank',
+                  'Your earnings go straight to your bank account.',
+                ),
+                (
+                  AppAssets.verifiedIcon,
+                  'Riders you can trust',
+                  'Every rider signs in with a verified phone number.',
+                ),
+              ].indexed) ...[
+                FadeRise(
+                  delay: Duration(milliseconds: 40 * (i + 1)),
+                  child: _benefitRow(icon: b.$1, title: b.$2, line: b.$3),
+                ),
+                const Gap(16),
+              ],
+              const Gap(8),
+              FadeRise(
+                delay: const Duration(milliseconds: 160),
+                child: Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: context.colors.surface,
+                    borderRadius: BorderRadius.circular(Corners.c20),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          "What you'll need",
+                          style: TextStyles.t1.copyWith(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: context.colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const Gap(12),
+                      for (final item in _neededItems)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Row(
+                            children: [
+                              ImageIcon(
+                                const AssetImage(AppAssets.fileIcon),
+                                size: 20,
+                                color: context.colors.accent,
+                              ),
+                              const Gap(12),
+                              Expanded(
+                                child: Text(
+                                  item,
+                                  style: TextStyles.t2.copyWith(
+                                    fontSize: 16,
+                                    color: context.colors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              const Gap(16),
+              Text(
+                'Takes about 10 minutes. You can stop and pick up where you left off.',
                 style: TextStyles.t2.copyWith(
                   fontSize: 14,
                   color: context.colors.textSecondary,
+                  height: 1.4,
                 ),
               ),
+            ],
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+            child: CustomButton(
+              text: 'Start application',
+              onPressed: () => _openApplication(),
             ),
           ),
-
-          const Gap(32),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  Widget _benefitCard({
-    required IconData icon,
+  Widget _benefitRow({
+    required String icon,
     required String title,
-    required String description,
+    required String line,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: context.colors.surface,
-        borderRadius: BorderRadius.circular(Corners.c20),
-      ),
-      child: Row(
-        children: [
-          // Container(
-          //   width: 44,
-          //   height: 44,
-          //   decoration: BoxDecoration(
-          //     color: AppColors.accent.withValues(alpha: 0.08),
-          //     borderRadius: BorderRadius.circular(Corners.c8),
-          //   ),
-          //   child: Icon(icon, color: AppColors.accent, size: 22),
-          // ),
-          // const Gap(14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: TextStyles.t1.copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: context.colors.textPrimary,
-                  ),
-                ),
-                const Gap(2),
-                Text(
-                  description,
-                  style: TextStyles.t2.copyWith(
-                    fontSize: 13,
-                    color: context.colors.textSecondary,
-                  ),
-                ),
-              ],
-            ),
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          decoration: BoxDecoration(
+            color: context.colors.accent.withValues(alpha: 0.1),
+            shape: BoxShape.circle,
           ),
-        ],
-      ),
+          alignment: Alignment.center,
+          child: ImageIcon(
+            AssetImage(icon),
+            size: 22,
+            color: context.colors.accent,
+          ),
+        ),
+        const Gap(14),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: TextStyles.t1.copyWith(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  color: context.colors.textPrimary,
+                ),
+              ),
+              const Gap(2),
+              Text(
+                line,
+                style: TextStyles.t2.copyWith(
+                  fontSize: 15,
+                  color: context.colors.textSecondary,
+                  height: 1.4,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -407,155 +442,292 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
   // STATUS VIEW — pending / under_review / active / suspended / banned
   // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
+  /// The progress page state, first match wins (spec 0003).
   Widget _buildStatusView() {
     switch (_status) {
-      case 'active':
-        return _buildApprovedView();
       case 'rejected':
         return _buildRejectedView();
+      case 'approved':
+      case 'active':
+        return _buildApprovedView();
       case 'suspended':
       case 'deactivated':
       case 'banned':
         return _buildBlockedView();
-      case 'pending_verification':
-      case 'under_review':
-      default:
-        return _buildPendingView();
     }
+    if (_needsDocCheck) {
+      final missing = missingRequiredDocuments(
+        ref.watch(driverNotifierProvider.select((s) => s.documents)),
+      );
+      if (missing.isNotEmpty) return _buildFinishView(missing);
+    }
+    return _buildReviewView();
   }
 
-  // ── Pending / Under Review ──
+  // ── Finish your application (sent, documents missing) ──
 
-  Widget _buildPendingView() {
-    final isUnderReview = _status == 'under_review';
+  Widget _buildFinishView(List<DriverDocument> missing) {
+    return Column(
+      children: [
+        Expanded(
+          child: RefreshIndicator(
+            color: context.colors.accent,
+            onRefresh: _fetchStatus,
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+              children: [
+                FadeRise(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          'Finish your application',
+                          style: TextStyles.h1.copyWith(
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            color: context.colors.textPrimary,
+                          ),
+                        ),
+                      ),
+                      const Gap(8),
+                      Text(
+                        "You're almost there. Add these so we can start checking:",
+                        style: TextStyles.t2.copyWith(
+                          fontSize: 16,
+                          height: 1.4,
+                          color: context.colors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Gap(20),
+                FadeRise(
+                  delay: const Duration(milliseconds: 40),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: context.colors.surface,
+                      borderRadius: BorderRadius.circular(Corners.c20),
+                    ),
+                    child: Column(
+                      children: [
+                        for (final doc in missing)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 8),
+                            child: Row(
+                              children: [
+                                ImageIcon(
+                                  const AssetImage(AppAssets.fileIcon),
+                                  size: 20,
+                                  color: context.colors.accent,
+                                ),
+                                const Gap(12),
+                                Expanded(
+                                  child: Text(
+                                    doc.name,
+                                    style: TextStyles.t2.copyWith(
+                                      fontSize: 16,
+                                      color: context.colors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(24, 8, 24, 16),
+            child: CustomButton(
+              text: 'Continue',
+              onPressed: () => _openApplication('documents'),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ── We're reviewing your application ──
+
+  Widget _buildReviewView() {
     final createdAt = _driverProfile?['createdAt'] as String?;
+    final noBank =
+        _bankChecked &&
+        ref.watch(driverNotifierProvider.select((s) => s.bankAccount)) == null;
 
     return RefreshIndicator(
       color: context.colors.accent,
       onRefresh: _fetchStatus,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(24),
         children: [
+          FadeRise(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    "We're reviewing your application",
+                    style: TextStyles.h1.copyWith(
+                      fontSize: 26,
+                      fontWeight: FontWeight.bold,
+                      color: context.colors.textPrimary,
+                    ),
+                  ),
+                ),
+                const Gap(8),
+                Text(
+                  "We'll let you know as soon as it's done.",
+                  style: TextStyles.t2.copyWith(
+                    fontSize: 16,
+                    height: 1.4,
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Gap(24),
+          FadeRise(
+            delay: const Duration(milliseconds: 40),
+            child: _card(
+              icon: Icons.timeline,
+              title: 'Application progress',
+              children: [
+                _progressStep(
+                  label: 'Application sent',
+                  isCompleted: true,
+                  isActive: false,
+                ),
+                _progressConnector(isCompleted: true),
+                _progressStep(
+                  label: 'Documents checked',
+                  isCompleted: false,
+                  isActive: true,
+                ),
+                _progressConnector(isCompleted: false),
+                _progressStep(
+                  label: 'Approved',
+                  isCompleted: false,
+                  isActive: false,
+                ),
+              ],
+            ),
+          ),
+          if (noBank) ...[
+            const Gap(16),
+            FadeRise(
+              delay: const Duration(milliseconds: 80),
+              child: _payoutRow(),
+            ),
+          ],
           const Gap(16),
-
-          // Status hero
-          Center(
-            child: Container(
-              width: 120,
-              height: 120,
-              decoration: BoxDecoration(
-                color:
-                    (isUnderReview
-                            ? context.colors.accent
-                            : context.colors.warning)
-                        .withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                isUnderReview ? Icons.fact_check_outlined : Icons.hourglass_top,
-                size: 56,
-                color: isUnderReview
-                    ? context.colors.accent
-                    : context.colors.warning,
-              ),
-            ),
+          _actionCard(
+            icon: Icons.upload_file,
+            label: 'Upload documents',
+            onTap: () async {
+              await context.push(AppRoutes.documentsRoute);
+              if (mounted) _fetchStatus();
+            },
           ),
-
-          const Gap(24),
-
-          Text(
-            isUnderReview
-                ? 'Application Under Review'
-                : 'Application Submitted',
-            textAlign: TextAlign.center,
-            style: TextStyles.h1.copyWith(
-              fontSize: 24,
-              fontWeight: FontWeight.bold,
-              color: context.colors.textPrimary,
-            ),
+          const Gap(12),
+          _actionCard(
+            icon: Icons.directions_car,
+            label: 'Vehicle info',
+            onTap: () async {
+              await context.push(AppRoutes.vehicleInfoRoute);
+              if (mounted) _fetchStatus();
+            },
           ),
-
-          const Gap(8),
-
-          Text(
-            isUnderReview
-                ? 'Our team is reviewing your documents.\nThis usually takes 1–2 business days.'
-                : 'Your application is pending verification.\nPlease upload required documents to proceed.',
-            textAlign: TextAlign.center,
-            style: TextStyles.t2.copyWith(
-              fontSize: 14,
-              color: context.colors.textSecondary,
-              height: 1.5,
-            ),
-          ),
-
-          const Gap(24),
-
-          // Quick action buttons
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _actionCard(
-                icon: Icons.upload_file,
-                label: 'Upload Documents',
-                onTap: () async {
-                  await context.push(AppRoutes.documentsRoute);
-                  _fetchStatus();
-                },
-              ),
-              const Gap(12),
-              _actionCard(
-                icon: Icons.directions_car,
-                label: 'Vehicle Info',
-                onTap: () async {
-                  await context.push(AppRoutes.vehicleInfoRoute);
-                  _fetchStatus();
-                },
-              ),
-            ],
-          ),
-          const Gap(20),
-
-          // Progress tracker
-          _card(
-            icon: Icons.timeline,
-            title: 'Application Progress',
-            children: [
-              _progressStep(
-                label: 'Application Submitted',
-                isCompleted: true,
-                isActive: false,
-              ),
-              _progressConnector(isCompleted: isUnderReview),
-              _progressStep(
-                label: 'Documents Verification',
-                isCompleted: isUnderReview,
-                isActive: !isUnderReview,
-              ),
-              _progressConnector(isCompleted: false),
-              _progressStep(
-                label: 'Approved',
-                isCompleted: false,
-                isActive: false,
-              ),
-            ],
-          ),
-
           if (createdAt != null) ...[
             const Gap(16),
             Center(
               child: Text(
                 'Applied on ${formatShortDate(createdAt)}',
                 style: TextStyles.t2.copyWith(
-                  fontSize: 13,
-                  color: context.colors.textHint,
+                  fontSize: 14,
+                  color: context.colors.textSecondary,
                 ),
               ),
             ),
           ],
           const Gap(32),
         ],
+      ),
+    );
+  }
+
+  Widget _payoutRow() {
+    return Material(
+      color: context.colors.surface,
+      borderRadius: BorderRadius.circular(Corners.c20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(Corners.c20),
+        onTap: () => _openApplication('payout'),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: context.colors.accent.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                alignment: Alignment.center,
+                child: ImageIcon(
+                  const AssetImage(AppAssets.bankIcon),
+                  size: 22,
+                  color: context.colors.accent,
+                ),
+              ),
+              const Gap(14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Add payout details',
+                      style: TextStyles.t1.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: context.colors.textPrimary,
+                      ),
+                    ),
+                    const Gap(2),
+                    Text(
+                      'Needed before you go online',
+                      style: TextStyles.t2.copyWith(
+                        fontSize: 15,
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right, color: context.colors.textSecondary),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -610,7 +782,7 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
 
           Text(
             rejectionNote != null
-                ? 'Reason: $rejectionNote\nFix this, then tap Update & Reapply.'
+                ? 'Reason: $rejectionNote\nFix this, then tap Update and reapply.'
                 : rejectedDocs.isNotEmpty
                 ? 'Your application was not approved.\nPlease fix the issues below and reapply.'
                 : 'Your application was not approved.\nPlease check your details and reapply.',
@@ -706,15 +878,11 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
 
           // Reapply button
           CustomButton(
-            text: 'Update & Reapply',
-            onPressed: () async {
-              final result = await context.push<bool>(
-                AppRoutes.applyDriverRoute,
-              );
-              if (result == true && mounted) {
-                _fetchStatus();
-              }
-            },
+            text: 'Update and reapply',
+            // Documents first if any were rejected, otherwise the details.
+            onPressed: () => _openApplication(
+              rejectedDocs.isNotEmpty ? 'documents' : 'about',
+            ),
           ),
 
           const Gap(32),

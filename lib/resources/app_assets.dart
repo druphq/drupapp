@@ -30,7 +30,9 @@ class AppAssets {
   static const vehicleIcon = 'assets/icons/vehicle.png';
   static const starIcon = 'assets/icons/star.png';
   static const fileIcon = 'assets/icons/file.png';
+  static const pinIcon = 'assets/icons/pin.png';
   static const pickupIcon = 'assets/icons/pickup.png';
+
   /// The pickup pin with a light outline, for the dark map (spec 0011).
   static const pickupIconDark = 'assets/icons/pickup_dark.png';
   static const dropoffIcon = 'assets/icons/dropoff.png';

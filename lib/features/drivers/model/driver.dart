@@ -65,6 +65,10 @@ class DriverDocument {
   /// Whether the document was rejected (user should re-upload).
   bool get isRejected => status == 'rejected';
 
+  /// In and usable for the application: approved, or uploaded and not
+  /// rejected (a rejected document has to be sent again).
+  bool get isDone => isApproved || (uploaded && !isRejected);
+
   DriverDocument copyWith({
     String? type,
     String? name,
@@ -432,3 +436,7 @@ class Driver {
     );
   }
 }
+
+/// The required documents that still need to be added (spec 0003).
+List<DriverDocument> missingRequiredDocuments(List<DriverDocument> docs) =>
+    docs.where((d) => d.required && !d.isDone).toList();

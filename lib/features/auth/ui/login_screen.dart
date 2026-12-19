@@ -8,6 +8,7 @@ import 'package:drup/resources/app_strings.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/gestures.dart';
+import 'package:drup/resources/app_assets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -93,7 +94,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             const Gap(8),
             Text(
               'Please enter your phone number to complete verification.',
-              style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
+              style: TextStyle(
+                fontSize: 14,
+                color: context.colors.textSecondary,
+              ),
             ),
             const Gap(16),
             AppPhoneField(
@@ -149,7 +153,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             },
           );
         } else if (mounted) {
-          _showError(otpResult.message ?? 'Failed to send OTP');
+          _showError(
+            plainServerMessage(
+              otpResult.message,
+              "We couldn't send your code. Check the number and your connection, then try again.",
+            ),
+          );
         }
       } catch (e) {
         if (mounted) {
@@ -191,7 +200,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           extra: {'phoneNumber': '+234$phone', 'isGoogleSignIn': false},
         );
       } else if (mounted) {
-        _showError(result.message ?? 'Failed to send OTP');
+        _showError(
+          plainServerMessage(
+            result.message,
+            "We couldn't send your code. Check the number and your connection, then try again.",
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
@@ -229,6 +243,40 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   const Spacer(flex: 2),
+                  // What Drup does, before anything is asked (spec 0004).
+                  Semantics(
+                    label: 'Drup',
+                    image: true,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        ImageIcon(
+                          const AssetImage(AppAssets.drupLogoIcon),
+                          size: 36,
+                          color: context.colors.accent,
+                        ),
+                        const Gap(6),
+                        Image.asset(
+                          AppAssets.drupTextIcon,
+                          height: 26,
+                          width: 62,
+                          fit: BoxFit.fill,
+                          color: context.colors.accent,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Gap(16),
+                  Text(
+                    AppStrings.signInValueLineTxt,
+                    textAlign: TextAlign.center,
+                    style: TextStyles.t2.copyWith(
+                      fontSize: 18,
+                      height: 1.35,
+                      color: context.colors.textPrimary,
+                    ),
+                  ),
+                  const Gap(32),
                   Text(
                     AppStrings.enterYourNumberTxt,
                     style: TextStyles.t1.copyWith(fontSize: FontSizes.s20),

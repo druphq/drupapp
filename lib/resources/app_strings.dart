@@ -57,6 +57,7 @@ class AppStrings {
   static const cruiseSubTitleTxt = 'Hire for cruise';
 
   //authentication
+  static const signInValueLineTxt = 'Get a ride or send a package, in minutes.';
   static const enterYourNumberTxt = 'Enter your Number';
   static const enterPhoneNumberCaptionTxt =
       'We\’ll send you a verification code';

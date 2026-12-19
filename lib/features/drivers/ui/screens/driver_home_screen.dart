@@ -1,3 +1,4 @@
+import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/features/ads/model/ad.dart';
 import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/features/drivers/ui/widgets/accepted_rides_sheet.dart';
@@ -135,6 +136,14 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       await notifier.toggleAvailability();
       return;
     }
+    // Payout details first (spec 0003, AC-8). A failed check never blocks:
+    // the server's own go online rules still apply.
+    final checked = await notifier.fetchBankAccount();
+    if (!mounted) return;
+    if (checked && ref.read(driverNotifierProvider).bankAccount == null) {
+      _showPayoutFirstSheet();
+      return;
+    }
     final status = await ref
         .read(locationServiceProvider)
         .checkPermissionStatus();
@@ -150,6 +159,107 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       case LocationPermissionStatus.serviceDisabled:
         _showOpenSettingsSheet(isAppSettings: false);
     }
+  }
+
+  /// Asks for a bank account before going online; the driver stays offline.
+  void _showPayoutFirstSheet() {
+    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      sheetAnimationStyle: AnimationStyle(
+        curve: Curves.easeOut,
+        reverseCurve: Curves.easeIn,
+        duration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 220),
+        reverseDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 180),
+      ),
+      builder: (sheetContext) => Container(
+        padding: const EdgeInsets.fromLTRB(24, 12, 24, 16),
+        decoration: BoxDecoration(
+          color: sheetContext.colors.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: sheetContext.colors.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const Gap(24),
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: sheetContext.colors.accent.withValues(alpha: 0.1),
+                ),
+                alignment: Alignment.center,
+                child: ImageIcon(
+                  const AssetImage(AppAssets.bankIcon),
+                  size: 32,
+                  color: sheetContext.colors.accent,
+                ),
+              ),
+              const Gap(20),
+              Text(
+                'Add payout details first',
+                textAlign: TextAlign.center,
+                style: TextStyles.h2.copyWith(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  color: sheetContext.colors.textPrimary,
+                ),
+              ),
+              const Gap(8),
+              Text(
+                'We need your bank account before you go online, so we can pay you.',
+                textAlign: TextAlign.center,
+                style: TextStyles.t2.copyWith(
+                  fontSize: 16,
+                  height: 1.45,
+                  color: sheetContext.colors.textSecondary,
+                ),
+              ),
+              const Gap(24),
+              CustomButton(
+                text: 'Add bank account',
+                onPressed: () {
+                  Navigator.pop(sheetContext);
+                  context.push(AppRoutes.bankDetailRoute);
+                },
+              ),
+              const Gap(4),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: TextButton(
+                  onPressed: () => Navigator.pop(sheetContext),
+                  child: Text(
+                    'Not now',
+                    style: TextStyles.t2.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: sheetContext.colors.textSecondary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _fetchCurrentLocation() async {
@@ -216,7 +326,10 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               const SizedBox(height: 12),
               Text(
                 'You need to share your location to go online and receive nearby ride requests.',
-                style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: context.colors.textSecondary,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -261,7 +374,10 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 onPressed: () => Navigator.pop(context),
                 child: Text(
                   'Skip for now',
-                  style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: context.colors.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -332,7 +448,10 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 isAppSettings
                     ? 'Location is turned off for Drup. Open settings and allow location to go online.'
                     : 'Turn on location on your phone to go online and receive ride requests.',
-                style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: context.colors.textSecondary,
+                ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 24),
@@ -369,7 +488,10 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 onPressed: () => Navigator.pop(context),
                 child: Text(
                   'Maybe Later',
-                  style: TextStyle(fontSize: 14, color: context.colors.textSecondary),
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: context.colors.textSecondary,
+                  ),
                 ),
               ),
             ],
@@ -707,7 +829,9 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                     height: 8,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: isOnline ? context.colors.success : context.colors.error,
+                      color: isOnline
+                          ? context.colors.success
+                          : context.colors.error,
                     ),
                   ),
                   const Gap(6),
@@ -1004,7 +1128,9 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         break;
       case 'driver_arriving':
       case 'arrived':
-        statusLabel = isDelivery ? 'Pick up the package' : 'Waiting for passenger';
+        statusLabel = isDelivery
+            ? 'Pick up the package'
+            : 'Waiting for passenger';
         break;
       case 'in_progress':
       case 'picked_up':
@@ -1186,9 +1312,15 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   color: AppColors.pickupMarker,
                   shape: BoxShape.circle,
                 ),
-                child: Icon(Icons.circle, color: context.colors.onAccent, size: 5),
+                child: Icon(
+                  Icons.circle,
+                  color: context.colors.onAccent,
+                  size: 5,
+                ),
               ),
-              Expanded(child: Container(width: 2, color: context.colors.divider)),
+              Expanded(
+                child: Container(width: 2, color: context.colors.divider),
+              ),
               Icon(Icons.location_on, size: 16, color: context.colors.error),
             ],
           ),

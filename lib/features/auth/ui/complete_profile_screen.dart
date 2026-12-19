@@ -3,6 +3,7 @@ import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/core/widgets/custom_text_field.dart';
 import 'package:drup/di/providers.dart';
 import 'package:drup/theme/app_style.dart';
+import 'package:drup/network/api_exceptions.dart';
 import 'package:flutter/material.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/resources/app_strings.dart';
@@ -209,7 +210,7 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
       final currentUser = ref.read(authNotifierProvider).value;
 
       if (currentUser == null) {
-        _showError('User not found. Please login again.');
+        _showError('Your session ended. Please sign in again.');
         return;
       }
 
@@ -268,7 +269,12 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
               );
             }
           } else {
-            _showError(result.message ?? 'Failed to send verification code');
+            _showError(
+              plainServerMessage(
+                result.message,
+                "We couldn't send a code to that email. Check the address and try again.",
+              ),
+            );
           }
         } else if (!_isPhoneVerified &&
             _phoneController.text.trim().isNotEmpty) {
@@ -298,10 +304,19 @@ class _CompleteProfileScreenState extends ConsumerState<CompleteProfileScreen> {
         }
       }
     } on ProfileUpdateException catch (e) {
-      if (mounted) _showError(e.message);
+      if (mounted) {
+        _showError(
+          plainServerMessage(
+            e.message,
+            "We couldn't save your details. Check your connection and try again.",
+          ),
+        );
+      }
     } catch (_) {
       if (mounted) {
-        _showError("We couldn't save your profile. Please try again.");
+        _showError(
+          "We couldn't save your details. Check your connection and try again.",
+        );
       }
     } finally {
       if (mounted) {

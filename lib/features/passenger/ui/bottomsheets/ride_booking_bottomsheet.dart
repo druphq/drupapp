@@ -1,4 +1,6 @@
 import 'package:drup/core/widgets/custom_button.dart';
+import 'package:drup/core/widgets/permission_explainer_sheet.dart';
+import 'package:drup/di/providers.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/passenger/model/ride_api_models.dart';
 import 'package:drup/features/passenger/provider/ride_notifier.dart';
@@ -189,6 +191,17 @@ class _RideBookingBottomsheetState
                   );
 
               if (result != null) {
+                // First booking: say why notifications help (spec 0005),
+                // before the details sheet, which can lead on to payment.
+                await maybeAskForNotifications(
+                  context,
+                  ref.read(userRepositoryProvider),
+                  title: 'Know when your driver arrives',
+                  line:
+                      "We'll tell you when a driver accepts, arrives, and when your trip ends.",
+                  onAllowed: ref.read(authRepositoryProvider).registerDeviceToken,
+                );
+                if (!context.mounted) return;
                 _showBookDetailBottomsheet(result);
               }
             },

@@ -24,7 +24,11 @@ class UserRepository {
 
   /// Storage keys
   static const String userModeKey = 'user_mode';
-  static const String onboardingShownKey = 'driver_onboarding_shown';
+  /// Per phone flags: never cleared, they survive sign out (specs 0004, 0005).
+  static const String riderGettingStartedDoneKey = 'rider_getting_started_done';
+  static const String notificationExplainerShownKey =
+      'notification_explainer_shown';
+  static const String locationExplainerShownKey = 'location_explainer_shown';
   static const String driverApprovalSeenKey = 'driver_approval_seen';
 
   /// Fetch user profile from API and update cache
@@ -603,11 +607,6 @@ class UserRepository {
     return await _authRepo.getCurrentUser();
   }
 
-  /// Get onboarding shown status for driver mode
-  Future<bool> getDriverOnboardingShown() async {
-    return await _cacheManager.getPref(onboardingShownKey) ?? false;
-  }
-
   /// Whether the driver has seen the approval congratulations screen
   Future<bool> getDriverApprovalSeen() async {
     return await _cacheManager.getPref(driverApprovalSeenKey) ?? false;
@@ -619,11 +618,30 @@ class UserRepository {
     await _cacheManager.storePref(userModeKey, value);
   }
 
-  void storeOnboardingShown(bool value) async {
-    await _cacheManager.storePref(onboardingShownKey, value);
-  }
-
   void storeDriverApprovalSeen(bool value) async {
     await _cacheManager.storePref(driverApprovalSeenKey, value);
+  }
+
+  // Driver application draft (spec 0003). Cleared on sign out by
+  // AuthRepository, together with the rest of the signed in data.
+
+  Future<Map<String, dynamic>?> getApplicationDraft() =>
+      _cacheManager.getObject(AuthRepository.applicationDraftKey);
+
+  Future<void> storeApplicationDraft(Map<String, dynamic> draft) async {
+    await _cacheManager.storeObject(AuthRepository.applicationDraftKey, draft);
+  }
+
+  Future<void> clearApplicationDraft() async {
+    await _cacheManager.clearPref(AuthRepository.applicationDraftKey);
+  }
+
+  // Per phone flags (specs 0004 and 0005).
+
+  Future<bool> getFlag(String key) async =>
+      await _cacheManager.getPref(key) == true;
+
+  Future<void> storeFlag(String key) async {
+    await _cacheManager.storePref(key, true);
   }
 }

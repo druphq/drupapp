@@ -15,11 +15,6 @@ class FixedColors {
   /// The deeper brand navy behind the driver splash.
   static const Color driverNavy = Color(0xff222D65);
 
-  /// The three onboarding page blues.
-  static const Color onboardBlue = Color(0xff5490D0);
-  static const Color onboardBlueMid = Color(0xff4B7DB8);
-  static const Color onboardBlueLight = Color(0xff5C9EDC);
-
   /// Logos, text and icons on the navy pages, and chips over photos.
   static const Color white = Color(0xffffffff);
 

@@ -109,8 +109,6 @@ final routerProvider = Provider<GoRouter>((ref) {
       AppScreens.reviewsRoute,
       AppScreens.privacyPolicyRoute,
       AppScreens.deleteAccountRoute,
-      AppScreens.driverSplashRoute,
-      AppScreens.driverOnboardRoute,
       AppScreens.driverMainRoute,
       AppScreens.verifyDriverRoute,
       AppScreens.applyDriverRoute,
@@ -136,4 +134,3 @@ final routerProvider = Provider<GoRouter>((ref) {
   );
   return router;
 });
-

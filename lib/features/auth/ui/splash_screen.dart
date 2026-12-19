@@ -1,6 +1,5 @@
 import 'package:drup/core/animation/drup_animation.dart';
 import 'package:drup/core/notifications/push_notifications.dart';
-import 'package:drup/data/api/api_service.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/di/providers.dart';
 import 'package:drup/features/drivers/model/driver.dart';
@@ -63,8 +62,6 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     }
 
     if (!mounted) return;
-    // Already signed in: ask for notification permission without holding up launch.
-    ApiService.requestNotificationPermission();
     final driverNotifier = ref.read(driverNotifierProvider.notifier);
     // Fetch driver application status
     await driverNotifier.fetchApplicationStatus();
@@ -141,14 +138,9 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
 
     if (!mounted) return;
 
+    // No application: Verify driver shows the "Drive with Drup" page.
     if (status == null) {
-      final hasSeenOnboarding = await userRepo.getDriverOnboardingShown();
-      if (!mounted) return;
-      context.go(
-        hasSeenOnboarding
-            ? AppRoutes.verifyDriverRoute
-            : AppRoutes.driverOnboardRoute,
-      );
+      context.go(AppRoutes.verifyDriverRoute);
       return;
     }
 

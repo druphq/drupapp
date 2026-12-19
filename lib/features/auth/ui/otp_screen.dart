@@ -50,7 +50,7 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
     final otp = otpCode ?? _otp;
 
     if (otp.length != 6) {
-      _showError('Please enter the complete 6-digit OTP');
+      _showError('Enter all 6 numbers from the text message.');
       return;
     }
 
@@ -68,13 +68,7 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
         // type it again.
         if (mounted) {
           final error = ref.read(authNotifierProvider).error;
-          _showError(
-            error == null
-                ? "That code isn't right. Please check it and try again."
-                : error is String
-                ? error
-                : plainErrorMessage(error),
-          );
+          _showError(_verifyErrorText(error));
           _otpPinFieldController.currentState?.clearOtp();
           setState(() => _otp = '');
         }
@@ -94,7 +88,7 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
         //////////////////////////////
       } else if (mounted) {
         final error = ref.read(authNotifierProvider).error;
-        _showError(error?.toString() ?? 'OTP verification failed');
+        _showError(_verifyErrorText(error));
       }
     } catch (e) {
       if (mounted) {
@@ -185,7 +179,12 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
             _otp = '';
           });
         } else {
-          _showError(result.message ?? 'Failed to resend OTP');
+          _showError(
+            plainServerMessage(
+              result.message,
+              "We couldn't send a new code. Wait a moment and try again.",
+            ),
+          );
         }
       }
     } catch (e) {
@@ -197,6 +196,18 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
         setState(() => _isResending = false);
       }
     }
+  }
+
+  /// Plain words for a failed code check (spec 0004): the server's own words
+  /// when they read well, else what to do next.
+  String _verifyErrorText(Object? error) {
+    const fallback =
+        "That code didn't work. Check it and try again, or tap Resend.";
+    if (error == null) return fallback;
+    final text = error is String ? error : plainErrorMessage(error);
+    return text == plainErrorFallback
+        ? fallback
+        : plainServerMessage(text, fallback);
   }
 
   void _showError(String message) {
@@ -214,10 +225,7 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-      ),
+      appBar: AppBar(backgroundColor: Colors.transparent, elevation: 0),
       body: SafeArea(
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: Sizes.sm),

@@ -1,7 +1,7 @@
 # 0001. Onboarding rework for riders and drivers
 
 **Date**: 2026-12-19
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

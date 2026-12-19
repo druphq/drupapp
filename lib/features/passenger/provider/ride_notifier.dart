@@ -9,6 +9,7 @@ import '../model/ride_api_models.dart';
 import '../../drivers/model/ride_request.dart';
 import '../model/location_model.dart';
 import '../repository/ride_repository.dart';
+import '../repository/user_repository.dart';
 import '../../../di/providers.dart';
 import '../../../network/api_exceptions.dart'
     show plainErrorMessage, plainServerMessage;
@@ -172,6 +173,10 @@ List<BookedRide> mergeRidePage(List<BookedRide> shown, List<BookedRide> page) {
   final ids = shown.map((r) => r.id).toSet();
   return [...shown, ...page.where((r) => ids.add(r.id))];
 }
+
+/// Goes up by one each time a booking (single, shared or delivery) succeeds.
+/// Home listens to put away its Getting started card (spec 0004, AC-15).
+final bookingSucceededProvider = StateProvider<int>((ref) => 0);
 
 class RideNotifier extends StateNotifier<RideState> {
   final Ref ref;
@@ -557,6 +562,14 @@ class RideNotifier extends StateNotifier<RideState> {
     );
   }
 
+  /// The Getting started tips go away for good once any booking succeeds.
+  void _onBookingSucceeded() {
+    ref
+        .read(userRepositoryProvider)
+        .storeFlag(UserRepository.riderGettingStartedDoneKey);
+    ref.read(bookingSucceededProvider.notifier).state++;
+  }
+
   /// Book a ride with selected vehicle type
   Future<BookedRide?> bookRide({String? rideType, String? joinRideId}) async {
     if (state.pickupLocation == null ||
@@ -602,6 +615,7 @@ class RideNotifier extends StateNotifier<RideState> {
         //   isLoading: false,
         // );
         state = RideState(); // back to first state
+        _onBookingSucceeded();
         return response.data!.ride;
       } else {
         state = state.copyWith(
@@ -672,6 +686,7 @@ class RideNotifier extends StateNotifier<RideState> {
 
       if (response.success && response.data != null) {
         state = RideState(); // back to first state
+        _onBookingSucceeded();
         return response.data!.delivery;
       } else {
         state = state.copyWith(
@@ -710,6 +725,7 @@ class RideNotifier extends StateNotifier<RideState> {
       );
 
       state = state.copyWith(currentRequest: request, isLoading: false);
+      _onBookingSucceeded();
       return true;
     } catch (e) {
       state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
