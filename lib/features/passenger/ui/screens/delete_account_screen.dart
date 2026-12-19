@@ -408,6 +408,9 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     // person's ads here, outside the try: nothing after this point may report
     // the deletion as failed.
     ref.read(adsProvider.notifier).forgetSession();
+    // Leave this phone signed out too; otherwise the router keeps the person
+    // on their home screen.
+    await ref.read(authNotifierProvider.notifier).signOutLocally();
 
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

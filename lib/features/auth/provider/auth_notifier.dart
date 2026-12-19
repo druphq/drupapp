@@ -44,6 +44,15 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     state = const AsyncData(null);
   }
 
+  /// Sign out on this phone only, without asking the server (used after the
+  /// account was deleted, when its sessions are already gone). The router then
+  /// sends the person to the login screen.
+  Future<void> signOutLocally() async {
+    await _authRepo.clearLocalSession();
+    _forgetSignedInPerson();
+    state = const AsyncData(null);
+  }
+
   Future<void> _initialize() async {
     // Check for existing authentication
     final isAuth = await _authRepo.isAuthenticated();

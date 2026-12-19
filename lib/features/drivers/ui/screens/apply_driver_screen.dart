@@ -1,10 +1,11 @@
+import 'package:drup/core/widgets/year_picker_sheet.dart';
 import 'package:drup/core/widgets/custom_button.dart';
+import 'package:drup/features/auth/provider/auth_notifier.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/theme/app_theme.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
@@ -57,6 +58,13 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
 
   /// Prefill form fields from cached driver profile (if reapplying / editing).
   void _prefillFromProfile() {
+    // First time applicants: start from the name already on their account.
+    final me = ref.read(currentUserProvider);
+    if (me != null) {
+      _firstNameCtrl.text = me.firstName ?? '';
+      _lastNameCtrl.text = me.lastName ?? '';
+    }
+
     final appStatus = ref.read(driverNotifierProvider).applicationStatus;
     if (appStatus == null) return;
 
@@ -66,8 +74,9 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
     final user = profile['user'] as Map<String, dynamic>? ?? profile;
 
     setState(() {
-      _firstNameCtrl.text = (user['firstName'] as String?) ?? '';
-      _lastNameCtrl.text = (user['lastName'] as String?) ?? '';
+      _firstNameCtrl.text =
+          (user['firstName'] as String?) ?? _firstNameCtrl.text;
+      _lastNameCtrl.text = (user['lastName'] as String?) ?? _lastNameCtrl.text;
       _dobCtrl.text = _extractDateOnly(user['dateOfBirth'] as String?);
 
       // Vehicle data
@@ -116,9 +125,9 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
       lastDate: DateTime(now.year - 18),
       builder: (context, child) {
         return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: AppTheme.pickerScheme(context),
-          ),
+          data: Theme.of(
+            context,
+          ).copyWith(colorScheme: AppTheme.pickerScheme(context)),
           child: child!,
         );
       },
@@ -127,6 +136,14 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
       _dobCtrl.text =
           '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
     }
+  }
+
+  Future<void> _pickYear() async {
+    final year = await showYearPickerSheet(
+      context,
+      selected: int.tryParse(_yearCtrl.text),
+    );
+    if (year != null) setState(() => _yearCtrl.text = '$year');
   }
 
   Future<void> _submit() async {
@@ -163,17 +180,17 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
             vehicle: vehicle,
           )
         : await notifier.applyAsDriver(
-          firstName: _firstNameCtrl.text.trim().isEmpty
-              ? null
-              : _firstNameCtrl.text.trim(),
-          lastName: _lastNameCtrl.text.trim().isEmpty
-              ? null
-              : _lastNameCtrl.text.trim(),
-          dateOfBirth: _dobCtrl.text.trim().isEmpty
-              ? null
-              : _dobCtrl.text.trim(),
-          vehicle: vehicle,
-        );
+            firstName: _firstNameCtrl.text.trim().isEmpty
+                ? null
+                : _firstNameCtrl.text.trim(),
+            lastName: _lastNameCtrl.text.trim().isEmpty
+                ? null
+                : _lastNameCtrl.text.trim(),
+            dateOfBirth: _dobCtrl.text.trim().isEmpty
+                ? null
+                : _dobCtrl.text.trim(),
+            vehicle: vehicle,
+          );
 
     if (!mounted) return;
     setState(() => _isSubmitting = false);
@@ -250,20 +267,24 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
                 ),
                 const Gap(14),
                 _fieldLabel('Date of Birth'),
-                TextFormField(
-                  controller: _dobCtrl,
-                  decoration: _inputDecoration('YYYY-MM-DD').copyWith(
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        Icons.calendar_today_outlined,
-                        size: 20,
-                        color: context.colors.textSecondary,
+                Semantics(
+                  button: true,
+                  label: 'Date of birth',
+                  child: TextFormField(
+                    controller: _dobCtrl,
+                    decoration: _inputDecoration('Choose date').copyWith(
+                      suffixIcon: IconButton(
+                        icon: Icon(
+                          Icons.calendar_today_outlined,
+                          size: 20,
+                          color: context.colors.textSecondary,
+                        ),
+                        onPressed: _pickDate,
                       ),
-                      onPressed: _pickDate,
                     ),
+                    readOnly: true,
+                    onTap: _pickDate,
                   ),
-                  readOnly: true,
-                  onTap: _pickDate,
                 ),
               ],
             ),
@@ -313,23 +334,24 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _fieldLabel('Year'),
-                          TextFormField(
-                            controller: _yearCtrl,
-                            decoration: _inputDecoration('e.g. 2021'),
-                            keyboardType: TextInputType.number,
-                            inputFormatters: [
-                              FilteringTextInputFormatter.digitsOnly,
-                              LengthLimitingTextInputFormatter(4),
-                            ],
-                            validator: (v) {
-                              final year = int.tryParse(v ?? '');
-                              if (year == null ||
-                                  year < 2000 ||
-                                  year > DateTime.now().year + 1) {
-                                return 'Invalid year';
-                              }
-                              return null;
-                            },
+                          Semantics(
+                            button: true,
+                            label: 'Vehicle year',
+                            child: TextFormField(
+                              controller: _yearCtrl,
+                              decoration: _inputDecoration('Choose year')
+                                  .copyWith(
+                                    suffixIcon: Icon(
+                                      Icons.expand_more,
+                                      color: context.colors.textSecondary,
+                                    ),
+                                  ),
+                              readOnly: true,
+                              onTap: _pickYear,
+                              validator: (v) => int.tryParse(v ?? '') == null
+                                  ? 'Choose a year'
+                                  : null,
+                            ),
                           ),
                         ],
                       ),

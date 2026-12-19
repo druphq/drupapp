@@ -1,9 +1,9 @@
+import 'package:drup/core/widgets/year_picker_sheet.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:drup/utils/extension.dart';
@@ -102,12 +102,22 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
             success
                 ? 'Vehicle info updated successfully!'
                 : ref.read(driverNotifierProvider).errorMessage ??
-                    'Failed to update',
+                      'Failed to update',
           ),
-          backgroundColor: success ? context.colors.success : context.colors.warning,
+          backgroundColor: success
+              ? context.colors.success
+              : context.colors.warning,
         ),
       );
     }
+  }
+
+  Future<void> _pickYear() async {
+    final year = await showYearPickerSheet(
+      context,
+      selected: int.tryParse(_yearController.text),
+    );
+    if (year != null) setState(() => _yearController.text = '$year');
   }
 
   @override
@@ -135,7 +145,9 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
         ],
       ),
       body: _isLoading
-          ? Center(child: CircularProgressIndicator(color: context.colors.accent))
+          ? Center(
+              child: CircularProgressIndicator(color: context.colors.accent),
+            )
           : SingleChildScrollView(
               padding: const EdgeInsets.all(16),
               child: Form(
@@ -183,13 +195,16 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: (isVerified ? context.colors.success : context.colors.accent)
-                  .withValues(alpha: 0.1),
+              color:
+                  (isVerified ? context.colors.success : context.colors.accent)
+                      .withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(Corners.c8),
             ),
             child: Icon(
               isVerified ? Icons.verified : Icons.directions_car,
-              color: isVerified ? context.colors.success : context.colors.accent,
+              color: isVerified
+                  ? context.colors.success
+                  : context.colors.accent,
               size: 28,
             ),
           ),
@@ -214,15 +229,20 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
                         vertical: 2,
                       ),
                       decoration: BoxDecoration(
-                        color: (isVerified ? context.colors.success : context.colors.accent)
-                            .withValues(alpha: 0.1),
+                        color:
+                            (isVerified
+                                    ? context.colors.success
+                                    : context.colors.accent)
+                                .withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(Corners.c4),
                       ),
                       child: Text(
                         isVerified ? 'Verified' : 'Pending Verification',
                         style: TextStyles.t2.copyWith(
                           fontSize: 12,
-                          color: isVerified ? context.colors.successText : context.colors.accent,
+                          color: isVerified
+                              ? context.colors.successText
+                              : context.colors.accent,
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -324,20 +344,23 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
           _buildLabel('Year'),
           const Gap(8),
           _isEditing
-              ? TextFormField(
-                  controller: _yearController,
-                  style: TextStyles.t1.copyWith(fontSize: 16),
-                  decoration: _inputDecoration(hint: 'e.g. 2021'),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                  validator: (v) {
-                    if (v == null || v.trim().isEmpty) return 'Required';
-                    final year = int.tryParse(v);
-                    if (year == null || year < 1990 || year > 2030) {
-                      return 'Enter a valid year';
-                    }
-                    return null;
-                  },
+              ? Semantics(
+                  button: true,
+                  label: 'Vehicle year',
+                  child: TextFormField(
+                    controller: _yearController,
+                    style: TextStyles.t1.copyWith(fontSize: 16),
+                    decoration: _inputDecoration(hint: 'Choose year').copyWith(
+                      suffixIcon: Icon(
+                        Icons.expand_more,
+                        color: context.colors.textSecondary,
+                      ),
+                    ),
+                    readOnly: true,
+                    onTap: _pickYear,
+                    validator: (v) =>
+                        int.tryParse(v ?? '') == null ? 'Choose a year' : null,
+                  ),
                 )
               : _buildReadOnlyField(_yearController.text),
           const Gap(16),
@@ -396,7 +419,9 @@ class _VehicleInfoScreenState extends ConsumerState<VehicleInfoScreen> {
         value.isNotEmpty ? value : '—',
         style: TextStyles.t1.copyWith(
           fontSize: 16,
-          color: value.isNotEmpty ? context.colors.textPrimary : context.colors.textSecondary,
+          color: value.isNotEmpty
+              ? context.colors.textPrimary
+              : context.colors.textSecondary,
         ),
       ),
     );
