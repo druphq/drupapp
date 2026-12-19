@@ -35,6 +35,8 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
   bool _hasApplication = false;
   String?
   _status; // pending_verification, under_review, active, suspended, banned, deactivated
+  List<dynamic> _rejectedDocs = const [];
+  String? _rejectionReason;
   Map<String, dynamic>? _driverProfile;
 
   @override
@@ -61,6 +63,9 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
         _hasApplication = appStatus['hasApplication'] as bool? ?? false;
         _status = appStatus['status'] as String?;
         _driverProfile = appStatus['driverProfile'] as Map<String, dynamic>?;
+        _rejectedDocs =
+            appStatus['rejectedDocuments'] as List<dynamic>? ?? const [];
+        _rejectionReason = appStatus['rejectionReason'] as String?;
         _isLoading = false;
       });
     } else {
@@ -185,7 +190,9 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                       borderRadius: BorderRadius.circular(12),
                       boxShadow: [
                         BoxShadow(
-                          color: context.colors.brandPanel.withValues(alpha: 0.3),
+                          color: context.colors.brandPanel.withValues(
+                            alpha: 0.3,
+                          ),
                           blurRadius: 14,
                           offset: const Offset(0, 7),
                         ),
@@ -198,7 +205,9 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                           width: 36,
                           height: 36,
                           decoration: BoxDecoration(
-                            color: context.colors.onBrandPanel.withValues(alpha: 0.2),
+                            color: context.colors.onBrandPanel.withValues(
+                              alpha: 0.2,
+                            ),
                             shape: BoxShape.circle,
                           ),
                           child: Icon(
@@ -212,7 +221,9 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                           width: 44,
                           height: 6,
                           decoration: BoxDecoration(
-                            color: context.colors.onBrandPanel.withValues(alpha: 0.3),
+                            color: context.colors.onBrandPanel.withValues(
+                              alpha: 0.3,
+                            ),
                             borderRadius: BorderRadius.circular(3),
                           ),
                         ),
@@ -221,7 +232,9 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                           width: 28,
                           height: 4,
                           decoration: BoxDecoration(
-                            color: context.colors.onBrandPanel.withValues(alpha: 0.2),
+                            color: context.colors.onBrandPanel.withValues(
+                              alpha: 0.2,
+                            ),
                             borderRadius: BorderRadius.circular(2),
                           ),
                         ),
@@ -237,7 +250,10 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
                       decoration: BoxDecoration(
                         color: context.colors.success,
                         shape: BoxShape.circle,
-                        border: Border.all(color: context.colors.surface, width: 2),
+                        border: Border.all(
+                          color: context.colors.surface,
+                          width: 2,
+                        ),
                       ),
                       child: Icon(
                         Icons.check,
@@ -428,14 +444,19 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
               width: 120,
               height: 120,
               decoration: BoxDecoration(
-                color: (isUnderReview ? context.colors.accent : context.colors.warning)
-                    .withValues(alpha: 0.1),
+                color:
+                    (isUnderReview
+                            ? context.colors.accent
+                            : context.colors.warning)
+                        .withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 isUnderReview ? Icons.fact_check_outlined : Icons.hourglass_top,
                 size: 56,
-                color: isUnderReview ? context.colors.accent : context.colors.warning,
+                color: isUnderReview
+                    ? context.colors.accent
+                    : context.colors.warning,
               ),
             ),
           ),
@@ -542,15 +563,11 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
   // ── Rejected ──
 
   Widget _buildRejectedView() {
-    final documents = _driverProfile?['documents'] as List<dynamic>? ?? [];
-    final rejectedDocs = documents
-        .where(
-          (d) =>
-              (d as Map<String, dynamic>)['verificationStatus'] == 'rejected',
-        )
-        .toList();
-
-    final rejectionNote = _driverProfile?['rejectionReason'] as String?;
+    // The server lists the documents that need fixing in `rejectedDocuments`
+    // and the admin's note in `rejectionReason` (A62).
+    final rejectedDocs = _rejectedDocs;
+    final rejectionNote =
+        _rejectionReason ?? _driverProfile?['rejectionReason'] as String?;
 
     return RefreshIndicator(
       color: context.colors.accent,
@@ -592,8 +609,11 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
           const Gap(8),
 
           Text(
-            rejectionNote ??
-                'Your application was not approved.\nPlease review the issues below and reapply.',
+            rejectionNote != null
+                ? 'Reason: $rejectionNote\nFix this, then tap Update & Reapply.'
+                : rejectedDocs.isNotEmpty
+                ? 'Your application was not approved.\nPlease fix the issues below and reapply.'
+                : 'Your application was not approved.\nPlease check your details and reapply.',
             textAlign: TextAlign.center,
             style: TextStyles.t2.copyWith(
               fontSize: 14,
@@ -632,9 +652,14 @@ class _VerifyDriverScreenState extends ConsumerState<VerifyDriverScreen> {
               children: [
                 ...rejectedDocs.map((d) {
                   final doc = d as Map<String, dynamic>;
-                  final type = _capitalize(
-                    (doc['type'] as String? ?? 'document').replaceAll('_', ' '),
-                  );
+                  final type =
+                      doc['name'] as String? ??
+                      _capitalize(
+                        (doc['type'] as String? ?? 'document').replaceAll(
+                          '_',
+                          ' ',
+                        ),
+                      );
                   final reason = doc['rejectionReason'] as String?;
                   return Padding(
                     padding: const EdgeInsets.symmetric(vertical: 6),
