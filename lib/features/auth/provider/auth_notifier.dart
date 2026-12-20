@@ -9,6 +9,7 @@ import '../model/auth.dart';
 import '../../../di/notifiers.dart';
 import '../../../di/providers.dart';
 import '../../drivers/provider/driver_notifier.dart';
+import '../../drivers/provider/identity_notifier.dart';
 
 /// Shown on the login screen after the server ended the session.
 const sessionEndedMessage = 'Your session has ended. Please sign in again.';
@@ -210,11 +211,15 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
 
   /// Drop everything kept in memory for the person signing out. Otherwise the
   /// next person to sign in saw it, such as the last driver's name in the
-  /// driver menu, and the last driver's location and ride polling kept running.
+  /// driver menu, the last driver's location and ride polling kept running, and
+  /// their BVN or NIN status showed.
   void _forgetSignedInPerson() {
     ref.invalidate(userNotifierProvider);
     ref.invalidate(rideNotifierProvider);
     ref.invalidate(driverNotifierProvider);
+    // The last driver's BVN or NIN status: last 4 digits, rejection reason
+    // and banner (spec 0005).
+    ref.invalidate(identityNotifierProvider);
   }
 
   /// Save the profile. Returns true when the server already emailed a verification
