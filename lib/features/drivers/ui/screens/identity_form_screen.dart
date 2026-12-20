@@ -54,6 +54,9 @@ class _IdentityFormScreenState extends ConsumerState<IdentityFormScreen> {
 
   @override
   void dispose() {
+    // The picked ID photo sits in the app's temporary files: remove it once
+    // the form closes, sent or not, so it doesn't linger on the phone.
+    _deleteQuietly(_photo);
     _numberController.dispose();
     _numberFocus.dispose();
     super.dispose();
@@ -73,15 +76,28 @@ class _IdentityFormScreenState extends ConsumerState<IdentityFormScreen> {
       maxHeight: 1920,
       imageQuality: 85,
     );
-    if (picked == null || !mounted) return;
+    if (picked == null) return;
     final file = File(picked.path);
+    if (!mounted) {
+      _deleteQuietly(file);
+      return;
+    }
     final tooBig = await file.length() > _maxPhotoBytes;
+    // A replaced or refused photo is not needed any more.
+    if (_photo?.path != file.path) _deleteQuietly(_photo);
+    if (tooBig) _deleteQuietly(file);
     setState(() {
       _photo = tooBig ? null : file;
       _photoError = tooBig
           ? 'This photo is larger than 10 MB. Take it again, then add it.'
           : null;
     });
+  }
+
+  /// Delete a temporary photo, ignoring a file that is already gone.
+  void _deleteQuietly(File? file) {
+    if (file == null) return;
+    file.delete().catchError((_) => file);
   }
 
   Future<void> _send() async {

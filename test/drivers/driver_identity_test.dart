@@ -72,6 +72,15 @@ void main() {
         'Your BVN or NIN was not approved: The photo is blurry. '
         'Fix it and send again.',
       );
+      // A reason that already ends with a full stop doesn't get a second one.
+      expect(
+        const DriverIdentity(
+          status: IdentityStatus.rejected,
+          rejectionReason: 'The photo is blurry. ',
+        ).bannerText,
+        'Your BVN or NIN was not approved: The photo is blurry. '
+        'Fix it and send again.',
+      );
       expect(
         const DriverIdentity(status: IdentityStatus.approved).bannerText,
         isNull,

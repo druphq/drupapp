@@ -147,7 +147,10 @@ class IdentityBanner extends ConsumerWidget {
     final text = identity?.bannerText;
 
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 200),
+      // Honour the phone's reduce motion setting.
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
       switchInCurve: Curves.easeOut,
       switchOutCurve: Curves.easeIn,
       child: text == null

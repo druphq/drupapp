@@ -161,6 +161,8 @@ Tracer bullet order (no approach recorded for this project; thin end to end slic
 
 ## Follow-up
 
+- [ ] Release checklist: run `npm run identity:grace` in drup-api on the first release with this feature, before drivers update. The server logs a warning at start up while any driver at the limit is missing the launch grace.
+- [ ] If drup-api runs on more than one instance, note that the 5 sends an hour limit is kept per instance (in memory), so the real limit is higher.
 - [ ] Agree who checks the review queue and how quickly (for example within 24 hours), so blocked drivers aren't left waiting.
 - [ ] Update the driver terms and privacy policy to cover BVN and NIN collection.
 - [ ] Consider an automatic check with a Nigerian identity provider later if manual review can't keep up; the `identity` record already fits that.

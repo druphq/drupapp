@@ -58,6 +58,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   /// reject push that arrived in the background never reaches [onMessage]
   /// (spec 0005, AC-4).
   AppLifecycleListener? _lifecycle;
+
   /// The map's location dot asks for location by itself on iPhone, so it
   /// stays off until permission is granted (spec 0005).
   bool _locationAllowed = false;
@@ -964,7 +965,14 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   /// Every bottom card is a [Positioned] at the bottom holding a [SafeArea];
   /// the card keeps its own bottom inset and drops the top one, which would
   /// otherwise open a gap under the banner.
+  ///
+  /// A card that is not a [Positioned] (say, one wrapped in another widget)
+  /// would lose the banner, so debug builds stop here to make that loud.
   Widget _withIdentityBanner(Widget card) {
+    assert(
+      card is Positioned,
+      'Bottom cards must be a Positioned for the BVN or NIN banner to show.',
+    );
     if (card is! Positioned) return card;
     return Positioned(
       left: card.left,

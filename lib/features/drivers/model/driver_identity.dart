@@ -72,7 +72,11 @@ class DriverIdentity {
     if (isApproved) return null;
     if (isPending) return 'Your BVN or NIN is being checked.';
     if (isRejected) {
-      final reason = rejectionReason ?? 'please check it';
+      // The admin's reason may end with its own full stop; drop it so the
+      // sentence doesn't end with two.
+      final reason =
+          rejectionReason?.trim().replaceFirst(RegExp(r'[.!?\s]+$'), '') ??
+          'please check it';
       return 'Your BVN or NIN was not approved: $reason. Fix it and send again.';
     }
     if (inGrace) {
