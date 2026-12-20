@@ -300,6 +300,9 @@ class BookedDelivery extends Equatable {
   final String status;
   final String paymentStatus;
   final String paymentMethod;
+
+  /// When an unpaid delivery is cancelled (set by drup-api at booking).
+  final DateTime? paymentDeadline;
   final String? userNotes;
   final DateTime bookedAt;
   final DateTime createdAt;
@@ -323,6 +326,7 @@ class BookedDelivery extends Equatable {
     required this.status,
     required this.paymentStatus,
     required this.paymentMethod,
+    this.paymentDeadline,
     this.userNotes,
     required this.bookedAt,
     required this.createdAt,
@@ -356,6 +360,9 @@ class BookedDelivery extends Equatable {
       status: json['status'] as String? ?? 'booked',
       paymentStatus: json['paymentStatus'] as String? ?? 'pending',
       paymentMethod: json['paymentMethod'] as String? ?? '',
+      paymentDeadline: json['paymentDeadline'] != null
+          ? DateTime.parse(json['paymentDeadline'] as String).toLocal()
+          : null,
       userNotes: json['userNotes'] as String?,
       bookedAt: json['bookedAt'] != null
           ? DateTime.parse(json['bookedAt'] as String).toLocal()
@@ -392,6 +399,7 @@ class BookedDelivery extends Equatable {
     status,
     paymentStatus,
     paymentMethod,
+    paymentDeadline,
     userNotes,
     bookedAt,
     createdAt,

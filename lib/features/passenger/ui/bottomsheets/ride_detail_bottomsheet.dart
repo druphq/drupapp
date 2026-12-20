@@ -1,6 +1,7 @@
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/passenger/model/ride_api_models.dart';
+import 'package:drup/features/passenger/ui/widgets/booking_result_dialog.dart';
 import 'package:drup/features/passenger/ui/widgets/driver_info_card.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
@@ -173,20 +174,14 @@ class RideDetailBottomsheet extends ConsumerWidget {
                                 sheetNavigator.pop(); // this sheet
                                 await router.push(
                                   AppRoutes.rideDetailsRoute,
-                                  extra: ride,
+                                  extra: {'ride': ride, 'justPaid': true},
                                 );
                                 rideNotifier.clearRoute();
                               },
                             },
                           );
                         } else {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Failed to initialize payment. Please try again.',
-                              ),
-                            ),
-                          );
+                          showPaymentStartFailedDialog(context);
                         }
                       },
                     ),
@@ -606,9 +601,14 @@ class RideDetailBottomsheet extends ConsumerWidget {
   // ---------------------------------------------------------------------------
 
   void _showPayLaterDialog(BuildContext context, WidgetRef ref) {
+    // The dialog opens on the root navigator and this sheet on the home
+    // shell's, so popping with the dialog's context alone left the sheet
+    // open. Grab the sheet's navigator first: closing it disposes its ref.
+    final sheetNavigator = Navigator.of(context);
+    final rideNotifier = ref.read(rideNotifierProvider.notifier);
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text(
           'Pay Later',
           style: TextStyles.t3.copyWith(
@@ -625,7 +625,7 @@ class RideDetailBottomsheet extends ConsumerWidget {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: Text(
               'Cancel',
               style: TextStyles.t2.copyWith(
@@ -636,8 +636,14 @@ class RideDetailBottomsheet extends ConsumerWidget {
           ),
           TextButton(
             onPressed: () {
-              ref.read(rideNotifierProvider.notifier).clearRoute();
-              Navigator.pop(context);
+              Navigator.pop(dialogContext); // the dialog
+              sheetNavigator.pop(); // this sheet
+              rideNotifier.clearRoute();
+              showReservedDialog(
+                sheetNavigator.context,
+                what: 'ride',
+                deadline: bookedRide?.paymentDeadline,
+              );
             },
             child: Text(
               'Confirm',

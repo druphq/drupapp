@@ -390,10 +390,15 @@ class AppScreens {
     parentNavigatorKey: rootNavigator,
     path: AppRoutes.rideDetailsRoute,
     pageBuilder: (context, state) {
-      final ride = state.extra as BookedRide;
+      // A BookedRide, or {'ride': BookedRide, 'justPaid': true} from payment.
+      final extra = state.extra;
+      final ride = extra is Map
+          ? extra['ride'] as BookedRide
+          : extra as BookedRide;
+      final justPaid = extra is Map && extra['justPaid'] == true;
       return slideRightTransitionPage(
         key: state.pageKey,
-        child: RideDetailsScreen(ride: ride),
+        child: RideDetailsScreen(ride: ride, justPaid: justPaid),
       );
     },
   );

@@ -17,13 +17,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:drup/features/passenger/ui/widgets/booking_result_dialog.dart';
 import 'package:intl/intl.dart';
 import '../../../../di/providers.dart';
 import 'package:drup/theme/map_style.dart';
 
 class RideDetailsScreen extends ConsumerStatefulWidget {
-  const RideDetailsScreen({super.key, required this.ride});
+  const RideDetailsScreen({
+    super.key,
+    required this.ride,
+    this.justPaid = false,
+  });
   final BookedRide ride;
+
+  /// Opened straight from the payment page: say whether the payment went
+  /// through once the ride loads.
+  final bool justPaid;
 
   @override
   ConsumerState<RideDetailsScreen> createState() => _RideDetailsScreenState();
@@ -38,7 +47,16 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
   @override
   void initState() {
     super.initState();
-    _fetchRide();
+    _fetchRide().then((_) => _sayIfPaid());
+  }
+
+  Future<void> _sayIfPaid() async {
+    if (!widget.justPaid || !mounted || _ride == null) return;
+    if (_isPending) {
+      await showPaymentNotConfirmedDialog(context);
+    } else {
+      await showRidePaidDialog(context);
+    }
   }
 
   Future<void> _fetchRide() async {
@@ -48,6 +66,7 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
     });
     final repo = ref.read(rideRepositoryProvider);
     final response = await repo.getRideById(widget.ride.id);
+    if (!mounted) return;
     if (response.success && response.data != null) {
       setState(() {
         _ride = response.data;
