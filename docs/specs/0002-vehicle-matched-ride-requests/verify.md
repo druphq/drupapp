@@ -8,16 +8,16 @@ Setup: a sedan rule and an SUV rule on the admin Pricing page (no Van or Luxury 
 - [ ] Rider: tap **SUV** → a thin loading bar shows, the selected option clears, and Individual, Shared 2 and Shared 3 come back with higher prices than under Sedan → AC-2
 - [ ] Rider: under SUV, pick Individual and book, then pay → the ride is stored with `vehicleType: suv` (check the admin ride detail or the database) → AC-3
 - [x] SUV driver: the paid SUV ride shows in the popup card and in "ride requests waiting"; sedan and motorcycle drivers don't see it → AC-5
-- [ ] SUV driver gets the ride request push with the app closed; the sedan driver gets none → AC-6, AC-12
+- [x] SUV driver gets the ride request push with the app closed; the sedan driver gets none → AC-6, AC-12
 - [x] Sedan driver: force an Accept of the SUV ride (from an old list, or with the API) → "This ride needs a suv. Your vehicle is not registered as one." shows in the sheet → AC-7
 - [x] Remove a driver's vehicle type in the database → driver Home shows "Add your vehicle type to get ride requests." and **Add vehicle type** opens Vehicle info; their list stays empty → AC-8
 - [x] Rider books a delivery in the app on **Van** (add a delivery Van rule first) → only van drivers see and are offered it; the motorcycle and sedan drivers don't → AC-9
-- [ ] SUV driver with the app open: a new SUV ride slides in → the phone rings the ride request tone and vibrates once; tapping the card stops it → AC-10
+- [x] SUV driver with the app open: a new SUV ride slides in → the phone rings the ride request tone and vibrates once; tapping the card stops it → AC-10
 - [ ] Same, with the phone on silent → it vibrates only; on vibrate mode → it vibrates → AC-10
-- [ ] Same, card left alone → the ring notification clears when the card's 30 seconds run out → AC-10
+- [x] Same, card left alone → the ring notification clears when the card's 30 seconds run out → AC-10
 - [ ] App open when the `ride_new` push arrives → no second notification appears; a `ride_matched` or `driver_arrived` push still shows while open → AC-11
-- [ ] App in the background: a "Scheduled Ride Nearby" push uses the phone's normal sound, not the ride ring → AC-12
-- [ ] Two rides arrive in the same refresh → one ring, not two → AC-13
+- [x] App in the background: a "Scheduled Ride Nearby" push uses the phone's normal sound, not the ride ring → AC-12
+- [x] Two rides arrive in the same refresh → one ring, not two → AC-13
 - [x] Book a Van Shared 2 trip (add a Van rule first); as a second rider under **Sedan**, the shared list doesn't show it; under **Van** it does → AC-4
 - [x] Rider app from before this change (the current release APK): book a ride → it books as a sedan with no error → AC-14
 
@@ -35,9 +35,9 @@ Setup: a sedan rule and an SUV rule on the admin Pricing page (no Van or Luxury 
 - [ ] `Ride.vehicleType` on a join: join a Van trip from the Van chip → the new ride is stored as `van` → AC-3, AC-4
 - [ ] Driver list: change a driver's vehicle type from SUV to Van in Vehicle info → within one refresh they see Van rides, not SUV rides → AC-5
 - [ ] Home notice: `vehicle.type` missing → notice shows; set it → the notice goes and the normal online card returns → AC-8
-- [ ] New ride detection: the same ride staying in the list across refreshes doesn't ring again → AC-10
-- [ ] App in front: background the app before a ride arrives → no in-app ring; the push rings instead → AC-10, AC-12
-- [ ] Push suppression: `scheduled_ride_broadcast` while open still shows; `scheduled_ride_urgent` while open doesn't → AC-11
+- [x] New ride detection: the same ride staying in the list across refreshes doesn't ring again → AC-10
+- [x] App in front: background the app before a ride arrives → no in-app ring; the push rings instead → AC-10, AC-12
+- [x] Push suppression: `scheduled_ride_broadcast` while open still shows; `scheduled_ride_urgent` while open doesn't → AC-11
 
 ## Acceptance-criteria coverage
 - AC-1 chips and value source steps · AC-2 chip change, luxury 404 · AC-3 SUV booking, join stored type · AC-4 Van shared steps · AC-5 driver lists · AC-6 pushes · AC-7 forced Accept · AC-8 no type notice · AC-9 delivery · AC-10 ring steps · AC-11 open app pushes · AC-12 background pushes · AC-13 two rides · AC-14 old app
