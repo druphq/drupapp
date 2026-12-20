@@ -9,6 +9,7 @@ import 'package:drup/features/drivers/ui/screens/apply_driver_screen.dart';
 import 'package:drup/features/drivers/ui/screens/driver_account_screen.dart';
 import 'package:drup/features/drivers/ui/screens/vehicle_info_screen.dart';
 import 'package:drup/features/drivers/ui/screens/documents_screen.dart';
+import 'package:drup/features/drivers/ui/screens/identity_form_screen.dart';
 import 'package:drup/features/drivers/ui/screens/bank_detail_screen.dart';
 import 'package:drup/features/drivers/ui/screens/driver_ride_history_screen.dart';
 import 'package:drup/features/drivers/ui/screens/driver_ride_detail_screen.dart';
@@ -81,6 +82,8 @@ class AppRoutes {
   static const String paymentWebViewRoute = '/payment-webview';
   static const String vehicleInfoRoute = '/vehicle-info';
   static const String documentsRoute = '/documents';
+  // Starts with /driver, so the profile redirect lets it through (spec 0005).
+  static const String driverIdentityRoute = '/driver-identity';
   static const String bankDetailRoute = '/bank-detail';
   static const String paymentReceiptRoute = '/payment-receipt';
   static const String driverRideHistoryRoute = '/driver-ride-history';
@@ -471,6 +474,15 @@ class AppScreens {
     pageBuilder: (context, state) => slideRightTransitionPage(
       key: state.pageKey,
       child: const DocumentsScreen(),
+    ),
+  );
+
+  static final driverIdentityRoute = GoRoute(
+    parentNavigatorKey: rootNavigator,
+    path: AppRoutes.driverIdentityRoute,
+    pageBuilder: (context, state) => slideRightTransitionPage(
+      key: state.pageKey,
+      child: const IdentityFormScreen(),
     ),
   );
 

@@ -1,6 +1,8 @@
 import 'package:drup/features/drivers/model/driver.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
+import 'package:drup/features/drivers/provider/identity_notifier.dart';
 import 'package:drup/features/drivers/ui/widgets/documents_checklist.dart';
+import 'package:drup/features/drivers/ui/widgets/identity_widgets.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
@@ -27,7 +29,9 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
 
   Future<void> _loadDocuments() async {
     setState(() => _isLoading = true);
+    final identity = ref.read(identityNotifierProvider.notifier).refresh();
     final ok = await ref.read(driverNotifierProvider.notifier).fetchDocuments();
+    await identity;
     if (mounted) {
       setState(() {
         _isLoading = false;
@@ -70,6 +74,11 @@ class _DocumentsScreenState extends ConsumerState<DocumentsScreen> {
                       showCounter: false,
                       showDetailsOnTap: true,
                     ),
+                    const Gap(16),
+
+                    // BVN or NIN (spec 0005): not one of the application's
+                    // required documents, so it sits on its own card.
+                    const IdentityDocumentCard(),
                     const Gap(32),
                   ],
                 ),

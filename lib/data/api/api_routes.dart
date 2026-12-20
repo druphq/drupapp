@@ -92,6 +92,9 @@ class ApiRoutes {
   // ============== DRIVER DOCUMENTS ==============
   static const String driverDocuments = '/drivers/documents';
 
+  // ============== DRIVER IDENTITY (spec 0005) ==============
+  static const String driverIdentity = '/drivers/identity';
+
   // ============== DRIVER VERIFICATION ==============
   static const String driverVerificationStatus = '/drivers/verification-status';
 

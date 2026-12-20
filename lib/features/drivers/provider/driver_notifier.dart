@@ -12,6 +12,7 @@ import '../../../core/constants/constants.dart' show UserType;
 import '../../passenger/model/location_model.dart';
 import '../model/driver.dart';
 import '../model/vehicle.dart';
+import 'identity_notifier.dart';
 
 // =============================================================================
 // DRIVER STATE
@@ -61,6 +62,10 @@ class DriverState {
   final bool isLoading;
   final String? errorMessage;
 
+  /// The last Accept was refused because the driver used their free rides and
+  /// has no approved BVN or NIN (spec 0005, AC-2). The UI offers the form.
+  final bool identityRequired;
+
   DriverState({
     this.driver,
     this.isOnline = false,
@@ -78,6 +83,7 @@ class DriverState {
     this.documents = const [],
     this.isLoading = false,
     this.errorMessage,
+    this.identityRequired = false,
   });
 
   /// Convenience alias so existing UI code that reads `isAvailable` keeps working.
@@ -102,6 +108,7 @@ class DriverState {
     List<DriverDocument>? documents,
     bool? isLoading,
     Object? errorMessage = _keep,
+    bool? identityRequired,
   }) {
     return DriverState(
       driver: driver ?? this.driver,
@@ -123,6 +130,7 @@ class DriverState {
       errorMessage: identical(errorMessage, _keep)
           ? this.errorMessage
           : errorMessage as String?,
+      identityRequired: identityRequired ?? this.identityRequired,
     );
   }
 
@@ -864,7 +872,11 @@ class DriverNotifier extends StateNotifier<DriverState> {
 
   /// Accept a ride request — adds it to [acceptedRides] queue
   Future<bool> acceptRide(String rideId) async {
-    state = state.copyWith(isLoading: true, errorMessage: null);
+    state = state.copyWith(
+      isLoading: true,
+      errorMessage: null,
+      identityRequired: false,
+    );
     try {
       final repo = ref.read(driverRepositoryProvider);
       final response = await repo.acceptRide(rideId);
@@ -884,10 +896,16 @@ class DriverNotifier extends StateNotifier<DriverState> {
         );
         return true;
       }
+      final identityRequired = response.errorCode == identityRequiredCode;
       state = state.copyWith(
         errorMessage: response.message ?? 'Failed to accept ride',
         isLoading: false,
+        identityRequired: identityRequired,
       );
+      // The banner and Documents item show the latest count (spec 0005).
+      if (identityRequired) {
+        unawaited(ref.read(identityNotifierProvider.notifier).refresh());
+      }
       return false;
     } catch (e) {
       state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);

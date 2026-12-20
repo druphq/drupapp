@@ -164,6 +164,21 @@ class DriverRepository {
     );
   }
 
+  /// The driver's BVN or NIN status and free rides used (spec 0005).
+  Future<ApiResponse<Map<String, dynamic>>> getIdentity() =>
+      _driverService.getIdentity();
+
+  /// Send a BVN or NIN with a photo of the matching ID (spec 0005).
+  Future<ApiResponse<Map<String, dynamic>>> submitIdentity({
+    required String idType,
+    required String number,
+    required File photo,
+  }) => _driverService.submitIdentity(
+    idType: idType,
+    number: number,
+    photo: photo,
+  );
+
   // ===========================================================================
   // 6. VERIFICATION STATUS
   // ===========================================================================

@@ -105,6 +105,12 @@ class ErrorInterceptor extends Interceptor {
               serverMessage ??
               'You don\'t have permission to perform this action.',
           statusCode: statusCode,
+          // Read only if it is text, as for a 409 (spec 0005: identity_required).
+          code:
+              responseData is Map<String, dynamic> &&
+                  responseData['code'] is String
+              ? responseData['code'] as String
+              : null,
         );
 
       case 404:

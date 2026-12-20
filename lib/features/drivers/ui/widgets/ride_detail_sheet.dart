@@ -19,6 +19,7 @@ class RideDetailSheet extends StatelessWidget {
     required this.onDecline,
     this.isActioning = false,
     this.errorMessage,
+    this.onAddIdentity,
   });
 
   final Map<String, dynamic> ride;
@@ -29,6 +30,10 @@ class RideDetailSheet extends StatelessWidget {
   /// Why the last Accept or Decline failed. Shown inside the sheet, because a
   /// SnackBar would open behind this modal sheet where the driver can't see it.
   final String? errorMessage;
+
+  /// Set when Accept was refused at the free ride limit (spec 0005, AC-2):
+  /// shows an "Add BVN or NIN" button under the message.
+  final VoidCallback? onAddIdentity;
 
   /// Show the sheet over the current screen. Returns after it is dismissed.
   static Future<void> show(
@@ -694,6 +699,30 @@ class RideDetailSheet extends StatelessWidget {
                   ],
                 ),
               ),
+              if (onAddIdentity != null) ...[
+                const Gap(12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: onAddIdentity,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: context.colors.accent,
+                      foregroundColor: context.colors.onAccent,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(Corners.c10),
+                      ),
+                    ),
+                    child: Text(
+                      'Add BVN or NIN',
+                      style: TextStyles.btnStyle.copyWith(
+                        fontSize: FontSizes.s16,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
               const Gap(12),
             ],
             Row(

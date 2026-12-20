@@ -1,6 +1,7 @@
 import 'package:drup/utils/photo_url.dart';
 import 'package:drup/utils/api_time.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
+import 'package:drup/features/drivers/ui/widgets/identity_widgets.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
@@ -28,6 +29,9 @@ class RideRequestDetailScreen extends ConsumerStatefulWidget {
 class _RideRequestDetailScreenState
     extends ConsumerState<RideRequestDetailScreen> {
   bool _isActioning = false;
+
+  /// Set when Accept was refused at the free ride limit (spec 0005, AC-2).
+  String? _limitMessage;
 
   // ---------------------------------------------------------------------------
   // Data helpers
@@ -73,8 +77,7 @@ class _RideRequestDetailScreenState
   double _num(dynamic v) => (v is num ? v.toDouble() : 0.0);
 
   DateTime get _createdAt =>
-      parseApiTime(_ride['createdAt'] ?? _ride['created_at']) ??
-      DateTime.now();
+      parseApiTime(_ride['createdAt'] ?? _ride['created_at']) ?? DateTime.now();
 
   // ---------------------------------------------------------------------------
   // Build
@@ -194,7 +197,11 @@ class _RideRequestDetailScreenState
                     ),
                   ),
                   const Gap(4),
-                  Icon(Icons.copy, size: 14, color: context.colors.textSecondary),
+                  Icon(
+                    Icons.copy,
+                    size: 14,
+                    color: context.colors.textSecondary,
+                  ),
                 ],
               ),
             ),
@@ -315,7 +322,11 @@ class _RideRequestDetailScreenState
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.call_split, size: 18, color: context.colors.accent),
+                    Icon(
+                      Icons.call_split,
+                      size: 18,
+                      color: context.colors.accent,
+                    ),
                     const Gap(4),
                     Text(
                       '${formatDistance(_num(_ride['estimatedDistance'] ?? _ride['estimated_distance'] ?? 0))}, ${formatDuration((_ride['estimatedDuration'] ?? _ride['estimated_duration'] ?? 0) as int)}',
@@ -359,14 +370,16 @@ class _RideRequestDetailScreenState
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
+                  child: Icon(
+                    Icons.circle,
+                    color: context.colors.onAccent,
+                    size: 8,
+                  ),
                 ),
-                Expanded(child: Container(width: 2, color: context.colors.divider)),
-                Icon(
-                  Icons.location_on,
-                  size: 22,
-                  color: context.colors.error,
+                Expanded(
+                  child: Container(width: 2, color: context.colors.divider),
                 ),
+                Icon(Icons.location_on, size: 22, color: context.colors.error),
               ],
             ),
             const Gap(12),
@@ -584,9 +597,9 @@ class _RideRequestDetailScreenState
             _infoRow(
               Icons.schedule,
               'Scheduled',
-              DateFormat('dd MMM yyyy, hh:mm a').format(
-                parseApiTime(scheduledTime) ?? DateTime.now(),
-              ),
+              DateFormat(
+                'dd MMM yyyy, hh:mm a',
+              ).format(parseApiTime(scheduledTime) ?? DateTime.now()),
             ),
           ],
           if (notes.isNotEmpty) ...[
@@ -606,67 +619,130 @@ class _RideRequestDetailScreenState
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16, top: 8),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Decline
-            Expanded(
-              child: SizedBox(
-                height: 50,
-                child: OutlinedButton(
-                  onPressed: _isActioning ? null : _handleDecline,
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: context.colors.error),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(Corners.c10),
+            if (_limitMessage != null) _buildLimitNotice(_limitMessage!),
+            Row(
+              children: [
+                // Decline
+                Expanded(
+                  child: SizedBox(
+                    height: 50,
+                    child: OutlinedButton(
+                      onPressed: _isActioning ? null : _handleDecline,
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: context.colors.error),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(Corners.c10),
+                        ),
+                      ),
+                      child: Text(
+                        'Decline',
+                        style: TextStyles.t2.copyWith(
+                          fontSize: FontSizes.s16,
+                          fontWeight: FontWeight.w600,
+                          color: context.colors.errorText,
+                        ),
+                      ),
                     ),
                   ),
+                ),
+                const Gap(12),
+                // Accept
+                Expanded(
+                  flex: 2,
+                  child: SizedBox(
+                    height: 50,
+                    child: ElevatedButton(
+                      onPressed: _isActioning ? null : _handleAccept,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: context.colors.accent,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(Corners.c10),
+                        ),
+                      ),
+                      child: _isActioning
+                          ? SizedBox.square(
+                              dimension: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: context.colors.onAccent,
+                              ),
+                            )
+                          : Text(
+                              'Accept Ride',
+                              style: TextStyles.t2.copyWith(
+                                fontSize: FontSizes.s16,
+                                fontWeight: FontWeight.w600,
+                                color: context.colors.onAccent,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The free ride limit refusal and the way out of it (spec 0005, AC-2).
+  /// It stays on the page until the driver acts, unlike a SnackBar that
+  /// hides by itself after a few seconds.
+  Widget _buildLimitNotice(String message) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Semantics(
+            liveRegion: true,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  Icons.error_outline,
+                  size: 20,
+                  color: context.colors.errorText,
+                ),
+                const Gap(8),
+                Expanded(
                   child: Text(
-                    'Decline',
+                    message,
                     style: TextStyles.t2.copyWith(
                       fontSize: FontSizes.s16,
-                      fontWeight: FontWeight.w600,
                       color: context.colors.errorText,
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
-            const Gap(12),
-            // Accept
-            Expanded(
-              flex: 2,
-              child: SizedBox(
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: _isActioning ? null : _handleAccept,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: context.colors.accent,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(Corners.c10),
-                    ),
-                  ),
-                  child: _isActioning
-                      ? SizedBox.square(
-                          dimension: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: context.colors.onAccent,
-                          ),
-                        )
-                      : Text(
-                          'Accept Ride',
-                          style: TextStyles.t2.copyWith(
-                            fontSize: FontSizes.s16,
-                            fontWeight: FontWeight.w600,
-                            color: context.colors.onAccent,
-                          ),
-                        ),
+          ),
+          const Gap(12),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton(
+              onPressed: () => openIdentityForm(context, ref),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: context.colors.accent,
+                foregroundColor: context.colors.onAccent,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(Corners.c10),
                 ),
               ),
+              child: Text(
+                'Add BVN or NIN',
+                style: TextStyles.btnStyle.copyWith(fontSize: FontSizes.s16),
+              ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -676,7 +752,10 @@ class _RideRequestDetailScreenState
   // ---------------------------------------------------------------------------
 
   Future<void> _handleAccept() async {
-    setState(() => _isActioning = true);
+    setState(() {
+      _isActioning = true;
+      _limitMessage = null;
+    });
     final notifier = ref.read(driverNotifierProvider.notifier);
     final success = await notifier.acceptRide(_rideId);
 
@@ -688,10 +767,18 @@ class _RideRequestDetailScreenState
         ).showSnackBar(const SnackBar(content: Text('Ride accepted!')));
         Navigator.of(context).pop(true); // return true → refresh list
       } else {
-        final err = ref.read(driverNotifierProvider).errorMessage;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err ?? 'Failed to accept ride. Try again.')),
-        );
+        final driverState = ref.read(driverNotifierProvider);
+        final message =
+            driverState.errorMessage ?? "Couldn't accept this ride. Try again.";
+        if (driverState.identityRequired) {
+          // At the free ride limit: keep the message and the form button on
+          // the page until the driver acts (spec 0005, AC-2).
+          setState(() => _limitMessage = message);
+        } else {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(message)));
+        }
       }
     }
   }
@@ -758,7 +845,10 @@ class _RideRequestDetailScreenState
           ),
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: Text('Decline', style: TextStyle(color: context.colors.errorText)),
+            child: Text(
+              'Decline',
+              style: TextStyle(color: context.colors.errorText),
+            ),
           ),
         ],
       ),
@@ -834,7 +924,9 @@ class _RideRequestDetailScreenState
             '${isDiscount ? "- " : ""}₦${formatThousand(amount.abs())}',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: isDiscount ? context.colors.successText : context.colors.textPrimary,
+              color: isDiscount
+                  ? context.colors.successText
+                  : context.colors.textPrimary,
             ),
           ),
         ],

@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/features/ads/model/ad.dart';
 import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/features/drivers/ui/widgets/accepted_rides_sheet.dart';
+import 'package:drup/features/drivers/provider/identity_notifier.dart';
 import 'package:drup/features/drivers/ui/widgets/driver_app_drawer.dart';
+import 'package:drup/features/drivers/ui/widgets/identity_widgets.dart';
 import 'package:drup/features/drivers/ui/widgets/incoming_ride_popup.dart';
 import 'package:drup/features/drivers/ui/widgets/ride_detail_sheet.dart';
 import 'package:drup/resources/app_assets.dart';
@@ -17,6 +21,7 @@ import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:drup/features/drivers/model/ride_status_label.dart';
 import 'package:flutter/services.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
@@ -45,6 +50,14 @@ class DriverHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
+  /// Reloads the BVN or NIN banner when an approve, reject or limit push
+  /// arrives while the app is open (spec 0005, AC-4, AC-9).
+  StreamSubscription<RemoteMessage>? _identityPushes;
+
+  /// Reloads the banner when the app comes back to the front: an approve or
+  /// reject push that arrived in the background never reaches [onMessage]
+  /// (spec 0005, AC-4).
+  AppLifecycleListener? _lifecycle;
   /// The map's location dot asks for location by itself on iPhone, so it
   /// stays off until permission is granted (spec 0005).
   bool _locationAllowed = false;
@@ -87,6 +100,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   void initState() {
     super.initState();
     _checkLocationAllowed();
+    _lifecycle = AppLifecycleListener(
+      onResume: () {
+        if (mounted) ref.read(identityNotifierProvider.notifier).refresh();
+      },
+    );
 
     // Load custom location icon
     BitmapDescriptor.asset(
@@ -106,6 +124,20 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.read(driverNotifierProvider.notifier).registerDeviceToken();
+      // Free rides used and the BVN or NIN status, for the banner (spec 0005).
+      ref.read(identityNotifierProvider.notifier).refresh();
+      try {
+        _identityPushes = FirebaseMessaging.onMessage.listen((message) {
+          final type = '${message.data['type'] ?? ''}';
+          if (mounted && type.startsWith('identity_')) {
+            ref.read(identityNotifierProvider.notifier).refresh();
+          }
+        });
+      } catch (e) {
+        // Firebase may be unavailable (tests, a failed start): the banner
+        // still reloads on the next ride or visit.
+        debugPrint('Identity push listener not started: $e');
+      }
       // If already online, fetch active ride
       if (ref.read(driverNotifierProvider).isOnline) {
         ref.read(driverNotifierProvider.notifier).fetchActiveRide();
@@ -635,6 +667,22 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     final acceptedRides = driverState.acceptedRides;
     final loc = driverState.currentLocation;
     final showWaitingAd = showDriverWaitingAd(driverState);
+    // The BVN or NIN banner sits on top of the bottom card (spec 0005, AC-4),
+    // so the buttons above that card move up by its height.
+    final showIdentityBanner = ref.watch(
+      identityNotifierProvider.select((s) => s.identity?.bannerText != null),
+    );
+    final bannerLift = showIdentityBanner ? _identityBannerLift : 0.0;
+
+    // A finished ride changes the free rides count: reload it.
+    ref.listen(driverNotifierProvider.select((s) => s.activeRide != null), (
+      wasOnRide,
+      onRide,
+    ) {
+      if (wasOnRide == true && !onRide) {
+        ref.read(identityNotifierProvider.notifier).refresh();
+      }
+    });
 
     // Center on driver once location arrives (if map was ready first)
     if (!_hasCenteredOnDriver && loc != null) {
@@ -664,7 +712,9 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               myLocationEnabled: _locationAllowed,
               myLocationButtonEnabled: false,
               zoomControlsEnabled: false,
-              padding: EdgeInsets.only(bottom: activeRide != null ? 220 : 80),
+              padding: EdgeInsets.only(
+                bottom: (activeRide != null ? 220 : 80) + bannerLift,
+              ),
             ),
 
             // ── Top bar: menu + toggle ──
@@ -686,7 +736,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
             if (!showWaitingAd)
               Positioned(
                 right: 16,
-                bottom: activeRide != null ? 240 : 100,
+                bottom: (activeRide != null ? 240 : 100) + bannerLift,
                 child: _buildMyLocationFab(loc),
               ),
 
@@ -694,26 +744,27 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
             if (isOnline && activeRide == null && acceptedRides.isNotEmpty)
               Positioned(
                 right: 16,
-                bottom: 160,
+                bottom: 160 + bannerLift,
                 child: _buildAcceptedRidesFab(acceptedRides),
               ),
 
             // ── Bottom content ──
             // No vehicle type on record: no ride can match, say how to fix it
             // (spec 0002, AC-8).
-            if (driverState.driver != null &&
-                (driverState.driver!.vehicle?.type ?? '').isEmpty)
-              _buildNoVehicleTypeCard()
-            else if (!isOnline)
-              _buildOfflineBanner()
-            else if (activeRide != null)
-              _buildActiveRideCard(activeRide)
-            else
-              _buildWaitingIndicator(
-                nearbyRides.length,
-                showAd: showWaitingAd,
-                fab: showWaitingAd ? _buildMyLocationFab(loc) : null,
-              ),
+            _withIdentityBanner(
+              driverState.driver != null &&
+                      (driverState.driver!.vehicle?.type ?? '').isEmpty
+                  ? _buildNoVehicleTypeCard()
+                  : !isOnline
+                  ? _buildOfflineBanner()
+                  : activeRide != null
+                  ? _buildActiveRideCard(activeRide)
+                  : _buildWaitingIndicator(
+                      nearbyRides.length,
+                      showAd: showWaitingAd,
+                      fab: showWaitingAd ? _buildMyLocationFab(loc) : null,
+                    ),
+            ),
           ],
         ),
       ),
@@ -905,6 +956,34 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   // ---------------------------------------------------------------------------
   // Offline banner
   // ---------------------------------------------------------------------------
+
+  /// Roughly the banner's height plus its gap, to lift the map buttons.
+  static const double _identityBannerLift = 64;
+
+  /// Puts the BVN or NIN banner just above a bottom card (spec 0005, AC-4).
+  /// Every bottom card is a [Positioned] at the bottom holding a [SafeArea];
+  /// the card keeps its own bottom inset and drops the top one, which would
+  /// otherwise open a gap under the banner.
+  Widget _withIdentityBanner(Widget card) {
+    if (card is! Positioned) return card;
+    return Positioned(
+      left: card.left,
+      right: card.right,
+      bottom: card.bottom,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const IdentityBanner(bottomGap: 8),
+          MediaQuery.removePadding(
+            context: context,
+            removeTop: true,
+            child: card.child,
+          ),
+        ],
+      ),
+    );
+  }
 
   Widget _buildNoVehicleTypeCard() {
     return Positioned(
@@ -1447,6 +1526,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
 
   @override
   void dispose() {
+    _lifecycle?.dispose();
+    _identityPushes?.cancel();
     _mapController?.dispose();
     super.dispose();
   }
@@ -1476,10 +1557,14 @@ class _RideDetailSheetWrapperState extends State<_RideDetailSheetWrapper> {
   bool _isActioning = false;
   String? _error;
 
+  /// Accept was refused at the free ride limit (spec 0005, AC-2).
+  bool _identityRequired = false;
+
   Future<void> _handleAccept() async {
     setState(() {
       _isActioning = true;
       _error = null;
+      _identityRequired = false;
     });
     final notifier = widget.ref.read(driverNotifierProvider.notifier);
     final success = await notifier.acceptRide(widget.rideId);
@@ -1492,10 +1577,13 @@ class _RideDetailSheetWrapperState extends State<_RideDetailSheetWrapper> {
         ).showSnackBar(const SnackBar(content: Text('Ride accepted!')));
         Navigator.of(context).pop();
       } else {
-        final err = widget.ref.read(driverNotifierProvider).errorMessage;
-        setState(
-          () => _error = err ?? 'Couldn\'t accept this ride. Try again.',
-        );
+        final driverState = widget.ref.read(driverNotifierProvider);
+        setState(() {
+          _error =
+              driverState.errorMessage ??
+              'Couldn\'t accept this ride. Try again.';
+          _identityRequired = driverState.identityRequired;
+        });
       }
     }
   }
@@ -1563,6 +1651,9 @@ class _RideDetailSheetWrapperState extends State<_RideDetailSheetWrapper> {
       errorMessage: _error,
       onAccept: _handleAccept,
       onDecline: _handleDecline,
+      onAddIdentity: _identityRequired
+          ? () => openIdentityForm(context, widget.ref, closeFirst: true)
+          : null,
     );
   }
 }

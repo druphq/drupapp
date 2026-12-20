@@ -45,7 +45,15 @@ class UnauthorizedException extends ApiException {
 
 /// Forbidden (403)
 class ForbiddenException extends ApiException {
-  const ForbiddenException({required super.message, super.statusCode});
+  /// The server's machine code, such as `identity_required`, for flows that
+  /// act on a 403 instead of only showing it.
+  final String? code;
+
+  const ForbiddenException({
+    required super.message,
+    super.statusCode,
+    this.code,
+  });
 }
 
 /// Not found (404)

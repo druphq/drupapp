@@ -405,6 +405,64 @@ class DriverService {
     }
   }
 
+  /// The driver's BVN or NIN status and free rides used (spec 0005).
+  Future<ApiResponse<Map<String, dynamic>>> getIdentity() async {
+    try {
+      final response = await _apiService.get<Map<String, dynamic>>(
+        ApiRoutes.driverIdentity,
+        noCache: true,
+      );
+      final data = response.data?['data'];
+      if (response.success && data is Map<String, dynamic>) {
+        return ApiResponse.success(data: data, statusCode: response.statusCode);
+      }
+      return ApiResponse.failure(
+        message: response.message ?? "We couldn't load your BVN or NIN status.",
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      debugPrint('Error loading identity: $e');
+      return ApiResponse.failure(message: plainErrorMessage(e));
+    }
+  }
+
+  /// Send a BVN or NIN with a photo of the matching ID (spec 0005, AC-3).
+  /// [number] is already cleaned to 11 digits.
+  Future<ApiResponse<Map<String, dynamic>>> submitIdentity({
+    required String idType,
+    required String number,
+    required File photo,
+  }) async {
+    try {
+      final formData = FormData.fromMap({
+        'idType': idType,
+        'number': number,
+        'photo': await MultipartFile.fromFile(photo.path),
+      });
+      final response = await _apiService.post<Map<String, dynamic>>(
+        ApiRoutes.driverIdentity,
+        data: formData,
+      );
+      final data = response.data?['data'];
+      if (response.success && data is Map<String, dynamic>) {
+        return ApiResponse.success(
+          data: data,
+          message: response.message,
+          statusCode: response.statusCode,
+        );
+      }
+      return ApiResponse.failure(
+        message:
+            response.message ?? "We couldn't send your BVN or NIN. Try again.",
+        statusCode: response.statusCode,
+        errorCode: response.errorCode,
+      );
+    } catch (e) {
+      debugPrint('Error sending identity: $e');
+      return ApiResponse.failure(message: plainErrorMessage(e));
+    }
+  }
+
   // ===========================================================================
   // 6. VERIFICATION STATUS
   // ===========================================================================
@@ -581,6 +639,8 @@ class DriverService {
       return ApiResponse.failure(
         message: response.message ?? 'Failed to accept ride',
         statusCode: response.statusCode,
+        // `identity_required` makes the app offer the BVN or NIN form (spec 0005).
+        errorCode: response.errorCode,
       );
     } catch (e) {
       debugPrint('Error accepting ride: $e');

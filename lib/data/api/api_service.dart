@@ -272,7 +272,11 @@ class ApiService {
         return ApiResponse.failure(
           message: error.message,
           statusCode: error.statusCode,
-          errorCode: error is ConflictException ? error.code : null,
+          errorCode: switch (error) {
+            ConflictException(:final code) => code,
+            ForbiddenException(:final code) => code,
+            _ => null,
+          },
         );
       }
 

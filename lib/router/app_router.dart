@@ -125,6 +125,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       AppScreens.paymentWebViewRoute,
       AppScreens.vehicleInfoRoute,
       AppScreens.documentsRoute,
+      AppScreens.driverIdentityRoute,
       AppScreens.bankDetailRoute,
       AppScreens.driverRideHistoryRoute,
       AppScreens.driverRideDetailRoute,
