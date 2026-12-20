@@ -247,6 +247,7 @@ Future<ProviderContainer> _pumpApp(
   bool reduceMotion = false,
   AdEvents? events,
   ImageProvider? image,
+  ImageProvider Function(String url)? imageFor,
 }) async {
   final auth = _FakeAuth();
   final container = ProviderContainer(
@@ -260,7 +261,9 @@ Future<ProviderContainer> _pumpApp(
           storedRole: () async => 'user',
         ),
       ),
-      adImageProvider.overrideWithValue((_, _) => image ?? _bannerImage),
+      adImageProvider.overrideWithValue(
+        (url, _) => imageFor?.call(url) ?? image ?? _bannerImage,
+      ),
       routerProvider.overrideWithValue(router),
       adEventsProvider.overrideWithValue(events ?? _RecordingEvents()),
     ],
@@ -1329,6 +1332,127 @@ void main() {
       await tester.tap(find.byType(AdSlot));
       await tester.pumpAndSettle();
       expect(events.log, ['view plain home']);
+    });
+  });
+
+  group('AdSlot carousel (AC-12 as changed on 2026-12-20)', () {
+    /// Decodes [images] for real, then lets the carousel take them in.
+    Future<void> loadSlides(
+      WidgetTester tester,
+      List<ImageProvider> images,
+    ) async {
+      await tester.pump();
+      for (final image in images) {
+        await tester.runAsync(
+          () => precacheImage(
+            image,
+            tester.element(find.byType(AdSlot)),
+            onError: (_, _) {},
+          ),
+        );
+      }
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      // Let the slot finish growing in (200 ms).
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets('slides from one ad to the next every 5 seconds and counts a '
+        'view for each when it shows', (tester) async {
+      final events = _RecordingEvents();
+      final router = _router(
+        _screenWith(
+          AdSlot(placement: AdPlacement.home, random: _CountingRandom()),
+        ),
+      );
+      await _pumpApp(tester, router, [
+        _ad('a1', priority: 9),
+        _ad('a2', priority: 3),
+      ], events: events);
+      await loadSlides(tester, [_bannerImage]);
+
+      expect(find.byType(PageView), findsOneWidget);
+      expect(tester.getSize(find.byType(AdSlot)).height, greaterThan(0));
+      expect(events.log, ['view a1 home']);
+
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expect(events.log, ['view a1 home', 'view a2 home']);
+      expect(find.bySemanticsLabel('Ad a2'), findsOneWidget);
+    });
+
+    testWidgets('with reduced motion it stays put until swiped', (
+      tester,
+    ) async {
+      final events = _RecordingEvents();
+      final router = _router(
+        _screenWith(
+          AdSlot(placement: AdPlacement.home, random: _CountingRandom()),
+        ),
+      );
+      await _pumpApp(
+        tester,
+        router,
+        [_ad('a1', priority: 9), _ad('a2', priority: 3)],
+        events: events,
+        reduceMotion: true,
+      );
+      await loadSlides(tester, [_bannerImage]);
+
+      await tester.pump(const Duration(seconds: 12));
+      await tester.pumpAndSettle();
+      expect(events.log, ['view a1 home']);
+
+      await tester.drag(find.byType(PageView), const Offset(-400, 0));
+      await tester.pumpAndSettle();
+      expect(events.log, ['view a1 home', 'view a2 home']);
+    });
+
+    testWidgets('drops an ad whose image fails and shows the rest as one '
+        'banner', (tester) async {
+      final events = _RecordingEvents();
+      final broken = MemoryImage(Uint8List.fromList([1, 2, 3]));
+      final router = _router(
+        _screenWith(
+          AdSlot(placement: AdPlacement.home, random: _CountingRandom()),
+        ),
+      );
+      await _pumpApp(
+        tester,
+        router,
+        [_ad('broken', priority: 9), _ad('good', priority: 3)],
+        events: events,
+        imageFor: (url) => url.contains('broken') ? broken : _bannerImage,
+      );
+      await loadSlides(tester, [broken, _bannerImage]);
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PageView), findsNothing);
+      expect(find.bySemanticsLabel('Ad good'), findsOneWidget);
+      expect(tester.getSize(find.byType(AdSlot)).height, greaterThan(0));
+      expect(events.log, ['view good home']);
+    });
+
+    testWidgets('lays out inside a dialog with two ads', (tester) async {
+      final router = _router(
+        (context) => Scaffold(
+          body: Center(
+            child: AlertDialog(
+              title: const Text('Trip Completed'),
+              content: AdSlot(
+                placement: AdPlacement.home,
+                random: _CountingRandom(),
+              ),
+              actions: [TextButton(onPressed: () {}, child: const Text('OK'))],
+            ),
+          ),
+        ),
+      );
+      await _pumpApp(tester, router, [_ad('a1'), _ad('a2')]);
+      await loadSlides(tester, [_bannerImage]);
+
+      expect(tester.takeException(), isNull);
+      expect(find.byType(PageView), findsOneWidget);
     });
   });
 }
