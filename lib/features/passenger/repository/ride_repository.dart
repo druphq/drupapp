@@ -190,6 +190,7 @@ class RideRepository {
     return ApiResponse.failure(
       message: response.message ?? 'Failed to book ride',
       statusCode: response.statusCode,
+      errorCode: response.errorCode,
     );
   }
 

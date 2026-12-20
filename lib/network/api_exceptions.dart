@@ -55,7 +55,15 @@ class NotFoundException extends ApiException {
 
 /// Conflict (409)
 class ConflictException extends ApiException {
-  const ConflictException({required super.message, super.statusCode});
+  /// The server's machine code, such as `nearby_booking`, for flows that act
+  /// on a 409 instead of showing it as an error.
+  final String? code;
+
+  const ConflictException({
+    required super.message,
+    super.statusCode,
+    this.code,
+  });
 }
 
 /// Validation error (422)

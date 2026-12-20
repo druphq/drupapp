@@ -526,6 +526,9 @@ class BookRideRequest extends Equatable {
   final String? userNotes; // for delivery rides
   final List<RideLocation>? stops;
 
+  /// The rider's yes to booking near another of their bookings (spec 0003).
+  final bool allowNearby;
+
   const BookRideRequest({
     required this.pickup,
     required this.dropoff,
@@ -537,6 +540,7 @@ class BookRideRequest extends Equatable {
     this.packageDetails,
     this.userNotes,
     this.stops,
+    this.allowNearby = false,
   });
 
   Map<String, dynamic> toJson() => {
@@ -553,6 +557,7 @@ class BookRideRequest extends Equatable {
     if (packageDetails != null) 'package': packageDetails!.toJson(),
     if (userNotes != null) 'userNotes': userNotes,
     if (vehicleType != null) 'vehicleType': vehicleType,
+    if (allowNearby) 'allowNearby': true,
   };
 
   @override
@@ -566,6 +571,7 @@ class BookRideRequest extends Equatable {
     packageDetails,
     userNotes,
     stops,
+    allowNearby,
   ];
 }
 

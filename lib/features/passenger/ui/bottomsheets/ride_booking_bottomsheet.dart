@@ -1,3 +1,4 @@
+import 'package:drup/features/passenger/ui/widgets/nearby_booking_dialog.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/core/widgets/permission_explainer_sheet.dart';
 import 'package:drup/di/providers.dart';
@@ -213,6 +214,8 @@ class _RideBookingBottomsheetState
                     joinRideId: selectedRideSlot
                         .joinTarget(ride.scheduleTime)
                         ?.rideId,
+                    confirmNearby: (question) =>
+                        showNearbyBookingDialog(context, question),
                   );
 
               if (result != null) {
@@ -252,7 +255,14 @@ class _RideBookingBottomsheetState
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (context) => RideDetailBottomsheet(bookedRide: bookedRide),
+      builder: (context) => RideDetailBottomsheet(
+        bookedRide: bookedRide,
+        canBookAnotherCar:
+            ref
+                .read(rideNotifierProvider.notifier)
+                .lastRideBookingFor(bookedRide.id) !=
+            null,
+      ),
     );
   }
 

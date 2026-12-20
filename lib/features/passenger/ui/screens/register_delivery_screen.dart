@@ -1,3 +1,4 @@
+import 'package:drup/features/passenger/ui/widgets/nearby_booking_dialog.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/core/widgets/permission_explainer_sheet.dart';
 import 'package:drup/di/providers.dart';
@@ -81,6 +82,8 @@ class _RegisterDeliveryScreenState
                       packageDescription: _packageDescriptionController.text
                           .trim(),
                       comment: _commentController.text.trim(),
+                      confirmNearby: (question) =>
+                          showNearbyBookingDialog(context, question),
                     );
 
                 if (bookedDelivery == null || !context.mounted) return;

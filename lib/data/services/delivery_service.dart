@@ -73,6 +73,7 @@ class DeliveryService {
       return ApiResponse.failure(
         message: response.message ?? 'Failed to book delivery',
         statusCode: response.statusCode,
+        errorCode: response.errorCode,
       );
     } catch (e) {
       debugPrint('Error booking delivery: $e');

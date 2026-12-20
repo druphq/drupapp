@@ -15,8 +15,16 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 
 class RideDetailBottomsheet extends ConsumerWidget {
-  const RideDetailBottomsheet({super.key, required this.bookedRide});
+  const RideDetailBottomsheet({
+    super.key,
+    required this.bookedRide,
+    this.canBookAnotherCar = false,
+  });
   final BookedRide? bookedRide;
+
+  /// Shows **Book another car**: only right after the rider booked this ride
+  /// themselves, not a seat on someone else's shared trip (spec 0003, AC-6).
+  final bool canBookAnotherCar;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -182,6 +190,27 @@ class RideDetailBottomsheet extends ConsumerWidget {
                         }
                       },
                     ),
+                    if (canBookAnotherCar)
+                      TextButton.icon(
+                        onPressed: rideState.isLoading
+                            ? null
+                            : () => _bookAnotherCar(context, ref),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size.fromHeight(48),
+                        ),
+                        icon: Icon(
+                          Icons.add,
+                          size: 20,
+                          color: context.colors.accent,
+                        ),
+                        label: Text(
+                          'Book another car',
+                          style: TextStyles.btnStyle.copyWith(
+                            fontSize: 16.0,
+                            color: context.colors.accent,
+                          ),
+                        ),
+                      ),
                     TextButton(
                       onPressed: () => _showPayLaterDialog(context, ref),
                       child: Text(
@@ -549,6 +578,27 @@ class RideDetailBottomsheet extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Book another car (spec 0003, AC-6)
+  // ---------------------------------------------------------------------------
+
+  /// Closes this sheet and opens the ride options for the same trip. This
+  /// ride stays booked, waiting for payment under Upcoming.
+  void _bookAnotherCar(BuildContext context, WidgetRef ref) {
+    // Closing the sheet disposes its context and ref, so grab these first.
+    final notifier = ref.read(rideNotifierProvider.notifier);
+    final messenger = ScaffoldMessenger.of(context);
+    Navigator.pop(context);
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Your first ride is saved under Upcoming. Pay for it before the deadline.',
+        ),
+      ),
+    );
+    notifier.bookAnotherCar();
   }
 
   // ---------------------------------------------------------------------------

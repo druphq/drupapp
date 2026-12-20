@@ -7,6 +7,10 @@ class ApiResponse<T> {
   final Map<String, dynamic>? meta;
   final bool fromCache;
 
+  /// The server's machine code on a failure the app acts on (for example
+  /// `nearby_booking`). Never shown to people.
+  final String? errorCode;
+
   const ApiResponse({
     this.data,
     required this.success,
@@ -14,6 +18,7 @@ class ApiResponse<T> {
     this.statusCode,
     this.meta,
     this.fromCache = false,
+    this.errorCode,
   });
 
   /// Create a successful response
@@ -35,12 +40,17 @@ class ApiResponse<T> {
   }
 
   /// Create a failed response
-  factory ApiResponse.failure({String? message, int? statusCode}) {
+  factory ApiResponse.failure({
+    String? message,
+    int? statusCode,
+    String? errorCode,
+  }) {
     return ApiResponse(
       data: null,
       success: false,
       message: message,
       statusCode: statusCode,
+      errorCode: errorCode,
     );
   }
 

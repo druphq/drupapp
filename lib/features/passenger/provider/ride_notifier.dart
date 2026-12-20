@@ -13,6 +13,7 @@ import '../repository/user_repository.dart';
 import '../../../di/providers.dart';
 import '../../../network/api_exceptions.dart'
     show plainErrorMessage, plainServerMessage;
+import '../../../network/api_response.dart';
 
 class RideState {
   final Ride? currentRide;
@@ -199,10 +200,43 @@ List<BookedRide> mergeRidePage(List<BookedRide> shown, List<BookedRide> page) {
 /// Home listens to put away its Getting started card (spec 0004, AC-15).
 final bookingSucceededProvider = StateProvider<int>((ref) => 0);
 
+/// The server's code for "you already have a ride within the hour" (spec 0003).
+const nearbyBookingCode = 'nearby_booking';
+
+/// Asks the rider the server's near booking question. True means book anyway.
+typedef ConfirmNearbyBooking = Future<bool> Function(String question);
+
+/// What the rider just booked, kept past the state reset so **Book another
+/// car** can reopen the ride options for the same trip (spec 0003, AC-6).
+class LastRideBooking {
+  final String rideId;
+  final LocationModel pickup;
+  final LocationModel dropoff;
+  final DateTime scheduleTime;
+  final String vehicleType;
+
+  /// The route's prices, which decide the vehicles offered (spec 0002).
+  final List<VehicleEstimate> fareEstimates;
+
+  const LastRideBooking({
+    required this.rideId,
+    required this.pickup,
+    required this.dropoff,
+    required this.scheduleTime,
+    required this.vehicleType,
+    this.fareEstimates = const [],
+  });
+}
+
 class RideNotifier extends StateNotifier<RideState> {
   final Ref ref;
   StreamSubscription? _driverLocationSubscription;
   StreamSubscription? _activeRideSubscription;
+  LastRideBooking? _lastRideBooking;
+
+  /// The ride just booked, if [rideId] is it.
+  LastRideBooking? lastRideBookingFor(String rideId) =>
+      _lastRideBooking?.rideId == rideId ? _lastRideBooking : null;
 
   /// Pickup and drop-off an answer was asked for, so a slow answer for an old
   /// route never lands on a new one.
@@ -620,8 +654,17 @@ class RideNotifier extends StateNotifier<RideState> {
     ref.read(bookingSucceededProvider.notifier).state++;
   }
 
-  /// Book a ride with selected vehicle type
-  Future<BookedRide?> bookRide({String? rideType, String? joinRideId}) async {
+  /// Book a ride with selected vehicle type.
+  ///
+  /// When the server says the rider already has a ride within the hour, the
+  /// rider is asked through [confirmNearby]; a yes sends the same booking again
+  /// with `allowNearby`, a no books nothing and leaves the sheet as it was
+  /// (spec 0003, AC-3).
+  Future<BookedRide?> bookRide({
+    String? rideType,
+    String? joinRideId,
+    ConfirmNearbyBooking? confirmNearby,
+  }) async {
     if (state.pickupLocation == null ||
         state.dropoffLocation == null ||
         state.scheduleTime == null) {
@@ -633,41 +676,58 @@ class RideNotifier extends StateNotifier<RideState> {
 
     state = state.copyWith(isLoading: true, errorMessage: null);
 
-    try {
-      final request = BookRideRequest(
-        pickup: RideLocation(
-          name: state.pickupLocation!.name ?? '',
-          address: state.pickupLocation!.address ?? '',
-          coordinates: RideCoordinates(
-            latitude: state.pickupLocation!.latitude,
-            longitude: state.pickupLocation!.longitude,
-          ),
-        ),
-        dropoff: RideLocation(
-          name: state.dropoffLocation!.name ?? '',
-          address: state.dropoffLocation!.address ?? '',
-          coordinates: RideCoordinates(
-            latitude: state.dropoffLocation!.latitude,
-            longitude: state.dropoffLocation!.longitude,
-          ),
-        ),
-        rideType: rideType,
-        vehicleType: state.selectedVehicleType,
-        joinRideId: joinRideId,
-        scheduledTime: state.scheduleTime,
-      );
+    // Fixed now, so the repeat after the rider's yes is the same booking.
+    final pickup = state.pickupLocation!;
+    final dropoff = state.dropoffLocation!;
+    final scheduleTime = state.scheduleTime!;
+    final vehicleType = state.selectedVehicleType;
+    final fareEstimates = state.fareEstimates;
 
-      final response = await _repository.bookRide(request);
+    RideLocation at(LocationModel l) => RideLocation(
+      name: l.name ?? '',
+      address: l.address ?? '',
+      coordinates: RideCoordinates(
+        latitude: l.latitude,
+        longitude: l.longitude,
+      ),
+    );
+    BookRideRequest request({bool allowNearby = false}) => BookRideRequest(
+      pickup: at(pickup),
+      dropoff: at(dropoff),
+      rideType: rideType,
+      vehicleType: vehicleType,
+      joinRideId: joinRideId,
+      scheduledTime: scheduleTime,
+      allowNearby: allowNearby,
+    );
+
+    try {
+      var response = await _repository.bookRide(request());
+
+      if (_asksAboutNearby(response) && confirmNearby != null) {
+        state = state.copyWith(isLoading: false);
+        if (!await confirmNearby(response.message!)) return null;
+        state = state.copyWith(isLoading: true, errorMessage: null);
+        response = await _repository.bookRide(request(allowNearby: true));
+      }
 
       if (response.success && response.data != null) {
-        // state = state.copyWith(
-        //   bookedRide: response.data!.ride,
-        //   rideScheduleState: RideScheduleState.idle, // cancel flow
-        //   isLoading: false,
-        // );
+        final booked = response.data!.ride;
+        // Book another car is for a car the rider booked, never a seat on
+        // someone else's shared trip.
+        _lastRideBooking = joinRideId != null
+            ? null
+            : LastRideBooking(
+                rideId: booked.id,
+                pickup: pickup,
+                dropoff: dropoff,
+                scheduleTime: scheduleTime,
+                vehicleType: vehicleType,
+                fareEstimates: fareEstimates,
+              );
         state = RideState(); // back to first state
         _onBookingSucceeded();
-        return response.data!.ride;
+        return booked;
       } else {
         state = state.copyWith(
           errorMessage: response.message ?? 'Failed to book ride',
@@ -684,12 +744,38 @@ class RideNotifier extends StateNotifier<RideState> {
     }
   }
 
+  bool _asksAboutNearby(ApiResponse<dynamic> response) =>
+      !response.success &&
+      response.statusCode == 409 &&
+      response.errorCode == nearbyBookingCode &&
+      (response.message?.trim().isNotEmpty ?? false);
+
+  /// **Book another car**: the ride options again for the trip just booked,
+  /// same route, date, time and vehicle, with no option selected (AC-6).
+  Future<void> bookAnotherCar() async {
+    final last = _lastRideBooking;
+    if (last == null) return;
+    state = state.copyWith(
+      rideType: RideType.ride,
+      pickupLocation: last.pickup,
+      dropoffLocation: last.dropoff,
+      scheduleTime: last.scheduleTime,
+      selectedVehicleType: last.vehicleType,
+      fareEstimates: last.fareEstimates,
+      clearSelectedSlot: true,
+      errorMessage: null,
+    );
+    unawaited(calculateRoute());
+    await getAvailableSlots();
+  }
+
   /// Book a delivery with selected vehicle type
   Future<BookedDelivery?> bookDelivery({
     required String recipientName,
     required String recipientPhone,
     required String packageDescription,
     String? comment,
+    ConfirmNearbyBooking? confirmNearby,
   }) async {
     if (state.pickupLocation == null || state.dropoffLocation == null) {
       state = state.copyWith(
@@ -707,36 +793,50 @@ class RideNotifier extends StateNotifier<RideState> {
       errorMessage: null,
     );
 
+    // Fixed now, so the repeat after the rider's yes is the same booking.
+    final scheduledTime = DateTime.now().add(Duration(hours: 2));
     try {
-      final request = BookDeliveryRequest(
-        pickup: RideLocation(
-          name: state.pickupLocation!.name ?? '',
-          address: state.pickupLocation!.address ?? '',
-          coordinates: RideCoordinates(
-            latitude: state.pickupLocation!.latitude,
-            longitude: state.pickupLocation!.longitude,
-          ),
-        ),
-        dropoff: RideLocation(
-          name: state.dropoffLocation!.name ?? '',
-          address: state.dropoffLocation!.address ?? '',
-          coordinates: RideCoordinates(
-            latitude: state.dropoffLocation!.latitude,
-            longitude: state.dropoffLocation!.longitude,
-          ),
-        ),
-        recipient: DeliveryRecipient(
-          name: recipientName,
-          phone: recipientPhone,
-          notes: comment,
-        ),
-        package: DeliveryPackage(description: packageDescription),
-        vehicleType: 'motorcycle',
-        scheduledTime: DateTime.now().add(Duration(hours: 2)),
-        userNotes: comment,
-      );
+      BookDeliveryRequest request({bool allowNearby = false}) =>
+          BookDeliveryRequest(
+            pickup: RideLocation(
+              name: state.pickupLocation!.name ?? '',
+              address: state.pickupLocation!.address ?? '',
+              coordinates: RideCoordinates(
+                latitude: state.pickupLocation!.latitude,
+                longitude: state.pickupLocation!.longitude,
+              ),
+            ),
+            dropoff: RideLocation(
+              name: state.dropoffLocation!.name ?? '',
+              address: state.dropoffLocation!.address ?? '',
+              coordinates: RideCoordinates(
+                latitude: state.dropoffLocation!.latitude,
+                longitude: state.dropoffLocation!.longitude,
+              ),
+            ),
+            recipient: DeliveryRecipient(
+              name: recipientName,
+              phone: recipientPhone,
+              notes: comment,
+            ),
+            package: DeliveryPackage(description: packageDescription),
+            vehicleType: 'motorcycle',
+            scheduledTime: scheduledTime,
+            userNotes: comment,
+            allowNearby: allowNearby,
+          );
 
-      final response = await _deliveryRepository.bookDelivery(request);
+      var response = await _deliveryRepository.bookDelivery(request());
+
+      // Same near booking question as a ride (spec 0003, AC-10).
+      if (_asksAboutNearby(response) && confirmNearby != null) {
+        state = state.copyWith(isLoading: false);
+        if (!await confirmNearby(response.message!)) return null;
+        state = state.copyWith(isLoading: true, errorMessage: null);
+        response = await _deliveryRepository.bookDelivery(
+          request(allowNearby: true),
+        );
+      }
 
       if (response.success && response.data != null) {
         state = RideState(); // back to first state

@@ -61,6 +61,7 @@ class DeliveryRepository {
     return ApiResponse.failure(
       message: response.message ?? 'Failed to book delivery',
       statusCode: response.statusCode,
+      errorCode: response.errorCode,
     );
   }
 

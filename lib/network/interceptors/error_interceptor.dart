@@ -117,6 +117,12 @@ class ErrorInterceptor extends Interceptor {
         return ConflictException(
           message: serverMessage ?? 'A conflict occurred. Please try again.',
           statusCode: statusCode,
+          // Read only if it is text: an odd body must never turn a 409 into a crash.
+          code:
+              responseData is Map<String, dynamic> &&
+                  responseData['code'] is String
+              ? responseData['code'] as String
+              : null,
         );
 
       case 422:
