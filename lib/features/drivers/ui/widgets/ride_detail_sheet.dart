@@ -18,12 +18,17 @@ class RideDetailSheet extends StatelessWidget {
     required this.onAccept,
     required this.onDecline,
     this.isActioning = false,
+    this.errorMessage,
   });
 
   final Map<String, dynamic> ride;
   final VoidCallback onAccept;
   final VoidCallback onDecline;
   final bool isActioning;
+
+  /// Why the last Accept or Decline failed. Shown inside the sheet, because a
+  /// SnackBar would open behind this modal sheet where the driver can't see it.
+  final String? errorMessage;
 
   /// Show the sheet over the current screen. Returns after it is dismissed.
   static Future<void> show(
@@ -283,13 +288,15 @@ class RideDetailSheet extends StatelessWidget {
                     // ── Trip stats ──
                     Row(
                       children: [
-                        _buildStatChip(context,
+                        _buildStatChip(
+                          context,
                           Icons.call_split,
                           formatDistance(_num(distance)),
                           'Distance',
                         ),
                         const Gap(12),
-                        _buildStatChip(context,
+                        _buildStatChip(
+                          context,
                           Icons.timer_outlined,
                           formatDuration(
                             duration is int
@@ -350,7 +357,8 @@ class RideDetailSheet extends StatelessWidget {
                     if (_isDelivery && ride['package'] is Map) ...[
                       _buildSectionTitle('Package'),
                       const Gap(8),
-                      _buildPackageInfo(context,
+                      _buildPackageInfo(
+                        context,
                         ride['package'] as Map<String, dynamic>,
                       ),
                       const Gap(16),
@@ -374,7 +382,11 @@ class RideDetailSheet extends StatelessWidget {
   // Sub-widgets
   // ---------------------------------------------------------------------------
 
-  Widget _buildRouteCard(BuildContext context, String pickupName, String dropoffName) {
+  Widget _buildRouteCard(
+    BuildContext context,
+    String pickupName,
+    String dropoffName,
+  ) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -394,14 +406,16 @@ class RideDetailSheet extends StatelessWidget {
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 5),
+                  child: Icon(
+                    Icons.circle,
+                    color: context.colors.onAccent,
+                    size: 5,
+                  ),
                 ),
-                Expanded(child: Container(width: 2, color: context.colors.divider)),
-                Icon(
-                  Icons.location_on,
-                  size: 16,
-                  color: context.colors.error,
+                Expanded(
+                  child: Container(width: 2, color: context.colors.divider),
                 ),
+                Icon(Icons.location_on, size: 16, color: context.colors.error),
               ],
             ),
             const Gap(10),
@@ -457,7 +471,12 @@ class RideDetailSheet extends StatelessWidget {
     );
   }
 
-  Widget _buildStatChip(BuildContext context, IconData icon, String value, String label) {
+  Widget _buildStatChip(
+    BuildContext context,
+    IconData icon,
+    String value,
+    String label,
+  ) {
     return Expanded(
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
@@ -519,14 +538,27 @@ class RideDetailSheet extends StatelessWidget {
       child: Column(
         children: [
           if (baseFare != null)
-            _fareRow(context, 'Base fare', '₦${formatThousand(_num(baseFare))}'),
+            _fareRow(
+              context,
+              'Base fare',
+              '₦${formatThousand(_num(baseFare))}',
+            ),
           if (distFare != null)
-            _fareRow(context, 'Distance fare', '₦${formatThousand(_num(distFare))}'),
+            _fareRow(
+              context,
+              'Distance fare',
+              '₦${formatThousand(_num(distFare))}',
+            ),
           if (timeFare != null)
-            _fareRow(context, 'Time fare', '₦${formatThousand(_num(timeFare))}'),
+            _fareRow(
+              context,
+              'Time fare',
+              '₦${formatThousand(_num(timeFare))}',
+            ),
           if (totalFare != null) ...[
             const Divider(height: 16),
-            _fareRow(context,
+            _fareRow(
+              context,
               'Total',
               '₦${formatThousand(_num(totalFare))}',
               bold: true,
@@ -537,7 +569,12 @@ class RideDetailSheet extends StatelessWidget {
     );
   }
 
-  Widget _fareRow(BuildContext context, String label, String value, {bool bold = false}) {
+  Widget _fareRow(
+    BuildContext context,
+    String label,
+    String value, {
+    bool bold = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -548,7 +585,9 @@ class RideDetailSheet extends StatelessWidget {
             style: TextStyles.t2.copyWith(
               fontSize: 13,
               fontWeight: bold ? FontWeight.w700 : FontWeight.normal,
-              color: bold ? context.colors.textPrimary : context.colors.textSecondary,
+              color: bold
+                  ? context.colors.textPrimary
+                  : context.colors.textSecondary,
             ),
           ),
           Text(
@@ -628,64 +667,95 @@ class RideDetailSheet extends StatelessWidget {
             ),
           ],
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            // Decline
-            Expanded(
-              child: SizedBox(
-                height: 50,
-                child: OutlinedButton(
-                  onPressed: isActioning ? null : onDecline,
-                  style: OutlinedButton.styleFrom(
-                    side: BorderSide(color: context.colors.error),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(Corners.c10),
-                    ),
-                  ),
-                  child: Text(
-                    'Decline',
-                    style: TextStyles.t2.copyWith(
-                      fontSize: FontSizes.s16,
-                      fontWeight: FontWeight.w600,
+            if (errorMessage != null) ...[
+              Semantics(
+                liveRegion: true,
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.error_outline,
+                      size: 20,
                       color: context.colors.errorText,
                     ),
-                  ),
+                    const Gap(8),
+                    Expanded(
+                      child: Text(
+                        errorMessage!,
+                        style: TextStyles.t2.copyWith(
+                          fontSize: FontSizes.s16,
+                          color: context.colors.errorText,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const Gap(12),
-            // Accept
-            Expanded(
-              flex: 2,
-              child: SizedBox(
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: isActioning ? null : onAccept,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: context.colors.accent,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(Corners.c10),
+              const Gap(12),
+            ],
+            Row(
+              children: [
+                // Decline
+                Expanded(
+                  child: SizedBox(
+                    height: 50,
+                    child: OutlinedButton(
+                      onPressed: isActioning ? null : onDecline,
+                      style: OutlinedButton.styleFrom(
+                        side: BorderSide(color: context.colors.error),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(Corners.c10),
+                        ),
+                      ),
+                      child: Text(
+                        'Decline',
+                        style: TextStyles.t2.copyWith(
+                          fontSize: FontSizes.s16,
+                          fontWeight: FontWeight.w600,
+                          color: context.colors.errorText,
+                        ),
+                      ),
                     ),
                   ),
-                  child: isActioning
-                      ? SizedBox.square(
-                          dimension: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: context.colors.onAccent,
-                          ),
-                        )
-                      : Text(
-                          'Accept Ride',
-                          style: TextStyles.t2.copyWith(
-                            fontSize: FontSizes.s16,
-                            fontWeight: FontWeight.w600,
-                            color: context.colors.onAccent,
-                          ),
-                        ),
                 ),
-              ),
+                const Gap(12),
+                // Accept
+                Expanded(
+                  flex: 2,
+                  child: SizedBox(
+                    height: 50,
+                    child: ElevatedButton(
+                      onPressed: isActioning ? null : onAccept,
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: context.colors.accent,
+                        elevation: 0,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(Corners.c10),
+                        ),
+                      ),
+                      child: isActioning
+                          ? SizedBox.square(
+                              dimension: 22,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.5,
+                                color: context.colors.onAccent,
+                              ),
+                            )
+                          : Text(
+                              'Accept Ride',
+                              style: TextStyles.t2.copyWith(
+                                fontSize: FontSizes.s16,
+                                fontWeight: FontWeight.w600,
+                                color: context.colors.onAccent,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),

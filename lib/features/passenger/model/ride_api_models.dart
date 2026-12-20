@@ -188,6 +188,10 @@ class VehicleEstimate extends Equatable {
   final int estimatedDuration; // in seconds
   final int luggageAllowance; // in kg
 
+  /// Priced by an admin pricing rule, not the server's built in fallback rates.
+  /// Riders are only offered SUV, Van and Luxury when this is true (spec 0002).
+  final bool pricedByRule;
+
   const VehicleEstimate({
     required this.vehicleType,
     required this.rideType,
@@ -195,6 +199,7 @@ class VehicleEstimate extends Equatable {
     required this.estimatedDistance,
     required this.estimatedDuration,
     required this.luggageAllowance,
+    this.pricedByRule = false,
   });
 
   factory VehicleEstimate.fromJson(Map<String, dynamic> json) {
@@ -205,6 +210,7 @@ class VehicleEstimate extends Equatable {
       estimatedDistance: json['estimatedDistance'] as int? ?? 0,
       estimatedDuration: json['estimatedDuration'] as int? ?? 0,
       luggageAllowance: json['luggageAllowance'] as int? ?? 0,
+      pricedByRule: json['pricedByRule'] as bool? ?? false,
     );
   }
 
@@ -222,6 +228,7 @@ class VehicleEstimate extends Equatable {
     estimatedDistance,
     estimatedDuration,
     luggageAllowance,
+    pricedByRule,
   ];
 }
 
@@ -254,20 +261,25 @@ class AvailableSlotsRequest extends Equatable {
   final RideLocation dropoff;
   final DateTime scheduledTime;
 
+  /// The vehicle the rider picked; options are priced and matched for it.
+  final String vehicleType;
+
   const AvailableSlotsRequest({
     required this.pickup,
     required this.dropoff,
     required this.scheduledTime,
+    this.vehicleType = 'sedan',
   });
 
   Map<String, dynamic> toJson() => {
     'pickup': pickup.toJson(),
     'dropoff': dropoff.toJson(),
     'scheduledTime': scheduledTime.toUtc().toIso8601String(),
+    'vehicleType': vehicleType,
   };
 
   @override
-  List<Object?> get props => [pickup, dropoff, scheduledTime];
+  List<Object?> get props => [pickup, dropoff, scheduledTime, vehicleType];
 }
 
 /// Pickup window for scheduled rides
@@ -507,7 +519,7 @@ class BookRideRequest extends Equatable {
   final RideLocation dropoff;
   final String? joinRideId; // For shared rides
   final String? rideType;
-  final String? vehicleType; // for individual rides
+  final String? vehicleType; // the vehicle the rider picked (spec 0002)
   final DateTime? scheduledTime;
   final DeliveryRecipient? recipient; // for delivery rides
   final DeliveryPackage? packageDetails; // for delivery rides
@@ -531,7 +543,7 @@ class BookRideRequest extends Equatable {
     'pickup': pickup.toJson(),
     'dropoff': dropoff.toJson(),
     if (rideType != null) 'rideType': rideType,
-    if (rideType != null) 'vehicleType': 'sedan',
+    if (rideType != null) 'vehicleType': vehicleType ?? 'sedan',
     if (joinRideId != null) 'joinRideId': joinRideId,
     if (scheduledTime != null)
       'scheduledTime': scheduledTime!.toUtc().toIso8601String(),
@@ -540,7 +552,7 @@ class BookRideRequest extends Equatable {
     if (recipient != null) 'recipient': recipient!.toJson(),
     if (packageDetails != null) 'package': packageDetails!.toJson(),
     if (userNotes != null) 'userNotes': userNotes,
-    if(vehicleType != null) 'vehicleType': vehicleType,
+    if (vehicleType != null) 'vehicleType': vehicleType,
   };
 
   @override
@@ -788,9 +800,11 @@ class VehicleInfo extends Equatable {
   /// "Black Toyota Corolla" from the parts the driver filled in, or null when
   /// none are.
   String? get displayName {
-    final parts = [color, make, model]
-        .map((part) => part.trim())
-        .where((part) => part.isNotEmpty);
+    final parts = [
+      color,
+      make,
+      model,
+    ].map((part) => part.trim()).where((part) => part.isNotEmpty);
     return parts.isEmpty ? null : parts.join(' ');
   }
 
@@ -823,6 +837,7 @@ class DriverInfo extends Equatable {
   final String lastName;
   final String? phone;
   final String? profilePhoto;
+
   /// Missing for a driver who has not added a car, and on replies that don't
   /// populate it.
   final VehicleInfo? vehicle;
@@ -861,7 +876,9 @@ class DriverInfo extends Equatable {
         _ => null,
       },
       rating: switch (json['rating']) {
-        Map rating => DriverRatingInfo.fromJson(Map<String, dynamic>.from(rating)),
+        Map rating => DriverRatingInfo.fromJson(
+          Map<String, dynamic>.from(rating),
+        ),
         _ => null,
       },
     );

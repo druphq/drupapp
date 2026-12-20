@@ -48,6 +48,9 @@ class RideState {
   /// More pages of ride history are waiting on the server.
   final bool historyHasMore;
 
+  /// The vehicle the rider picked on the ride options sheet (spec 0002).
+  final String selectedVehicleType;
+
   RideState({
     this.currentRide,
     this.bookedRide,
@@ -77,6 +80,7 @@ class RideState {
     this.rideScheduleState = RideScheduleState.idle,
     this.searchFailed = false,
     this.historyHasMore = false,
+    this.selectedVehicleType = 'sedan',
   });
 
   RideState copyWith({
@@ -108,6 +112,9 @@ class RideState {
     String? comment,
     bool? searchFailed,
     bool? historyHasMore,
+    String? selectedVehicleType,
+    // Unselects the ride option (a vehicle change prices every option again).
+    bool clearSelectedSlot = false,
     // Drops every fare, route and slot worked out for the old pickup/drop-off.
     bool clearEstimates = false,
   }) {
@@ -116,7 +123,9 @@ class RideState {
       bookedRide: bookedRide ?? this.bookedRide,
       rideType: rideType ?? this.rideType,
       currentRequest: currentRequest ?? this.currentRequest,
-      routePoints: clearEstimates ? const [] : (routePoints ?? this.routePoints),
+      routePoints: clearEstimates
+          ? const []
+          : (routePoints ?? this.routePoints),
       pickupLocation: pickupLocation ?? this.pickupLocation,
       dropoffLocation: dropoffLocation ?? this.dropoffLocation,
       deliveryEstimate: clearEstimates
@@ -139,7 +148,7 @@ class RideState {
           ? const []
           : (fareEstimates ?? this.fareEstimates),
       savedCards: savedCards ?? this.savedCards,
-      selectedRideSlot: clearEstimates
+      selectedRideSlot: clearEstimates || clearSelectedSlot
           ? null
           : (selectedRideSlot ?? this.selectedRideSlot),
       walletBalance: walletBalance ?? this.walletBalance,
@@ -148,8 +157,20 @@ class RideState {
       rideScheduleState: rideScheduleState ?? this.rideScheduleState,
       searchFailed: searchFailed ?? this.searchFailed,
       historyHasMore: historyHasMore ?? this.historyHasMore,
+      selectedVehicleType: clearEstimates
+          ? 'sedan'
+          : (selectedVehicleType ?? this.selectedVehicleType),
     );
   }
+
+  /// The vehicles a rider may pick: Sedan always, and SUV, Van or Luxury only
+  /// when an admin pricing rule prices them on this route (spec 0002, AC-1).
+  List<String> get offeredVehicleTypes => [
+    'sedan',
+    for (final type in const ['suv', 'van', 'luxury'])
+      if (fareEstimates.any((e) => e.vehicleType == type && e.pricedByRule))
+        type,
+  ];
 
   bool get hasActiveRoutes => pickupLocation != null && dropoffLocation != null;
 
@@ -227,6 +248,20 @@ class RideNotifier extends StateNotifier<RideState> {
 
   void setSelectedRideSlot(RideSlot? slot) {
     state = state.copyWith(selectedRideSlot: slot);
+  }
+
+  /// The rider picked another vehicle: unselect the option and price every
+  /// option again for it, staying on the options sheet (spec 0002, AC-2).
+  Future<void> selectVehicleType(String vehicleType) async {
+    if (vehicleType == state.selectedVehicleType &&
+        state.rideSlots.isNotEmpty) {
+      return;
+    }
+    state = state.copyWith(
+      selectedVehicleType: vehicleType,
+      clearSelectedSlot: true,
+    );
+    await getAvailableSlots(keepSheet: true);
   }
 
   // ===========================================================================
@@ -419,7 +454,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -477,7 +515,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -487,7 +528,7 @@ class RideNotifier extends StateNotifier<RideState> {
   // ===========================================================================
 
   /// Get available slots for shared rides on a specific date
-  Future<void> getAvailableSlots() async {
+  Future<void> getAvailableSlots({bool keepSheet = false}) async {
     if (state.pickupLocation == null ||
         state.dropoffLocation == null ||
         state.scheduleTime == null) {
@@ -499,11 +540,12 @@ class RideNotifier extends StateNotifier<RideState> {
 
     state = state.copyWith(
       isLoading: true,
-      rideScheduleState: RideScheduleState.showSearchingRide,
+      rideScheduleState: keepSheet ? null : RideScheduleState.showSearchingRide,
       searchFailed: false,
       errorMessage: null,
     );
 
+    final askedFor = state.selectedVehicleType;
     try {
       final response = await _repository.getAvailableSlots(
         AvailableSlotsRequest(
@@ -524,8 +566,12 @@ class RideNotifier extends StateNotifier<RideState> {
             ),
           ),
           scheduledTime: state.scheduleTime ?? DateTime.now(),
+          vehicleType: askedFor,
         ),
       );
+      // The rider picked another vehicle while this was loading: its own
+      // answer is on the way.
+      if (askedFor != state.selectedVehicleType) return;
 
       state = state.copyWith(isLoading: false);
 
@@ -540,14 +586,18 @@ class RideNotifier extends StateNotifier<RideState> {
             response.message,
             'We could not find rides right now. Please try again.',
           ),
-          searchFailed: true,
+          // On the options sheet, never leave another vehicle's prices up.
+          rideSlots: keepSheet ? const [] : null,
+          searchFailed: !keepSheet,
         );
       }
     } catch (e) {
+      if (askedFor != state.selectedVehicleType) return;
       state = state.copyWith(
         errorMessage: plainErrorMessage(e),
         isLoading: false,
-        searchFailed: true,
+        rideSlots: keepSheet ? const [] : null,
+        searchFailed: !keepSheet,
       );
     }
   }
@@ -602,6 +652,7 @@ class RideNotifier extends StateNotifier<RideState> {
           ),
         ),
         rideType: rideType,
+        vehicleType: state.selectedVehicleType,
         joinRideId: joinRideId,
         scheduledTime: state.scheduleTime,
       );
@@ -625,7 +676,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return null;
     }
   }
@@ -696,7 +750,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return null;
     }
   }
@@ -728,7 +785,10 @@ class RideNotifier extends StateNotifier<RideState> {
       _onBookingSucceeded();
       return true;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -763,7 +823,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return null;
     }
   }
@@ -791,7 +854,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return null;
     }
   }
@@ -816,7 +882,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -846,7 +915,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -873,7 +945,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -909,7 +984,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -936,7 +1014,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -960,7 +1041,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return null;
     }
   }
@@ -1007,7 +1091,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1037,7 +1124,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1081,7 +1171,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return null;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return null;
     }
   }
@@ -1110,7 +1203,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1143,7 +1239,10 @@ class RideNotifier extends StateNotifier<RideState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1159,7 +1258,10 @@ class RideNotifier extends StateNotifier<RideState> {
       await _repository.completeRide(rideId);
       state = RideState();
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
@@ -22,7 +21,14 @@ const _ringingTypes = {'ride_new', 'scheduled_ride_urgent'};
 
 /// The channel a push belongs on, from the `type` the server puts in its data.
 String channelIdFor(Map<String, dynamic> data) =>
-    _ringingTypes.contains(data['type']) ? rideRequestChannelId : defaultChannelId;
+    _ringingTypes.contains(data['type'])
+    ? rideRequestChannelId
+    : defaultChannelId;
+
+/// Whether a push that arrives while the app is open is shown as a
+/// notification. Ride requests are not: their popup card rings instead.
+bool shownWhileOpen(Map<String, dynamic> data) =>
+    !_ringingTypes.contains(data['type']);
 
 /// The screen a tap on a push opens, or null to just open the app.
 String? routeFor(Map<String, dynamic> data) => switch (data['type']) {
@@ -32,7 +38,8 @@ String? routeFor(Map<String, dynamic> data) => switch (data['type']) {
   'scheduled_ride_urgent' => AppRoutes.driverRideRequestsRoute,
   'driver_approved' => AppRoutes.driverHomeRoute,
   // A passenger cancelled: tell the driver on their home screen.
-  'ride_cancelled' when data['cancelledBy'] == 'user' => AppRoutes.driverHomeRoute,
+  'ride_cancelled' when data['cancelledBy'] == 'user' =>
+    AppRoutes.driverHomeRoute,
   // The trip screen loads this exact ride, even one that has since ended.
   'ride_matched' || 'driver_arrived' || 'ride_started' =>
     data['rideId'] == null
@@ -66,7 +73,10 @@ class PendingPush {
   }
 
   /// The app has started. Opens the waiting screen only when [signedIn].
-  static void settle({required bool signedIn, required void Function(String route) open}) {
+  static void settle({
+    required bool signedIn,
+    required void Function(String route) open,
+  }) {
     _ready = true;
     final route = _route;
     _route = null;
@@ -97,7 +107,14 @@ class PushNotifications {
 
   /// Long buzz, pause, repeated, so a ride request is felt in a pocket.
   static final _ringVibration = Int64List.fromList([
-    0, 800, 400, 800, 400, 800, 400, 800,
+    0,
+    800,
+    400,
+    800,
+    400,
+    800,
+    400,
+    800,
   ]);
 
   /// Android FLAG_INSISTENT: repeat the sound until the driver looks.
@@ -145,11 +162,12 @@ class PushNotifications {
       await android?.createNotificationChannel(_defaultChannel);
 
       final messaging = FirebaseMessaging.instance;
-      // iOS: show pushes that arrive while the app is open, with their sound.
+      // App open: this class shows pushes itself on both platforms, so a ride
+      // request can be left to the popup card instead (spec 0002, AC-11).
       await messaging.setForegroundNotificationPresentationOptions(
-        alert: true,
+        alert: false,
         badge: true,
-        sound: true,
+        sound: false,
       );
 
       FirebaseMessaging.onMessage.listen(_showWhileOpen);
@@ -165,10 +183,11 @@ class PushNotifications {
   }
 
   static Future<void> _showWhileOpen(RemoteMessage message) async {
-    // iOS shows it from the presentation options set in [init].
-    if (!Platform.isAndroid) return;
     final notification = message.notification;
     if (notification == null) return;
+    // The app is in front: a ride request shows as a popup card, which rings
+    // itself ([ringNewRide]), so the push would only ring a second time.
+    if (!shownWhileOpen(message.data)) return;
 
     final rings = channelIdFor(message.data) == rideRequestChannelId;
     final channel = rings ? _rideRequestChannel : _defaultChannel;
@@ -191,8 +210,61 @@ class PushNotifications {
           additionalFlags: rings ? _insistent : null,
           category: rings ? AndroidNotificationCategory.call : null,
         ),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: true,
+          presentBanner: true,
+        ),
       ),
     );
+  }
+
+  /// One local notification at a time rings for new ride cards.
+  static const _ringId = 7001;
+
+  /// Ring and vibrate once for new ride requests shown while the app is open
+  /// (spec 0002, AC-10). It uses the ride request channel, so the phone's
+  /// silent and vibrate modes apply. Clears itself after [timeout].
+  static Future<void> ringNewRide({
+    required String body,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    try {
+      await _local.show(
+        id: _ringId,
+        title: 'New ride request',
+        body: body,
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _rideRequestChannel.id,
+            _rideRequestChannel.name,
+            channelDescription: _rideRequestChannel.description,
+            importance: _rideRequestChannel.importance,
+            priority: Priority.max,
+            sound: _rideRequestChannel.sound,
+            audioAttributesUsage: _rideRequestChannel.audioAttributesUsage,
+            vibrationPattern: _ringVibration,
+            category: AndroidNotificationCategory.call,
+            timeoutAfter: timeout.inMilliseconds,
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentBanner: true,
+            presentSound: true,
+            sound: '$rideRequestSound.wav',
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Could not ring for a new ride: $e');
+    }
+  }
+
+  /// Stop the ring: the driver opened, swiped away, or ran out every card.
+  static Future<void> stopRing() async {
+    try {
+      await _local.cancel(id: _ringId);
+    } catch (_) {}
   }
 
   static void _openFrom(Map<String, dynamic> data, void Function(String) open) {

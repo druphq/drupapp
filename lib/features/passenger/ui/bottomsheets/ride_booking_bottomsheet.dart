@@ -12,6 +12,7 @@ import 'package:drup/features/passenger/ui/widgets/driver_matched_widget.dart';
 import 'package:drup/features/passenger/ui/widgets/home_content_widget.dart';
 import 'package:drup/features/passenger/ui/widgets/ride_card_widget.dart';
 import 'package:drup/features/passenger/ui/widgets/search_ride_widget.dart';
+import 'package:drup/features/passenger/ui/widgets/vehicle_type_chips.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:drup/theme/app_style.dart';
@@ -141,7 +142,31 @@ class _RideBookingBottomsheetState
         mainAxisSize: MainAxisSize.min,
         mainAxisAlignment: MainAxisAlignment.end,
         children: [
-          Gap(30.0),
+          Gap(20.0),
+
+          // Vehicle first, then the options priced for it (spec 0002).
+          VehicleTypeChips(
+            types: ride.offeredVehicleTypes,
+            selected: ride.selectedVehicleType,
+            enabled: !ride.isLoading,
+            onSelected: ref
+                .read(rideNotifierProvider.notifier)
+                .selectVehicleType,
+          ),
+          Gap(8.0),
+          SizedBox(
+            height: 3,
+            child: ride.isLoading ? const LinearProgressIndicator() : null,
+          ),
+          if (!ride.isLoading && rideSlots.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 24),
+              child: Text(
+                'No prices for this vehicle right now. Pick another one.',
+                textAlign: TextAlign.center,
+                style: TextStyles.t2.copyWith(fontSize: 16),
+              ),
+            ),
 
           ListView.separated(
             padding: EdgeInsets.zero,
@@ -199,7 +224,9 @@ class _RideBookingBottomsheetState
                   title: 'Know when your driver arrives',
                   line:
                       "We'll tell you when a driver accepts, arrives, and when your trip ends.",
-                  onAllowed: ref.read(authRepositoryProvider).registerDeviceToken,
+                  onAllowed: ref
+                      .read(authRepositoryProvider)
+                      .registerDeviceToken,
                 );
                 if (!context.mounted) return;
                 _showBookDetailBottomsheet(result);
@@ -210,7 +237,9 @@ class _RideBookingBottomsheetState
             backgroundColor: selectedRideSlot != null
                 ? context.colors.accent
                 : context.colors.surfaceMuted,
-            textStyle: TextStyles.btnStyle.copyWith(color: context.colors.onAccent),
+            textStyle: TextStyles.btnStyle.copyWith(
+              color: context.colors.onAccent,
+            ),
           ),
           Gap(MediaQuery.of(context).size.height * 0.06),
         ],

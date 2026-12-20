@@ -7,6 +7,7 @@ import 'package:drup/features/drivers/ui/widgets/incoming_ride_popup.dart';
 import 'package:drup/features/drivers/ui/widgets/ride_detail_sheet.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
+import 'package:drup/core/notifications/push_notifications.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
@@ -44,7 +45,6 @@ class DriverHomeScreen extends ConsumerStatefulWidget {
 }
 
 class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
-
   /// The map's location dot asks for location by itself on iPhone, so it
   /// stays off until permission is granted (spec 0005).
   bool _locationAllowed = false;
@@ -56,6 +56,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       }
     });
   }
+
   GoogleMapController? _mapController;
   bool _hasCenteredOnDriver = false;
   BitmapDescriptor? _myLocationIcon;
@@ -675,6 +676,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 rides: nearbyRides,
                 onTap: _showRideDetail,
                 onDismiss: (_) {},
+                onNewRides: _ringForNewRides,
+                onRingStop: PushNotifications.stopRing,
               ),
 
             // ── My-location FAB ──
@@ -696,7 +699,12 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
               ),
 
             // ── Bottom content ──
-            if (!isOnline)
+            // No vehicle type on record: no ride can match, say how to fix it
+            // (spec 0002, AC-8).
+            if (driverState.driver != null &&
+                (driverState.driver!.vehicle?.type ?? '').isEmpty)
+              _buildNoVehicleTypeCard()
+            else if (!isOnline)
               _buildOfflineBanner()
             else if (activeRide != null)
               _buildActiveRideCard(activeRide)
@@ -715,6 +723,21 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   // ---------------------------------------------------------------------------
   // Ride detail bottom sheet (from pop-in tap)
   // ---------------------------------------------------------------------------
+
+  /// New ride cards while the app is in front ring and vibrate once
+  /// (spec 0002, AC-10). In the background the push rings instead.
+  void _ringForNewRides(List<Map<String, dynamic>> rides) {
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final pickup = rides.first['pickup'];
+    final address = pickup is Map ? pickup['address']?.toString() : null;
+    PushNotifications.ringNewRide(
+      body: rides.length > 1
+          ? '${rides.length} new ride requests near you'
+          : 'Pickup: ${address ?? 'near you'}',
+    );
+  }
 
   void _showRideDetail(Map<String, dynamic> ride) {
     final rideId = (ride['_id'] ?? ride['id'] ?? '').toString();
@@ -882,6 +905,58 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   // ---------------------------------------------------------------------------
   // Offline banner
   // ---------------------------------------------------------------------------
+
+  Widget _buildNoVehicleTypeCard() {
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: 20,
+      child: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: context.colors.surface,
+            borderRadius: BorderRadius.circular(Corners.c20),
+            boxShadow: [
+              BoxShadow(
+                color: context.colors.shadow.withValues(alpha: 0.10),
+                blurRadius: 12,
+                offset: const Offset(0, -2),
+              ),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.directions_car_outlined,
+                size: 36,
+                color: context.colors.textHint,
+              ),
+              const Gap(10),
+              Text(
+                'Add your vehicle type to get ride requests.',
+                style: TextStyles.t1.copyWith(
+                  fontSize: FontSizes.s16,
+                  fontWeight: FontWeight.w700,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const Gap(16),
+              SizedBox(
+                width: double.infinity,
+                height: 48,
+                child: ElevatedButton(
+                  onPressed: () => context.push(AppRoutes.vehicleInfoRoute),
+                  child: const Text('Add vehicle type'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _buildOfflineBanner() {
     return Positioned(
@@ -1399,9 +1474,13 @@ class _RideDetailSheetWrapper extends StatefulWidget {
 
 class _RideDetailSheetWrapperState extends State<_RideDetailSheetWrapper> {
   bool _isActioning = false;
+  String? _error;
 
   Future<void> _handleAccept() async {
-    setState(() => _isActioning = true);
+    setState(() {
+      _isActioning = true;
+      _error = null;
+    });
     final notifier = widget.ref.read(driverNotifierProvider.notifier);
     final success = await notifier.acceptRide(widget.rideId);
 
@@ -1414,8 +1493,8 @@ class _RideDetailSheetWrapperState extends State<_RideDetailSheetWrapper> {
         Navigator.of(context).pop();
       } else {
         final err = widget.ref.read(driverNotifierProvider).errorMessage;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(err ?? 'Failed to accept ride. Try again.')),
+        setState(
+          () => _error = err ?? 'Couldn\'t accept this ride. Try again.',
         );
       }
     }
@@ -1425,7 +1504,10 @@ class _RideDetailSheetWrapperState extends State<_RideDetailSheetWrapper> {
     final reason = await _showDeclineDialog();
     if (reason == null) return;
 
-    setState(() => _isActioning = true);
+    setState(() {
+      _isActioning = true;
+      _error = null;
+    });
     final notifier = widget.ref.read(driverNotifierProvider.notifier);
     final success = await notifier.declineRide(
       widget.rideId,
@@ -1440,9 +1522,7 @@ class _RideDetailSheetWrapperState extends State<_RideDetailSheetWrapper> {
         ).showSnackBar(const SnackBar(content: Text('Ride declined.')));
         Navigator.of(context).pop();
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Failed to decline. Try again.')),
-        );
+        setState(() => _error = 'Couldn\'t decline this ride. Try again.');
       }
     }
   }
@@ -1480,6 +1560,7 @@ class _RideDetailSheetWrapperState extends State<_RideDetailSheetWrapper> {
     return RideDetailSheet(
       ride: widget.ride,
       isActioning: _isActioning,
+      errorMessage: _error,
       onAccept: _handleAccept,
       onDecline: _handleDecline,
     );
