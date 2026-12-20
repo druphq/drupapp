@@ -208,7 +208,7 @@ class RideState {
   /// The selected delivery vehicle's price, distance and time, for the
   /// selected size; null until it has one (AC-17).
   DeliveryEstimate? get deliveryEstimate {
-    if (deliveryPricesLoading) return null;
+    if (deliveryPricesLoading || deliveryPricesFailed) return null;
     for (final e in offeredDeliveryEstimates) {
       if (e.vehicleType == deliveryVehicle) return e;
     }
@@ -625,7 +625,8 @@ class RideNotifier extends StateNotifier<RideState> {
   /// The sender picked another package size: price every vehicle again.
   Future<void> setDeliverySize(String size) async {
     if (size == state.deliverySize) return;
-    state = state.copyWith(deliverySize: size);
+    // The old size's prices go, so none of them is ever shown for this size.
+    state = state.copyWith(deliverySize: size, deliveryEstimates: const []);
     await calculateDeliveryFare();
   }
 

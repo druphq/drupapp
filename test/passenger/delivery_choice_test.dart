@@ -1,6 +1,14 @@
+import 'package:drup/network/api_response.dart';
+import 'package:drup/di/notifiers.dart';
+import 'package:drup/di/providers.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
+import 'package:drup/features/passenger/model/location_model.dart';
 import 'package:drup/features/passenger/model/ride_api_models.dart';
 import 'package:drup/features/passenger/provider/ride_notifier.dart';
+import 'package:drup/features/passenger/model/ride.dart';
+import 'package:drup/features/passenger/repository/delivery_repository.dart';
+import 'package:drup/features/passenger/repository/ride_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Spec 0002: the sender picks the package size and the delivery vehicle.
@@ -176,8 +184,123 @@ void main() {
     });
   });
 
+  group('the sheet with a server (AC-17, AC-18, AC-20)', () {
+    late _FakeDeliveries server;
+    late ProviderContainer container;
+
+    setUp(() {
+      server = _FakeDeliveries();
+      container = ProviderContainer(
+        overrides: [
+          deliveryRepositoryProvider.overrideWithValue(server),
+          rideRepositoryProvider.overrideWithValue(_FakeRides()),
+        ],
+      );
+      addTearDown(container.dispose);
+    });
+
+    RideNotifier notifier() => container.read(rideNotifierProvider.notifier);
+    RideState state() => container.read(rideNotifierProvider);
+
+    void pickRoute() {
+      final n = notifier();
+      n.state = n.state.copyWith(
+        pickupLocation: const LocationModel(latitude: 6.6, longitude: 3.3),
+        dropoffLocation: const LocationModel(latitude: 6.4, longitude: 3.4),
+      );
+    }
+
+    test('loads every price for the size and selects Motorcycle', () async {
+      pickRoute();
+      server.answers.add(
+        ApiResponse.success(
+          data: DeliveryEstimateResponse(
+            estimates: [est('motorcycle', 1000), est('van', 3000)],
+          ),
+        ),
+      );
+
+      await notifier().calculateDeliveryFare();
+
+      expect(server.asked.single.vehicleType, isNull);
+      expect(server.asked.single.packageSize, 'small');
+      expect(state().deliveryVehicle, 'motorcycle');
+      expect(state().deliveryEstimate?.fare.totalFare, 1000);
+    });
+
+    test(
+      'a failed size change shows no old price and keeps Continue off',
+      () async {
+        pickRoute();
+        server.answers.add(
+          ApiResponse.success(
+            data: DeliveryEstimateResponse(
+              estimates: [est('motorcycle', 1000)],
+            ),
+          ),
+        );
+        await notifier().calculateDeliveryFare();
+        server.answers.add(ApiResponse.failure(message: 'server down'));
+
+        await notifier().setDeliverySize('medium');
+
+        expect(state().deliveryPricesFailed, isTrue);
+        expect(state().deliveryEstimate, isNull);
+        expect(state().offeredDeliveryEstimates, isEmpty);
+        expect(state().errorMessage, isNull);
+      },
+    );
+
+    test('Large moves the choice off Motorcycle to the cheapest', () async {
+      pickRoute();
+      server.answers
+        ..add(
+          ApiResponse.success(
+            data: DeliveryEstimateResponse(estimates: [est('motorcycle', 900)]),
+          ),
+        )
+        ..add(
+          ApiResponse.success(
+            data: DeliveryEstimateResponse(
+              estimates: [est('sedan', 2500), est('van', 2200)],
+            ),
+          ),
+        );
+      await notifier().calculateDeliveryFare();
+
+      await notifier().setDeliverySize('large');
+
+      expect(server.asked.last.packageSize, 'large');
+      expect(state().deliveryVehicle, 'van');
+    });
+  });
+
   test('package sizes read as plain words for drivers (AC-21)', () {
     expect(packageSizeLabel('large'), 'Large');
     expect(packageSizeLabel('xl'), 'Extra large');
   });
+}
+
+class _FakeDeliveries implements DeliveryRepository {
+  final answers = <ApiResponse<DeliveryEstimateResponse>>[];
+  final asked = <DeliveryEstimateRequest>[];
+
+  @override
+  Future<ApiResponse<DeliveryEstimateResponse>> getDeliveryEstimate(
+    DeliveryEstimateRequest request,
+  ) async {
+    asked.add(request);
+    return answers.removeAt(0);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeRides implements RideRepository {
+  @override
+  Stream<Ride?> get activeRideStream => const Stream.empty();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

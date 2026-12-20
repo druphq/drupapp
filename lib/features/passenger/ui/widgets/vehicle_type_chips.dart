@@ -12,6 +12,7 @@ class VehicleTypeChips extends StatelessWidget {
     required this.onSelected,
     this.enabled = true,
     this.priceOf,
+    this.onPanel = false,
   });
 
   final List<String> types;
@@ -21,6 +22,42 @@ class VehicleTypeChips extends StatelessWidget {
 
   /// The price shown on a chip, e.g. "₦1,200"; none when null.
   final String? Function(String type)? priceOf;
+
+  /// Sits on the dark brand panel (the delivery sheet), not on a surface.
+  final bool onPanel;
+
+  /// One choice chip, coloured for a surface or for the brand panel. On the
+  /// panel the selected chip is filled with the panel's text colour, since
+  /// the light theme's accent is the panel's own navy.
+  static Widget chip(
+    BuildContext context, {
+    required String text,
+    required bool selected,
+    required VoidCallback? onTap,
+    bool onPanel = false,
+  }) {
+    final colors = context.colors;
+    final fill = onPanel ? colors.onBrandPanel : colors.accent;
+    final selectedText = onPanel ? colors.brandPanel : colors.onAccent;
+    return ChoiceChip(
+      label: Text(text),
+      selected: selected,
+      onSelected: onTap == null ? null : (_) => onTap(),
+      backgroundColor: onPanel ? colors.brandPanel : null,
+      disabledColor: onPanel ? colors.brandPanel : null,
+      selectedColor: fill,
+      side: onPanel
+          ? BorderSide(color: colors.onBrandPanel.withValues(alpha: 0.6))
+          : null,
+      labelStyle: TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: selected ? selectedText : (onPanel ? colors.onBrandPanel : null),
+      ),
+      materialTapTargetSize: MaterialTapTargetSize.padded,
+      showCheckmark: false,
+    );
+  }
 
   static String label(String type) => switch (type) {
     'motorcycle' => 'Motorcycle',
@@ -43,22 +80,17 @@ class VehicleTypeChips extends StatelessWidget {
           final isSelected = type == selected;
           final price = priceOf?.call(type);
           return Center(
-            child: ChoiceChip(
-              label: Text(
-                price == null ? label(type) : '${label(type)}  $price',
-              ),
+            child: chip(
+              context,
+              text: price == null ? label(type) : '${label(type)}  $price',
               selected: isSelected,
-              onSelected: enabled && !isSelected
-                  ? (_) => onSelected(type)
+              // The selected chip stays enabled so it keeps its colour.
+              onTap: enabled
+                  ? () {
+                      if (!isSelected) onSelected(type);
+                    }
                   : null,
-              selectedColor: context.colors.accent,
-              labelStyle: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w600,
-                color: isSelected ? context.colors.onAccent : null,
-              ),
-              materialTapTargetSize: MaterialTapTargetSize.padded,
-              showCheckmark: false,
+              onPanel: onPanel,
             ),
           );
         },

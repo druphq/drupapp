@@ -63,37 +63,32 @@ class DeliveryConfirmationBottomSheet extends ConsumerWidget {
           ),
           Gap(20),
 
-          _SectionLabel('Package size'),
-          Gap(8),
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              for (final size in deliveryPackageSizes.entries)
-                ChoiceChip(
-                  label: Text(size.value),
-                  selected: size.key == ride.deliverySize,
-                  onSelected: size.key == ride.deliverySize
-                      ? null
-                      : (_) => notifier.setDeliverySize(size.key),
-                  selectedColor: context.colors.accent,
-                  labelStyle: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                    color: size.key == ride.deliverySize
-                        ? context.colors.onAccent
-                        : null,
-                  ),
-                  materialTapTargetSize: MaterialTapTargetSize.padded,
-                  showCheckmark: false,
-                ),
+              _SectionLabel('Package size'),
+              Gap(8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  for (final size in deliveryPackageSizes.entries)
+                    VehicleTypeChips.chip(
+                      context,
+                      text: size.value,
+                      selected: size.key == ride.deliverySize,
+                      onTap: () => notifier.setDeliverySize(size.key),
+                      onPanel: true,
+                    ),
+                ],
+              ),
+              Gap(16),
+
+              _SectionLabel('Vehicle'),
+              Gap(8),
+              _VehicleChoice(ride: ride, notifier: notifier),
             ],
           ),
-          Gap(16),
-
-          _SectionLabel('Vehicle'),
-          Gap(8),
-          _VehicleChoice(ride: ride, notifier: notifier),
           Gap(24),
 
           CustomButton(
@@ -171,12 +166,16 @@ class _PriceRow extends StatelessWidget {
             color: onPanel,
           ),
         ),
-        Text(
-          '${formatDistance(estimate.estimatedDistance.toDouble())}, ${formatDuration(estimate.estimatedDuration)}',
-          style: TextStyles.t1.copyWith(
-            fontSize: FontSizes.s18,
-            fontWeight: FontWeight.w700,
-            color: onPanel,
+        const Gap(12),
+        Flexible(
+          child: Text(
+            '${formatDistance(estimate.estimatedDistance.toDouble())}, ${formatDuration(estimate.estimatedDuration)}',
+            textAlign: TextAlign.end,
+            style: TextStyles.t1.copyWith(
+              fontSize: FontSizes.s18,
+              fontWeight: FontWeight.w700,
+              color: onPanel,
+            ),
           ),
         ),
       ],
@@ -263,6 +262,7 @@ class _VehicleChoice extends StatelessWidget {
               selected: ride.deliveryVehicle,
               enabled: !ride.deliveryPricesLoading,
               onSelected: notifier.selectDeliveryVehicle,
+              onPanel: true,
               priceOf: (type) {
                 final e = offered.firstWhere((e) => e.vehicleType == type);
                 return '₦${formatThousand(e.fare.totalFare)}';
