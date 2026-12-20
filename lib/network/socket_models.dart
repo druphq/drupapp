@@ -75,8 +75,8 @@ class RideNewPackage {
 
   factory RideNewPackage.fromJson(Map<String, dynamic> json) {
     return RideNewPackage(
-      description: json['description'] as String,
-      size: json['size'] as String,
+      description: json['description']?.toString() ?? '',
+      size: json['size']?.toString() ?? 'small',
       fragile: json['fragile'] as bool? ?? false,
     );
   }
@@ -100,6 +100,12 @@ class RideNewEvent {
   final int estimatedDuration; // seconds
   final bool isScheduled;
   final RideNewPackage? package;
+  // The rest of what GET /rides/nearby gives, so the request sheet shows the
+  // same details before the next poll. Raw API text, read by the sheet as is.
+  final String? scheduledTime;
+  final String? paymentMethod;
+  final String? createdAt;
+  final Map<String, dynamic>? user;
 
   const RideNewEvent({
     required this.rideId,
@@ -113,6 +119,10 @@ class RideNewEvent {
     required this.estimatedDuration,
     required this.isScheduled,
     this.package,
+    this.scheduledTime,
+    this.paymentMethod,
+    this.createdAt,
+    this.user,
   });
 
   bool get isDelivery => rideType == 'delivery';
@@ -135,8 +145,16 @@ class RideNewEvent {
       estimatedDistance: (json['estimatedDistance'] as num?)?.round() ?? 0,
       estimatedDuration: (json['estimatedDuration'] as num?)?.round() ?? 0,
       isScheduled: json['isScheduled'] as bool? ?? false,
-      package: json['package'] != null
-          ? RideNewPackage.fromJson(json['package'] as Map<String, dynamic>)
+      package: json['package'] is Map
+          ? RideNewPackage.fromJson(
+              Map<String, dynamic>.from(json['package'] as Map),
+            )
+          : null,
+      scheduledTime: json['scheduledTime']?.toString(),
+      paymentMethod: json['paymentMethod']?.toString(),
+      createdAt: json['createdAt']?.toString(),
+      user: json['user'] is Map
+          ? Map<String, dynamic>.from(json['user'] as Map)
           : null,
     );
   }
@@ -153,6 +171,10 @@ class RideNewEvent {
     'estimatedDuration': estimatedDuration,
     'isScheduled': isScheduled,
     if (package != null) 'package': package!.toJson(),
+    if (scheduledTime != null) 'scheduledTime': scheduledTime,
+    if (paymentMethod != null) 'paymentMethod': paymentMethod,
+    if (createdAt != null) 'createdAt': createdAt,
+    if (user != null) 'user': user,
   };
 }
 
@@ -229,10 +251,11 @@ class MatchedVehicle {
   });
 
   /// "Black Toyota Corolla" from the parts that are filled in.
-  String get displayName => [color, make, model]
-      .map((part) => part.trim())
-      .where((part) => part.isNotEmpty)
-      .join(' ');
+  String get displayName => [
+    color,
+    make,
+    model,
+  ].map((part) => part.trim()).where((part) => part.isNotEmpty).join(' ');
 
   factory MatchedVehicle.fromJson(Map<String, dynamic> json) {
     return MatchedVehicle(
@@ -313,9 +336,10 @@ class RideDriverArrivedEvent {
 
   factory RideDriverArrivedEvent.fromJson(Map<String, dynamic> json) {
     return RideDriverArrivedEvent(
-      rideId: json['rideId'] as String,
-      rideNumber: json['rideNumber'] as String,
-      message: json['message'] as String,
+      rideId: json['rideId'].toString(),
+      // The server sends no rideNumber with this event; don't fail on it.
+      rideNumber: json['rideNumber']?.toString() ?? '',
+      message: json['message']?.toString() ?? '',
     );
   }
 
@@ -421,4 +445,73 @@ class RideCancelledEvent {
     'rideNumber': rideNumber,
     'message': message,
   };
+}
+
+// ── Live maps (spec 0004) ──────────────────────────────────────
+
+double? _toDouble(dynamic v) => v is num ? v.toDouble() : null;
+
+/// A free driver near the rider, shown as an anonymous car. The id changes
+/// every day and carries no name, plate or driver id.
+class NearbyCar {
+  final String carId;
+  final double latitude;
+  final double longitude;
+  final double? heading;
+
+  const NearbyCar({
+    required this.carId,
+    required this.latitude,
+    required this.longitude,
+    this.heading,
+  });
+
+  /// Null when the payload has no car id or no usable position.
+  static NearbyCar? tryParse(dynamic data) {
+    if (data is! Map) return null;
+    final id = data['carId'];
+    final lat = _toDouble(data['latitude']);
+    final lng = _toDouble(data['longitude']);
+    if (id is! String || id.isEmpty || lat == null || lng == null) return null;
+    return NearbyCar(
+      carId: id,
+      latitude: lat,
+      longitude: lng,
+      heading: _toDouble(data['heading']),
+    );
+  }
+}
+
+/// A rider's live phone location, sent to their driver until pickup.
+class RiderLocation {
+  final String userId;
+  final String? rideId;
+  final String? firstName;
+  final double latitude;
+  final double longitude;
+
+  const RiderLocation({
+    required this.userId,
+    required this.latitude,
+    required this.longitude,
+    this.rideId,
+    this.firstName,
+  });
+
+  static RiderLocation? tryParse(dynamic data) {
+    if (data is! Map) return null;
+    final userId = data['userId'];
+    final location = data['location'];
+    final lat = location is Map ? _toDouble(location['latitude']) : null;
+    final lng = location is Map ? _toDouble(location['longitude']) : null;
+    if (userId == null || lat == null || lng == null) return null;
+    final name = data['firstName'];
+    return RiderLocation(
+      userId: userId.toString(),
+      rideId: data['rideId']?.toString(),
+      firstName: name is String && name.trim().isNotEmpty ? name.trim() : null,
+      latitude: lat,
+      longitude: lng,
+    );
+  }
 }

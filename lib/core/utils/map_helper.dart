@@ -1,6 +1,17 @@
+import 'package:flutter/services.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import 'package:flutter/material.dart';
+import '../../resources/app_assets.dart';
 import '../../theme/app_colors.dart';
+
+/// The live map icons (spec 0004): the top view car and the rider's person
+/// pin. [isCustom] is false while the image files are not in the app yet, and
+/// the default markers stand in.
+class LiveMapIcon {
+  const LiveMapIcon(this.descriptor, {required this.isCustom});
+  final BitmapDescriptor descriptor;
+  final bool isCustom;
+}
 
 class MapHelper {
   /// Create custom marker for pickup location
@@ -23,22 +34,74 @@ class MapHelper {
     );
   }
 
-  /// Create custom marker for driver
-  static Marker createDriverMarker(
-    LatLng position,
-    String driverId, {
-    String? driverName,
-    double? rotation,
+  static Future<LiveMapIcon>? _carIcon;
+  static Future<LiveMapIcon>? _riderIcon;
+
+  /// The top view car, loaded once. Falls back to the default marker while
+  /// `car_top.png` is missing.
+  static Future<LiveMapIcon> carIcon() => _carIcon ??= _loadIcon(
+    AppAssets.carTopIcon,
+    BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+  );
+
+  /// The rider's person pin, loaded once. Falls back to the default marker
+  /// while `rider_pin.png` is missing.
+  static Future<LiveMapIcon> riderIcon() => _riderIcon ??= _loadIcon(
+    AppAssets.riderPinIcon,
+    BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueViolet),
+  );
+
+  static Future<LiveMapIcon> _loadIcon(
+    String asset,
+    BitmapDescriptor fallback,
+  ) async {
+    try {
+      await rootBundle.load(asset);
+      final icon = await BitmapDescriptor.asset(
+        const ImageConfiguration(size: Size(40, 40)),
+        asset,
+      );
+      return LiveMapIcon(icon, isCustom: true);
+    } catch (_) {
+      return LiveMapIcon(fallback, isCustom: false);
+    }
+  }
+
+  /// A live car: flat on the map, centred, turned to [heading], drawn above
+  /// the pickup and drop off pins. The default stand in marker isn't turned.
+  static Marker createCarMarker(
+    String id,
+    LatLng position, {
+    required double heading,
+    required LiveMapIcon icon,
   }) {
     return Marker(
-      markerId: MarkerId('driver_$driverId'),
+      markerId: MarkerId(id),
       position: position,
-      icon: BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueBlue),
-      rotation: rotation ?? 0.0,
-      infoWindow: InfoWindow(
-        title: driverName ?? 'Driver',
-        snippet: 'On the way',
-      ),
+      icon: icon.descriptor,
+      flat: icon.isCustom,
+      anchor: icon.isCustom ? const Offset(0.5, 0.5) : const Offset(0.5, 1),
+      rotation: icon.isCustom ? heading : 0,
+      zIndexInt: 2,
+      consumeTapEvents: true,
+    );
+  }
+
+  /// A rider's live spot on the driver's map, labelled with their first name
+  /// on a shared trip.
+  static Marker createRiderMarker(
+    String id,
+    LatLng position, {
+    required LiveMapIcon icon,
+    String? label,
+  }) {
+    return Marker(
+      markerId: MarkerId(id),
+      position: position,
+      icon: icon.descriptor,
+      anchor: icon.isCustom ? const Offset(0.5, 0.5) : const Offset(0.5, 1),
+      zIndexInt: 2,
+      infoWindow: label == null ? InfoWindow.noText : InfoWindow(title: label),
     );
   }
 

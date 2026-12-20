@@ -20,6 +20,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/animation/reduce_motion.dart';
 
 /// The four steps of the driver application, in order (spec 0003).
 enum ApplyStep {
@@ -489,7 +490,7 @@ class _ApplyDriverScreenState extends ConsumerState<ApplyDriverScreen>
 
   @override
   Widget build(BuildContext context) {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = prefersLessMotion(context);
     final duration = reduceMotion
         ? Duration.zero
         : const Duration(milliseconds: 220);

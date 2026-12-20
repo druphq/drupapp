@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../provider/ride_notifier.dart';
 import '../../../../core/utils/map_helper.dart';
+import '../widgets/live_driver_car.dart';
 import '../../../../core/utils/location_helper.dart';
 import '../../../../core/widgets/custom_button.dart';
 import '../widgets/driver_vehicle_row.dart';
@@ -20,7 +21,8 @@ class UserTrackingScreen extends ConsumerStatefulWidget {
   ConsumerState<UserTrackingScreen> createState() => _UserTrackingScreenState();
 }
 
-class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
+class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen>
+    with LiveDriverCar {
   GoogleMapController? _mapController;
 
   /// The map's location dot asks for location by itself on iPhone, so it
@@ -38,6 +40,7 @@ class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
   @override
   void initState() {
     super.initState();
+    initLiveDriverCar();
     _checkLocationAllowed();
   }
 
@@ -81,15 +84,8 @@ class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
       markers.add(MapHelper.createPickupMarker(pickupLocation.latLng));
     }
 
-    if (driverLocation != null && driver != null) {
-      markers.add(
-        MapHelper.createDriverMarker(
-          driverLocation.latLng,
-          driver.id,
-          driverName: driver.fullName,
-        ),
-      );
-    }
+    // The driver's car, gliding and turning with each live update (spec 0004).
+    if (liveDriverCarMarker case final car?) markers.add(car);
 
     Set<Polyline> polylines = {};
     if (rideState.routePoints.isNotEmpty) {
@@ -226,6 +222,7 @@ class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen> {
 
   @override
   void dispose() {
+    disposeLiveDriverCar();
     _mapController?.dispose();
     super.dispose();
   }

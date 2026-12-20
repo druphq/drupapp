@@ -6,6 +6,7 @@ import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
+import '../animation/reduce_motion.dart';
 
 /// A short "why we ask" sheet shown right before the phone's own permission
 /// prompt (spec 0005). Returns true when the person taps Allow; Not now,
@@ -16,7 +17,7 @@ Future<bool> showPermissionExplainer(
   required String title,
   required String line,
 }) async {
-  final reduceMotion = MediaQuery.of(context).disableAnimations;
+  final reduceMotion = prefersLessMotion(context);
   final allowed = await showModalBottomSheet<bool>(
     context: context,
     backgroundColor: Colors.transparent,

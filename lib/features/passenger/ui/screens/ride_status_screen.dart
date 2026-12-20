@@ -13,6 +13,7 @@ import '../../provider/ride_notifier.dart';
 import '../../model/rider_trip_status.dart';
 import 'package:drup/utils/util_functions.dart' show formatThousand;
 import '../../../../core/utils/map_helper.dart';
+import '../widgets/live_driver_car.dart';
 import '../../../../core/widgets/custom_button.dart';
 import 'package:drup/theme/map_style.dart';
 import 'package:drup/utils/extension.dart';
@@ -28,7 +29,8 @@ class RideStatusScreen extends ConsumerStatefulWidget {
   ConsumerState<RideStatusScreen> createState() => _RideStatusScreenState();
 }
 
-class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
+class _RideStatusScreenState extends ConsumerState<RideStatusScreen>
+    with LiveDriverCar {
   GoogleMapController? _mapController;
 
   /// True once the ride has been asked for, so "no ride" stops looking like
@@ -50,6 +52,7 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
   @override
   void initState() {
     super.initState();
+    initLiveDriverCar();
     _checkLocationAllowed();
     // Opened from a push, nothing from booking is in memory: load the ride so
     // the map has its pickup, drop-off and (live) driver.
@@ -131,16 +134,8 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
     }
 
     // The driver, moved live by the socket while the ride has one (A46).
-    final driverLocation = rideState.driverLocation;
-    if (driverLocation != null) {
-      markers.add(
-        MapHelper.createDriverMarker(
-          driverLocation.latLng,
-          'live',
-          driverName: 'Your driver',
-        ),
-      );
-    }
+    // The driver's car, gliding and turning with each live update (spec 0004).
+    if (liveDriverCarMarker case final car?) markers.add(car);
 
     Set<Polyline> polylines = {};
     if (rideState.routePoints.isNotEmpty) {
@@ -314,6 +309,7 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen> {
 
   @override
   void dispose() {
+    disposeLiveDriverCar();
     _mapController?.dispose();
     super.dispose();
   }

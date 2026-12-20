@@ -35,7 +35,17 @@ class SocketClient {
   final _connectionController = StreamController<bool>.broadcast();
   final _rideUpdatedController = StreamController<String>.broadcast();
   final _driverLocationController =
-      StreamController<({double latitude, double longitude})>.broadcast();
+      StreamController<
+        ({double latitude, double longitude, double? heading})
+      >.broadcast();
+  final _nearbyCarsController = StreamController<List<NearbyCar>>.broadcast();
+  final _nearbyCarController = StreamController<NearbyCar>.broadcast();
+  final _nearbyCarGoneController = StreamController<String>.broadcast();
+  final _riderLocationController = StreamController<RiderLocation>.broadcast();
+
+  /// Where this rider is watching nearby cars from, or null when not watching.
+  /// Sent again after any reconnect, because the server forgets rooms.
+  ({double latitude, double longitude})? _nearbyWatch;
 
   /// Rides whose live room this phone asked to join; joined again after any
   /// reconnect, because the server forgets rooms when a socket drops.
@@ -69,9 +79,22 @@ class SocketClient {
   /// picked up or delivered). Screens refetch the ride when they see their ID.
   Stream<String> get onRideUpdated => _rideUpdatedController.stream;
 
-  /// The driver's live position on a ride this phone joined.
-  Stream<({double latitude, double longitude})> get onDriverLocation =>
-      _driverLocationController.stream;
+  /// The driver's live position on a ride this phone joined. Heading is in
+  /// degrees from north, or null when the driver's phone didn't send one.
+  Stream<({double latitude, double longitude, double? heading})>
+  get onDriverLocation => _driverLocationController.stream;
+
+  /// The starting list of nearby cars, after [watchNearby] (spec 0004).
+  Stream<List<NearbyCar>> get onNearbyCars => _nearbyCarsController.stream;
+
+  /// One nearby car moved.
+  Stream<NearbyCar> get onNearbyCar => _nearbyCarController.stream;
+
+  /// A nearby car left (its car id).
+  Stream<String> get onNearbyCarGone => _nearbyCarGoneController.stream;
+
+  /// A rider's live location, for the driver heading to pickup.
+  Stream<RiderLocation> get onRiderLocation => _riderLocationController.stream;
 
   /// Emits `true` / `false` when the socket connects / disconnects.
   Stream<bool> get onConnectionChange => _connectionController.stream;
@@ -154,6 +177,7 @@ class SocketClient {
     _isConnected = false;
     _userType = null;
     _joinedRides.clear();
+    _nearbyWatch = null;
     _connectionController.add(false);
     debugPrint('SocketClient: disconnected');
   }
@@ -173,6 +197,7 @@ class SocketClient {
     _socket!.onConnect((_) {
       _isConnected = true;
       _rejoinRides();
+      _rewatchNearby();
       _connectionController.add(true);
       debugPrint('SocketClient: connected (${_userType?.name})');
     });
@@ -192,6 +217,7 @@ class SocketClient {
     _socket!.onReconnect((_) {
       _isConnected = true;
       _rejoinRides();
+      _rewatchNearby();
       _connectionController.add(true);
       debugPrint('SocketClient: reconnected');
     });
@@ -220,18 +246,68 @@ class SocketClient {
     }
   }
 
+  /// Start (or move) receiving nearby cars around this rider (spec 0004).
+  void watchNearby(double latitude, double longitude) {
+    _nearbyWatch = (latitude: latitude, longitude: longitude);
+    if (_isConnected) {
+      _socket?.emit(SocketEvents.nearbyWatch, {
+        'latitude': latitude,
+        'longitude': longitude,
+      });
+    }
+  }
+
+  /// Stop receiving nearby cars.
+  void unwatchNearby() {
+    if (_nearbyWatch == null) return;
+    _nearbyWatch = null;
+    if (_isConnected) _socket?.emit(SocketEvents.nearbyUnwatch);
+  }
+
+  void _rewatchNearby() {
+    final at = _nearbyWatch;
+    if (at == null) return;
+    _socket?.emit(SocketEvents.nearbyWatch, {
+      'latitude': at.latitude,
+      'longitude': at.longitude,
+    });
+  }
+
   // ── Business event listeners ───────────────────────────────
   void _registerEventListeners() {
     _socket!.on('driver:location', (data) {
       final location = data is Map ? data['location'] : null;
       final lat = location is Map ? location['latitude'] : null;
       final lng = location is Map ? location['longitude'] : null;
+      final heading = location is Map ? location['heading'] : null;
       if (lat is num && lng is num) {
         _driverLocationController.add((
           latitude: lat.toDouble(),
           longitude: lng.toDouble(),
+          heading: heading is num ? heading.toDouble() : null,
         ));
       }
+    });
+
+    // Live maps (spec 0004)
+    _socket!.on(SocketEvents.nearbyCars, (data) {
+      final list = data is Map ? data['cars'] : null;
+      if (list is! List) return;
+      _nearbyCarsController.add([
+        for (final item in list) ?NearbyCar.tryParse(item),
+      ]);
+    });
+    _socket!.on(SocketEvents.nearbyCar, (data) {
+      final car = NearbyCar.tryParse(data);
+      if (car != null) _nearbyCarController.add(car);
+    });
+    _socket!.on(SocketEvents.nearbyCarGone, (data) {
+      final id = data is Map ? data['carId'] : null;
+      if (id is String) _nearbyCarGoneController.add(id);
+    });
+    _socket!.on(SocketEvents.userLocation, (data) {
+      final location = RiderLocation.tryParse(data);
+      if (location != null) _riderLocationController.add(location);
     });
 
     for (final event in const [

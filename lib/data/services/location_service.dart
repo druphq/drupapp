@@ -103,6 +103,25 @@ class LocationService {
     return await Geolocator.openAppSettings();
   }
 
+  /// Just the phone's coordinates, with no address lookup: cheap enough to
+  /// call every few seconds. Never asks for permission; null without it, with
+  /// location services off, or when no fix comes.
+  Future<LocationModel?> currentCoordinates() async {
+    try {
+      if (!await hasPermission()) return null;
+      if (!await Geolocator.isLocationServiceEnabled()) return null;
+      final position = await _currentOrLastKnownPosition();
+      if (position == null) return null;
+      return LocationModel(
+        latitude: position.latitude,
+        longitude: position.longitude,
+      );
+    } catch (e) {
+      debugPrint('Error getting coordinates: $e');
+      return null;
+    }
+  }
+
   /// Get current location. Never asks for permission itself: without it,
   /// returns null, and the screen shows its own explainer first (spec 0005).
   Future<LocationModel?> getCurrentLocation() async {

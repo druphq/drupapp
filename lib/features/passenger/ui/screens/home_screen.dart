@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/ads/ui/ad_actions.dart';
 import 'package:drup/features/passenger/ui/widgets/location_dot_widget.dart';
@@ -14,8 +16,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
+import '../../provider/nearby_cars_notifier.dart';
 import '../../provider/user_notifier.dart';
 import '../../provider/ride_notifier.dart';
+import '../../../../core/utils/car_motion.dart';
+import '../../../../network/socket_models.dart';
 import '../../model/location_model.dart';
 import '../../../../core/constants/constants.dart';
 import '../../../../core/utils/map_helper.dart';
@@ -23,6 +28,7 @@ import '../../../../di/providers.dart';
 import '../../../../data/services/location_service.dart';
 import 'package:drup/theme/map_style.dart';
 import 'package:drup/utils/extension.dart';
+import '../../../../core/animation/reduce_motion.dart';
 
 class HomeScreen extends ConsumerStatefulWidget {
   const HomeScreen({super.key});
@@ -72,6 +78,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// The Getting started card (spec 0004); off until the flag is read.
   bool _showTips = false;
 
+  // ── Nearby cars (spec 0004) ──
+  ProviderSubscription<List<NearbyCar>>? _nearbySub;
+  late final CarMotion _carMotion = CarMotion(onTick: _rebuildCarMarkers);
+  LiveMapIcon? _carIcon;
+  Set<Marker> _carMarkers = {};
+
+  /// Watch only while the app is in front and home is the top screen (AC-8).
+  bool _appInFront = true;
+  bool _homeOnTop = true;
+
+  /// Reads the phone's GPS for the nearby cars while watching, so a rider who
+  /// moves 500 m gets the cars around their new spot.
+  Timer? _nearbyGpsTimer;
+
   bool get _showCenterPin {
     final rideState = ref.read(rideNotifierProvider);
     return rideState.pickupLocation == null &&
@@ -104,6 +124,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _rideSub = ref.listenManual<RideState>(rideNotifierProvider, (prev, next) {
       _updateMapOverlays(next, allowCameraUpdate: true);
       _onRideStateChanged(prev, next);
+    });
+
+    MapHelper.carIcon().then((icon) {
+      if (!mounted) return;
+      _carIcon = icon;
+      _rebuildCarMarkers();
+    });
+    _nearbySub = ref.listenManual<List<NearbyCar>>(nearbyCarsProvider, (
+      _,
+      cars,
+    ) {
+      _carMotion.retainOnly({for (final c in cars) c.carId});
+      for (final car in cars) {
+        _carMotion.moveTo(
+          car.carId,
+          LatLng(car.latitude, car.longitude),
+          heading: car.heading,
+        );
+      }
     });
 
     _userSub = ref.listenManual<UserState>(userNotifierProvider, (prev, next) {
@@ -211,6 +250,60 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (state == AppLifecycleState.resumed && _banner != _LocationBanner.none) {
       _refreshLocationState();
     }
+    // Nearby cars stop while the app is away (AC-8).
+    if (state == AppLifecycleState.resumed) {
+      _appInFront = true;
+    } else if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.detached) {
+      _appInFront = false;
+    }
+    _syncNearbyWatch();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // Another screen pushed over home pauses the nearby cars (AC-8).
+    _homeOnTop = ModalRoute.isCurrentOf(context) ?? true;
+    _carMotion.reduceMotion = prefersLessMotion(context);
+    _syncNearbyWatch();
+  }
+
+  bool get _shouldWatchNearby => mounted && _appInFront && _homeOnTop;
+
+  /// Watch nearby cars around the rider's phone GPS (not the map's centre
+  /// pin) while home is in view, else stop. No location permission: no cars.
+  Future<void> _syncNearbyWatch() async {
+    if (!_shouldWatchNearby) {
+      _nearbyGpsTimer?.cancel();
+      _nearbyGpsTimer = null;
+      ref.read(nearbyCarsProvider.notifier).stop();
+      return;
+    }
+    _nearbyGpsTimer ??= Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _syncNearbyWatch(),
+    );
+    final here = await ref.read(locationServiceProvider).currentCoordinates();
+    if (here == null || !_shouldWatchNearby) return;
+    ref.read(nearbyCarsProvider.notifier).start(here.latLng);
+  }
+
+  void _rebuildCarMarkers() {
+    final icon = _carIcon;
+    if (!mounted || icon == null) return;
+    setState(() {
+      _carMarkers = {
+        for (final id in _carMotion.ids)
+          MapHelper.createCarMarker(
+            'car_$id',
+            _carMotion.positionOf(id)!,
+            heading: _carMotion.headingOf(id),
+            icon: icon,
+          ),
+      };
+    });
   }
 
   /// The banner's button, tapped by the person. While the phone can still
@@ -251,6 +344,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   Future<void> _fetchCurrentLocation() async {
     await ref.read(userNotifierProvider.notifier).updateUserLocation();
+    // Location is allowed now: start the nearby cars (spec 0004).
+    unawaited(_syncNearbyWatch());
     final userState = ref.read(userNotifierProvider);
 
     if (userState.currentLocation != null) {
@@ -571,7 +666,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       const LatLng(37.7749, -122.4194),
                   zoom: AppConstants.defaultCameraZoom,
                 ),
-                markers: markers,
+                markers: {...markers, ..._carMarkers},
                 polylines: polylines,
                 myLocationEnabled: _locationAllowed,
                 myLocationButtonEnabled: false,
@@ -895,6 +990,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     _pinAnimController.dispose();
     _rideSub?.close();
     _userSub?.close();
+    _nearbyGpsTimer?.cancel();
+    _nearbySub?.close();
+    _carMotion.dispose();
     _mapController?.dispose();
     super.dispose();
   }
@@ -965,7 +1063,7 @@ class _HomeRevealState extends State<_HomeReveal>
   void didUpdateWidget(_HomeReveal old) {
     super.didUpdateWidget(old);
     if (old.visible == widget.visible) return;
-    if (MediaQuery.of(context).disableAnimations) {
+    if (prefersLessMotion(context)) {
       _c.value = widget.visible ? 1 : 0;
     } else if (widget.visible) {
       _c.forward();

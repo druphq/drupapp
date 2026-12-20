@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'reduce_motion.dart';
 
 /// Fades a child in while it rises a few pixels, once, when first built.
 ///
@@ -46,7 +47,7 @@ class _FadeRiseState extends State<FadeRise>
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    if (MediaQuery.of(context).disableAnimations) {
+    if (prefersLessMotion(context)) {
       _controller.value = 1;
     } else {
       _controller.forward();
@@ -96,7 +97,7 @@ class _PressScaleState extends State<PressScale> {
 
   @override
   Widget build(BuildContext context) {
-    final animate = widget.enabled && !MediaQuery.of(context).disableAnimations;
+    final animate = widget.enabled && !prefersLessMotion(context);
     return Listener(
       onPointerDown: animate ? (_) => _set(true) : null,
       onPointerUp: (_) => _set(false),

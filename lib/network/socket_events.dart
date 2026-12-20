@@ -26,4 +26,26 @@ class SocketEvents {
 
   /// Passenger receives – package has been delivered
   static const String deliveryCompleted = 'delivery:completed';
+
+  // ── Live maps (spec 0004) ───────────────────────────────────
+  /// Rider sends – start (or move) watching nearby cars
+  static const String nearbyWatch = 'nearby:watch';
+
+  /// Rider sends – stop watching nearby cars
+  static const String nearbyUnwatch = 'nearby:unwatch';
+
+  /// Rider receives – the starting list of nearby cars
+  static const String nearbyCars = 'nearby:cars';
+
+  /// Rider receives – one nearby car moved
+  static const String nearbyCar = 'nearby:car';
+
+  /// Rider receives – a nearby car left
+  static const String nearbyCarGone = 'nearby:car:gone';
+
+  /// Rider sends – their live location to their driver, until pickup
+  static const String userLocationUpdate = 'user:location:update';
+
+  /// Driver receives – a rider's live location
+  static const String userLocation = 'user:location';
 }

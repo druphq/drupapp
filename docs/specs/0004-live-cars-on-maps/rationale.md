@@ -53,4 +53,26 @@ Option 2 gives the live feel the engineer chose without paying for it on every u
 
 Privacy shaped the payload. A daily rotating anonymous car id lets the app animate the same car smoothly within a day while making it impossible to follow one driver across days or link a car to a name. The rider's live location reuses the relay that already exists, but the server now also checks the ride status so a buggy or modified app can't keep sharing after pickup.
 
+The location goes to the driver's own room, not the ride room. The first version of this spec relayed it to the ride room, as the existing relay did, but on a shared trip every passenger joins that room, so each would see the others' live spots. That breaks AC-6 ("only to the driver"). Sending to `driver:<ride.driver>`, a room each driver socket joins on connect, keeps it to one recipient with no new room. Because the driver room is no longer scoped to one ride, the payload carries `rideId`, and the driver app keeps only spots from its active trip or that trip's joiner rides. (Updated 2026-12-20, found during the build.)
+
 The one real risk is the move to more than one server: rooms are per process without a shared adapter. drup-api runs on one server today, so the spec records this as a follow up rather than adding Redis now for a problem that does not exist yet.
+
+## Update 2026-12-20: when a ride counts as happening now
+
+`/check verify` found two gaps in how the spec used ride status. Every booking the app makes is saved as scheduled (`isScheduled: true`), so the original rule "accepting a ride now hides the car, accepting one for later does not" never hid anyone: a driver heading to a pickup in 6 minutes still showed as a free car. And "share while `matched`" meant a ride matched for tomorrow would send the rider's live spot to that driver all day whenever the app was open.
+
+### Options considered
+
+For hiding the car after an accept:
+- **Due within 1 hour (chosen).** Reuses `CURRENT_RIDE_WINDOW_MS`, the rule drup-api already uses to call a driver busy and to pick a rider's current ride. A car on the map then means a driver who could take a ride now.
+- **Due within 30 minutes.** Shows a little more supply, but some shown cars would be drivers who can no longer take a new ride.
+- **Only on Arrived or trip start.** Today's behaviour; shows committed drivers as free.
+
+For when the rider's spot is shared:
+- **From 30 minutes before pickup (chosen).** The same 30 minutes as `EARLIEST_ARRIVAL_MINUTES`, the earliest a driver may tap Arrived. It shares the least personal data that still helps the pickup, which is what the Nigeria Data Protection Act's data minimisation asks for.
+- **From 1 hour before pickup.** One number everywhere, but up to an hour of a rider's location shared before it is useful.
+- **From the moment of match.** The original AC-4; for a ride matched days ahead it shares all day.
+
+### Rationale
+
+The two windows answer different questions, so they differ on purpose. Hiding a car is about honesty of supply, so it follows the server's existing busy rule (1 hour): a car the rider sees should be a car they could book. Sharing a rider's location is about privacy, so it uses the shortest window that still helps the driver find the rider (30 minutes, when the driver may first arrive). The rider's current ride is restored after a relaunch using the 1 hour rule, the same one the server uses for the active ride, and the 30 minute check then decides whether anything is sent. The server enforces the 30 minute gate as well, so a modified app cannot share early.

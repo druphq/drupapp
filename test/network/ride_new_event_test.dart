@@ -40,6 +40,40 @@ void main() {
     expect(event.fare.totalFare, 4200);
     expect(event.estimatedDistance, 21500);
   });
+
+  test('keeps the time, package and rider the request sheet shows', () {
+    final event = parse(
+      _rideNew.replaceFirst('"rideType": "individual"', '''
+        "rideType": "delivery",
+        "isScheduled": true,
+        "scheduledTime": "2026-12-20T15:30:00.000Z",
+        "paymentMethod": "card",
+        "createdAt": "2026-12-20T12:00:00.000Z",
+        "package": {"description": "a box of books", "size": "medium", "fragile": true, "weight": 0},
+        "user": {"_id": "u1", "firstName": "Ada", "lastName": "Obi"}
+      '''),
+    );
+
+    expect(event.isScheduled, isTrue);
+    expect(event.package?.description, 'a box of books');
+    expect(event.package?.fragile, isTrue);
+    // The driver's list stores the event as this map, the same shape the poll gives.
+    expect(event.toJson(), containsPair('scheduledTime', '2026-12-20T15:30:00.000Z'));
+    expect(event.toJson(), containsPair('paymentMethod', 'card'));
+    expect(event.toJson(), containsPair('createdAt', '2026-12-20T12:00:00.000Z'));
+    expect(event.toJson()['user'], containsPair('firstName', 'Ada'));
+  });
+
+  test('a package with no size still reads', () {
+    final event = parse(
+      _rideNew.replaceFirst(
+        '"rideType": "individual"',
+        '"rideType": "delivery", "package": {"description": "keys"}',
+      ),
+    );
+
+    expect(event.package?.size, 'small');
+  });
 }
 
 const _rideNew = '''

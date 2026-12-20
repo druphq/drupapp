@@ -838,6 +838,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         'isScheduled': event.isScheduled,
         'status': 'confirmed',
         if (event.package != null) 'package': event.package!.toJson(),
+        if (event.scheduledTime != null) 'scheduledTime': event.scheduledTime,
+        if (event.paymentMethod != null) 'paymentMethod': event.paymentMethod,
+        if (event.createdAt != null) 'createdAt': event.createdAt,
+        if (event.user != null) 'user': event.user,
       };
 
       // Avoid duplicates by rideId

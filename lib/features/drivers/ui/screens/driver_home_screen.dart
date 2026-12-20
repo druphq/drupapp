@@ -27,11 +27,14 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../provider/driver_notifier.dart';
+import '../../model/rider_pins.dart';
+import '../../../../network/socket_models.dart';
 import '../../../passenger/model/location_model.dart';
 import '../../../../core/utils/map_helper.dart';
 import '../../../../data/services/location_service.dart';
 import '../../../../di/providers.dart';
 import 'package:drup/theme/map_style.dart';
+import '../../../../core/animation/reduce_motion.dart';
 
 /// The waiting card carries an ad only while the driver is online with
 /// nothing waiting, accepted or under way, and drops it the moment a request
@@ -58,6 +61,12 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   /// reject push that arrived in the background never reaches [onMessage]
   /// (spec 0005, AC-4).
   AppLifecycleListener? _lifecycle;
+
+  // ── The rider's live spot on the way to pickup (spec 0004) ──
+  final _riderPins = RiderPins();
+  StreamSubscription<RiderLocation>? _riderLocationSub;
+  Timer? _riderPinsTimer;
+  LiveMapIcon? _riderIcon;
 
   /// The map's location dot asks for location by itself on iPhone, so it
   /// stays off until permission is granted (spec 0005).
@@ -106,6 +115,24 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         if (mounted) ref.read(identityNotifierProvider.notifier).refresh();
       },
     );
+
+    MapHelper.riderIcon().then((icon) {
+      if (mounted) setState(() => _riderIcon = icon);
+    });
+    _riderLocationSub = ref.read(socketClientProvider).onRiderLocation.listen((
+      location,
+    ) {
+      _riderPins.add(location);
+      if (mounted) setState(() {});
+    });
+    // A spot older than 60 seconds gives way to the pickup point (AC-5).
+    _riderPinsTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      if (!mounted) return;
+      final ride = ref.read(driverNotifierProvider).activeRide;
+      if (RiderPins.waitingStatuses.contains(ride?['status']?.toString())) {
+        setState(() {});
+      }
+    });
 
     // Load custom location icon
     BitmapDescriptor.asset(
@@ -210,7 +237,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
 
   /// Asks for a bank account before going online; the driver stays offline.
   void _showPayoutFirstSheet() {
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = prefersLessMotion(context);
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
@@ -555,7 +582,16 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   // Helpers
   // ---------------------------------------------------------------------------
 
-  Set<Marker> _buildMarkers(DriverState driverState) {
+  /// The rider's live spot(s), or the pickup point when none (spec 0004).
+  RiderPinsView _riderPinsView(Map<String, dynamic>? ride) {
+    final pickup = ride?['pickup'];
+    return _riderPins.viewFor(
+      ride,
+      pickup is Map<String, dynamic> ? _extractCoords(pickup) : null,
+    );
+  }
+
+  Set<Marker> _buildMarkers(DriverState driverState, RiderPinsView riders) {
     final markers = <Marker>{};
 
     // Driver location
@@ -578,6 +614,19 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     final active = driverState.activeRide;
     if (active != null) {
       _addRideMarkers(markers, active, prefix: 'active');
+      final icon = _riderIcon;
+      if (icon != null) {
+        for (final pin in riders.pins) {
+          markers.add(
+            MapHelper.createRiderMarker(
+              pin.id,
+              pin.position,
+              icon: icon,
+              label: pin.label,
+            ),
+          );
+        }
+      }
     } else {
       // Nearby ride pickup markers
       for (final ride in driverState.nearbyRides) {
@@ -689,7 +738,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     if (!_hasCenteredOnDriver && loc != null) {
       _animateToDriverLocation();
     }
-    final markers = _buildMarkers(driverState);
+    final riders = _riderPinsView(activeRide);
+    final markers = _buildMarkers(driverState, riders);
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -731,28 +781,26 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 onRingStop: PushNotifications.stopRing,
               ),
 
-            // ── My-location FAB ──
-            // While the waiting card may carry an ad, it rides on top of the
-            // card instead, so a banner growing the card never covers it.
-            if (!showWaitingAd)
-              Positioned(
-                right: 16,
-                bottom: (activeRide != null ? 240 : 100) + bannerLift,
-                child: _buildMyLocationFab(loc),
-              ),
-
-            // ── Accepted-rides FAB (only when we have queued rides) ──
-            if (isOnline && activeRide == null && acceptedRides.isNotEmpty)
-              Positioned(
-                right: 16,
-                bottom: 160 + bannerLift,
-                child: _buildAcceptedRidesFab(acceptedRides),
-              ),
-
             // ── Bottom content ──
             // No vehicle type on record: no ride can match, say how to fix it
             // (spec 0002, AC-8).
+            // The pickup point chip and the map buttons ride in the same column
+            // as the banner and card, so a taller banner or card never covers
+            // them (spec 0004, AC-5).
             _withIdentityBanner(
+              above: _buildAboveCard(
+                showPickupChip: riders.showingPickupPoint,
+                fabs: [
+                  // Queued rides for later (only while waiting).
+                  if (isOnline &&
+                      activeRide == null &&
+                      acceptedRides.isNotEmpty)
+                    _buildAcceptedRidesFab(acceptedRides),
+                  // While the waiting card may carry an ad, the location
+                  // button rides on that card instead.
+                  if (!showWaitingAd) _buildMyLocationFab(loc),
+                ],
+              ),
               driverState.driver != null &&
                       (driverState.driver!.vehicle?.type ?? '').isEmpty
                   ? _buildNoVehicleTypeCard()
@@ -968,7 +1016,43 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   ///
   /// A card that is not a [Positioned] (say, one wrapped in another widget)
   /// would lose the banner, so debug builds stop here to make that loud.
-  Widget _withIdentityBanner(Widget card) {
+  /// The row that sits just above the banner and card: the "Showing pickup
+  /// point" chip on the left, the map buttons stacked on the right.
+  Widget? _buildAboveCard({
+    required bool showPickupChip,
+    required List<Widget> fabs,
+  }) {
+    if (!showPickupChip && fabs.isEmpty) return null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Expanded(
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: showPickupChip ? const _PickupPointChip() : null,
+            ),
+          ),
+          Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (i, fab) in fabs.indexed) ...[
+                if (i > 0) const SizedBox(height: 12),
+                fab,
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  ///
+  /// [above] sits on top of the banner, moving with it and the card. A card
+  /// placed flush to the screen edge keeps its own 16 margin inside, so
+  /// [above] gets the same inset to line up with it.
+  Widget _withIdentityBanner(Widget card, {Widget? above}) {
     assert(
       card is Positioned,
       'Bottom cards must be a Positioned for the BVN or NIN banner to show.',
@@ -982,6 +1066,13 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (above != null)
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: (card.left ?? 0) == 0 ? 16 : 0,
+              ),
+              child: above,
+            ),
           const IdentityBanner(bottomGap: 8),
           MediaQuery.removePadding(
             context: context,
@@ -1535,9 +1626,44 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   @override
   void dispose() {
     _lifecycle?.dispose();
+    _riderLocationSub?.cancel();
+    _riderPinsTimer?.cancel();
     _identityPushes?.cancel();
     _mapController?.dispose();
     super.dispose();
+  }
+}
+
+/// "Showing pickup point": the rider's live spot isn't coming in, so the
+/// person pin marks the booked pickup instead (spec 0004, AC-5).
+class _PickupPointChip extends StatelessWidget {
+  const _PickupPointChip();
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.surface,
+      elevation: 3,
+      shadowColor: scheme.shadow.withValues(alpha: 0.3),
+      shape: const StadiumBorder(),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.person_pin_circle, size: 20, color: scheme.primary),
+            const SizedBox(width: 8),
+            Text(
+              'Showing pickup point',
+              style: Theme.of(
+                context,
+              ).textTheme.bodyLarge?.copyWith(color: scheme.onSurface),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

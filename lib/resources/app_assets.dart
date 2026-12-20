@@ -7,6 +7,11 @@ class AppAssets {
   static const textBg = AssetImage('assets/others/text_bg.png');
 
   // icons
+  /// Top view car for live cars on the maps (spec 0004). Add 1x, 2.0x and
+  /// 3.0x versions; until they exist the maps use the default markers.
+  static const carTopIcon = 'assets/icons/car_top.png';
+  /// Person pin for the rider on the driver's map (spec 0004).
+  static const riderPinIcon = 'assets/icons/rider_pin.png';
   static const historyIcon = 'assets/icons/history.png';
   static const deleteIcon = 'assets/icons/delete.png';
   static const exitIcon = 'assets/icons/exit.png';

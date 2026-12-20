@@ -138,11 +138,10 @@ class _DrupAppState extends ConsumerState<DrupApp> {
 
     // Switching looks fades over 200 ms, or is instant when the phone asks
     // for reduced motion (AC-5).
-    final reduceMotion = WidgetsBinding
-        .instance
-        .platformDispatcher
-        .accessibilityFeatures
-        .disableAnimations;
+    // iOS Reduce Motion arrives as reduceMotion, Android's as disableAnimations.
+    final features =
+        WidgetsBinding.instance.platformDispatcher.accessibilityFeatures;
+    final reduceMotion = features.disableAnimations || features.reduceMotion;
 
     return MaterialApp.router(
       title: 'Drup',

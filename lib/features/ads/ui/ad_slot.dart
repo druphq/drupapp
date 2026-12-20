@@ -11,6 +11,7 @@ import '../model/ad.dart';
 import '../provider/ad_events.dart';
 import '../provider/ads_notifier.dart';
 import 'ad_actions.dart';
+import '../../../core/animation/reduce_motion.dart';
 
 /// One ad slot (spec 0010): a slim 3:1 banner, a carousel of them, or
 /// nothing at all.
@@ -132,7 +133,7 @@ class _AdSlotState extends ConsumerState<AdSlot> {
       setState(() => _ads = _onScreen ? _pickAll(next) : const []);
     });
     // Ads can't be closed: a slot shows its ads for as long as there are any.
-    final reduceMotion = MediaQuery.of(context).disableAnimations;
+    final reduceMotion = prefersLessMotion(context);
 
     final Widget content;
     if (_ads.isEmpty) {

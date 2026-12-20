@@ -1232,6 +1232,44 @@ class RideNotifier extends StateNotifier<RideState> {
     }
   }
 
+  /// Pick the rider's current ride back up when the app starts, quietly (no
+  /// loading state, no error). Otherwise a rider who reopens the app while
+  /// their driver is on the way would stop sharing their spot (spec 0004,
+  /// AC-4). A ride booked in the meantime wins. Only a ride happening now
+  /// comes back: `/rides/active` also lists upcoming rides, and a ride matched
+  /// for tomorrow must not share the rider's spot today.
+  Future<void> restoreActiveRide() async {
+    if (state.bookedRide != null) return;
+    try {
+      final response = await _repository.getActiveRideFromApi();
+      final ride = response.data?.ride;
+      if (response.success &&
+          ride != null &&
+          _isHappeningNow(ride) &&
+          state.bookedRide == null) {
+        state = state.copyWith(bookedRide: ride);
+      }
+    } catch (_) {
+      // No ride restored; the next live update will bring it in.
+    }
+  }
+
+  /// Same rule as the server's current ride: on the way or under way, or
+  /// matched and due within the hour.
+  static bool _isHappeningNow(BookedRide ride) {
+    switch (ride.status) {
+      case 'driver_arriving':
+      case 'in_progress':
+        return true;
+      case 'matched':
+        final at = ride.scheduledTime;
+        return at == null ||
+            !at.isAfter(DateTime.now().add(const Duration(hours: 1)));
+      default:
+        return false;
+    }
+  }
+
   /// Move the driver marker to a live position from the socket.
   void updateDriverLocation(double latitude, double longitude) {
     state = state.copyWith(

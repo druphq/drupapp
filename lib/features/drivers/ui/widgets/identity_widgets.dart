@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
+import '../../../../core/animation/reduce_motion.dart';
 
 /// Opens the BVN or NIN form, then reloads the status when the driver is back.
 /// With [closeFirst] it closes the sheet or dialog [context] belongs to before
@@ -148,7 +149,7 @@ class IdentityBanner extends ConsumerWidget {
 
     return AnimatedSwitcher(
       // Honour the phone's reduce motion setting.
-      duration: MediaQuery.disableAnimationsOf(context)
+      duration: prefersLessMotion(context)
           ? Duration.zero
           : const Duration(milliseconds: 200),
       switchInCurve: Curves.easeOut,
