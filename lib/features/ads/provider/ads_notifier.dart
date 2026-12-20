@@ -11,12 +11,7 @@ import 'ad_events.dart';
 
 /// The ads this app session holds, and whose session fetched them.
 class AdsState {
-  const AdsState({
-    this.ads = const [],
-    this.ownerId,
-    this.fetchedAt,
-    this.closed = const {},
-  });
+  const AdsState({this.ads = const [], this.ownerId, this.fetchedAt});
 
   /// The live ads from the last fetch, highest priority first.
   final List<Ad> ads;
@@ -26,10 +21,6 @@ class AdsState {
 
   /// When the last fetch finished, for the 15 minute refetch rule.
   final DateTime? fetchedAt;
-
-  /// Slots the person closed this app session (spec 0010, AC-13). Survives
-  /// refetches and mode switches; only sign out or a new launch clears it.
-  final Set<String> closed;
 
   /// The ads [placement] may show at [now]: in that slot and not ended
   /// (spec 0010, AC-17).
@@ -44,17 +35,12 @@ class AdsState {
   /// True when [ad] is still in this cache (a refetch may have dropped it).
   bool holds(Ad ad) => ads.any((a) => a.id == ad.id);
 
-  AdsState copyWith({
-    List<Ad>? ads,
-    String? ownerId,
-    DateTime? fetchedAt,
-    Set<String>? closed,
-  }) => AdsState(
-    ads: ads ?? this.ads,
-    ownerId: ownerId ?? this.ownerId,
-    fetchedAt: fetchedAt ?? this.fetchedAt,
-    closed: closed ?? this.closed,
-  );
+  AdsState copyWith({List<Ad>? ads, String? ownerId, DateTime? fetchedAt}) =>
+      AdsState(
+        ads: ads ?? this.ads,
+        ownerId: ownerId ?? this.ownerId,
+        fetchedAt: fetchedAt ?? this.fetchedAt,
+      );
 }
 
 /// Picks one of [ads] at random, each as likely as its priority (1 to 10), so
@@ -193,22 +179,16 @@ class AdsNotifier extends StateNotifier<AdsState> {
   /// After a successful switch to [activeRole] (the stored mode the server
   /// returned): when it differs from the mode the ads were fetched in, drop
   /// the old mode's ads at once, so a rider ad never shows in driver mode,
-  /// then fetch with the new mode's token. Closed slots stay closed.
+  /// then fetch with the new mode's token.
   void onModeSwitched(String? activeRole) {
     if (!mounted || _signedInId == null) return;
     if (activeRole != null && activeRole == _fetchedRole) return;
     _generation++;
-    state = AdsState(closed: state.closed);
+    state = const AdsState();
     refresh();
   }
 
-  /// Hide [placement] until the app is next opened (spec 0010, AC-13).
-  void close(String placement) {
-    if (!mounted || state.closed.contains(placement)) return;
-    state = state.copyWith(closed: {...state.closed, placement});
-  }
-
-  /// Forget every ad, every closed slot and every uncounted view or tap
+  /// Forget every ad and every uncounted view or tap
   /// (sign out, account deleted).
   void clear() {
     if (!mounted) return;

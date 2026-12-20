@@ -10,7 +10,6 @@ import '../model/ad.dart';
 import '../provider/ad_events.dart';
 import '../provider/ads_notifier.dart';
 import 'ad_actions.dart';
-import 'package:drup/theme/fixed_colors.dart';
 
 /// One ad slot (spec 0010): a slim 3:1 banner, or nothing at all.
 ///
@@ -19,8 +18,8 @@ import 'package:drup/theme/fixed_colors.dart';
 /// that ad until it is hidden again, even if the ad ends meanwhile (AC-12,
 /// AC-17). It takes no space until its banner image has loaded, and stays
 /// collapsed when there is no live ad, ads are off, the app is offline, the
-/// fetch failed, the image fails to load, or the person closed it (AC-13,
-/// AC-16). It never shows a box, spinner or error, and never delays the
+/// fetch failed, or the image fails to load (AC-16). People can't close an
+/// ad. It never shows a box, spinner or error, and never delays the
 /// screen around it. Images are cached on the phone (AC-19).
 class AdSlot extends ConsumerStatefulWidget {
   const AdSlot({
@@ -95,10 +94,8 @@ class _AdSlotState extends ConsumerState<AdSlot> {
             : null;
       });
     });
-    final closed = ref.watch(
-      adsProvider.select((s) => s.closed.contains(widget.placement)),
-    );
-    final ad = closed ? null : _ad;
+    // Ads can't be closed: a slot shows its ad for as long as there is one.
+    final ad = _ad;
 
     final content = ad == null
         ? const SizedBox(width: double.infinity)
@@ -131,8 +128,6 @@ class _AdSlotState extends ConsumerState<AdSlot> {
                 ref.read(adEventsProvider).view(ad.id, widget.placement);
               }
             },
-            onClose: () =>
-                ref.read(adsProvider.notifier).close(widget.placement),
           );
 
     // Inside a dialog (which sizes itself to its content's natural width) the
@@ -173,7 +168,6 @@ class _Banner extends StatelessWidget {
     required this.tappable,
     required this.padding,
     required this.onTap,
-    required this.onClose,
     required this.onPainted,
   });
 
@@ -182,7 +176,6 @@ class _Banner extends StatelessWidget {
   final bool tappable;
   final EdgeInsets padding;
   final VoidCallback onTap;
-  final VoidCallback onClose;
 
   /// Runs after a frame with the banner image painted.
   final VoidCallback onPainted;
@@ -223,13 +216,6 @@ class _Banner extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Its own 44 point touch area, on top of the banner, so a
-                  // close never counts as a tap on the ad.
-                  Positioned(
-                    top: 0,
-                    right: 0,
-                    child: _CloseButton(onPressed: onClose),
-                  ),
                 ],
               ),
             ),
@@ -256,42 +242,4 @@ class _RenderNoIntrinsicWidth extends RenderProxyBox {
 
   @override
   double computeMaxIntrinsicWidth(double height) => 0;
-}
-
-class _CloseButton extends StatelessWidget {
-  const _CloseButton({required this.onPressed});
-
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    // Its own node, so a parent that merges its children (an empty state
-    // read as one item) never swallows it (spec 0010, AC-13).
-    return Semantics(
-      container: true,
-      button: true,
-      label: 'Close ad',
-      onTap: onPressed,
-      child: ExcludeSemantics(
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onPressed,
-          child: SizedBox.square(
-            dimension: 44,
-            child: Center(
-              child: Container(
-                width: 28,
-                height: 28,
-                decoration: BoxDecoration(
-                  color: FixedColors.white.withValues(alpha: 0.85),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.close, size: 24, color: FixedColors.ink),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
 }

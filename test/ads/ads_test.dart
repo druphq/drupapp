@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
-import 'dart:ui' show SemanticsFlag;
 
 import 'package:dio/dio.dart';
 import 'package:drup/core/cache/cache_manager.dart';
@@ -513,23 +512,6 @@ void main() {
       }
     });
 
-    test('a closed slot stays closed through a refetch, until sign out '
-        '(AC-13)', () async {
-      final repo = _FakeRepo([_ad('a1')]);
-      final container = containerWith(repo);
-      container.read(adsProvider);
-      auth.set(AsyncData(_user('u1')));
-      await settle();
-
-      container.read(adsProvider.notifier).close(AdPlacement.home);
-      await container.read(adsProvider.notifier).refresh();
-      expect(container.read(adsProvider).closed, {AdPlacement.home});
-
-      auth.set(const AsyncData(null));
-      await settle();
-      expect(container.read(adsProvider).closed, isEmpty);
-    });
-
     test('a mode switch clears the old ads at once and drops an answer '
         'fetched with the old token (AC-10)', () async {
       final repo = _HeldRepo();
@@ -766,7 +748,7 @@ void main() {
       expect(random.calls, 1);
 
       // A rebuild with the same ads keeps the pick.
-      container.read(adsProvider.notifier).close(AdPlacement.rideComplete);
+      tester.element(find.byType(AdSlot)).markNeedsBuild();
       await tester.pump();
       expect(random.calls, 1);
 
@@ -871,43 +853,13 @@ void main() {
         tester.getSemantics(find.bySemanticsLabel('Ad plain')),
         containsSemantics(label: 'Ad plain', isButton: false),
       );
-      final close = find.bySemanticsLabel('Close ad');
-      expect(close, findsNWidgets(2));
-      final size = tester.getSize(close.first);
-      expect(size.width, greaterThanOrEqualTo(44));
-      expect(size.height, greaterThanOrEqualTo(44));
+      // People can't close an ad.
+      expect(find.bySemanticsLabel('Close ad'), findsNothing);
       semantics.dispose();
     });
 
-    testWidgets('Close ad stays its own button inside a parent that reads as '
-        'one item, like the empty My Rides screen (AC-13)', (tester) async {
-      final semantics = tester.ensureSemantics();
-      final router = _router(
-        (_) => Scaffold(
-          body: Semantics(
-            container: true,
-            child: const Column(
-              children: [
-                Text('No upcoming rides'),
-                AdSlot(placement: AdPlacement.ridesEmpty),
-              ],
-            ),
-          ),
-        ),
-      );
-      await _pumpApp(tester, router, [
-        _ad('pay', placement: AdPlacement.ridesEmpty),
-      ]);
-      await _loadBanner(tester);
-
-      final close = tester.getSemantics(find.bySemanticsLabel('Close ad'));
-      expect(close.label, 'Close ad');
-      expect(close.hasFlag(SemanticsFlag.isButton), isTrue);
-      semantics.dispose();
-    });
-
-    testWidgets('Close ad hides the slot without running the ad, over 200 ms '
-        '(AC-13)', (tester) async {
+    testWidgets('a banner has no close button and stays up, growing in over '
+        '200 ms (AC-13)', (tester) async {
       final router = _router(
         _screenWith(const AdSlot(placement: AdPlacement.home)),
       );
@@ -921,16 +873,15 @@ void main() {
         const Duration(milliseconds: 200),
       );
 
-      await tester.tap(find.byIcon(Icons.close));
+      expect(find.byIcon(Icons.close), findsNothing);
       await tester.pumpAndSettle();
-
-      expect(container.read(adsProvider).closed, {AdPlacement.home});
-      expect(tester.getSize(find.byType(AdSlot)).height, 0);
-      expect(_at(router), '/ride', reason: 'the close never taps the ad');
+      expect(tester.getSize(find.byType(AdSlot)).height, greaterThan(0));
+      expect(container.read(adsProvider).ads, isNotEmpty);
+      expect(_at(router), '/ride');
     });
 
-    testWidgets('collapses at once when the phone asks for reduced motion '
-        '(AC-13)', (tester) async {
+    testWidgets('changes size without animating when the phone asks for '
+        'reduced motion (AC-13)', (tester) async {
       final router = _router(
         _screenWith(const AdSlot(placement: AdPlacement.home)),
       );
@@ -938,9 +889,7 @@ void main() {
       await _loadBanner(tester);
 
       expect(find.byType(AnimatedSize), findsNothing);
-      await tester.tap(find.byIcon(Icons.close));
-      await tester.pump();
-      expect(tester.getSize(find.byType(AdSlot)).height, 0);
+      expect(tester.getSize(find.byType(AdSlot)).height, greaterThan(0));
     });
 
     testWidgets('from the Trip Completed dialog, a screen ad leaves the dialog '
