@@ -1,4 +1,6 @@
 import 'package:drup/resources/app_dimen.dart';
+import 'package:drup/features/passenger/model/delivery_api_models.dart'
+    show packageSizeLabel;
 import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
@@ -625,7 +627,7 @@ class RideDetailSheet extends StatelessWidget {
           if (package['size'] != null) ...[
             const Gap(4),
             Text(
-              'Size: ${package['size']}',
+              'Package: ${packageSizeLabel(package['size'].toString())}',
               style: TextStyles.t2.copyWith(
                 fontSize: 12,
                 color: context.colors.textSecondary,

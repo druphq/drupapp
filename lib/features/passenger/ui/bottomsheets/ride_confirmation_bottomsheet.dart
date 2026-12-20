@@ -1,5 +1,4 @@
 import 'package:drup/core/widgets/custom_shimmer_widget.dart';
-import 'package:drup/features/passenger/model/delivery_api_models.dart';
 import 'package:drup/features/passenger/model/ride_api_models.dart';
 import 'package:drup/features/passenger/ui/widgets/location_map_widget.dart';
 import 'package:drup/resources/app_assets.dart';
@@ -16,7 +15,6 @@ class RideConfirmationBottomSheet extends StatelessWidget {
   final String pickupLocation;
   final String destinationLocation;
   final VehicleEstimate? estimate;
-  final DeliveryEstimate? deliveryEstimate;
   final bool isLoading;
   final VoidCallback? onScheduleRide;
   final VoidCallback? onEditRide;
@@ -26,7 +24,6 @@ class RideConfirmationBottomSheet extends StatelessWidget {
     required this.pickupLocation,
     required this.destinationLocation,
     this.estimate,
-    this.deliveryEstimate,
     this.isLoading = false,
     this.onScheduleRide,
     this.onEditRide,

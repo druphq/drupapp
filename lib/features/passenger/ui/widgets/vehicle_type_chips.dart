@@ -1,7 +1,8 @@
 import 'package:drup/utils/extension.dart';
 import 'package:flutter/material.dart';
 
-/// The rider's vehicle choice above the ride options (spec 0002, AC-1, AC-2).
+/// The rider's vehicle choice above the ride options (spec 0002, AC-1, AC-2),
+/// and the sender's on the delivery sheet, with a price on each (AC-15).
 /// Shows only the types the server prices on this route; one is selected.
 class VehicleTypeChips extends StatelessWidget {
   const VehicleTypeChips({
@@ -10,14 +11,19 @@ class VehicleTypeChips extends StatelessWidget {
     required this.selected,
     required this.onSelected,
     this.enabled = true,
+    this.priceOf,
   });
 
   final List<String> types;
-  final String selected;
+  final String? selected;
   final ValueChanged<String> onSelected;
   final bool enabled;
 
+  /// The price shown on a chip, e.g. "₦1,200"; none when null.
+  final String? Function(String type)? priceOf;
+
   static String label(String type) => switch (type) {
+    'motorcycle' => 'Motorcycle',
     'suv' => 'SUV',
     'van' => 'Van',
     'luxury' => 'Luxury',
@@ -35,9 +41,12 @@ class VehicleTypeChips extends StatelessWidget {
         itemBuilder: (context, index) {
           final type = types[index];
           final isSelected = type == selected;
+          final price = priceOf?.call(type);
           return Center(
             child: ChoiceChip(
-              label: Text(label(type)),
+              label: Text(
+                price == null ? label(type) : '${label(type)}  $price',
+              ),
               selected: isSelected,
               onSelected: enabled && !isSelected
                   ? (_) => onSelected(type)

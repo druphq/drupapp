@@ -1,4 +1,6 @@
 import 'package:drup/resources/app_dimen.dart';
+import 'package:drup/features/passenger/model/delivery_api_models.dart'
+    show packageSizeLabel;
 import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
@@ -185,6 +187,12 @@ class _IncomingRidePopupsState extends State<IncomingRidePopups>
     final dropoffName = (dropoff['name'] ?? dropoff['address'] ?? 'Dropoff')
         .toString();
 
+    // The package size, so a driver knows it fits before accepting (AC-21).
+    final package = ride['package'] is Map ? ride['package'] as Map : null;
+    final packageSize = isDelivery && package?['size'] != null
+        ? packageSizeLabel(package!['size'].toString())
+        : null;
+
     final distance =
         ride['estimatedDistance'] ??
         ride['estimated_distance'] ??
@@ -307,6 +315,20 @@ class _IncomingRidePopupsState extends State<IncomingRidePopups>
                     ),
                   ],
                 ),
+
+                if (packageSize != null) ...[
+                  const Gap(6),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Package: $packageSize',
+                      style: TextStyles.t2.copyWith(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
 
                 const Gap(10),
 

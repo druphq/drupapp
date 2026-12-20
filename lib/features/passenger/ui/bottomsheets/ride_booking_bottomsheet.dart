@@ -91,8 +91,6 @@ class _RideBookingBottomsheetState
         return DeliveryConfirmationBottomSheet(
           pickupLocation: rideState.pickupLocation?.name ?? '',
           destinationLocation: rideState.dropoffLocation?.name ?? '',
-          isLoading: rideState.isLoading,
-          deliveryEstimate: rideState.deliveryEstimate,
           onScheduleRide: widget.onScheduleRide,
           onEditRide: () {
             widget.onEditRide?.call();

@@ -5,24 +5,25 @@ import 'ride_api_models.dart';
 // DELIVERY FARE ESTIMATE MODELS
 // ============================================================================
 
-/// Request model for delivery fare estimate
+/// Request model for delivery fare estimate. With no [vehicleType] the server
+/// prices every vehicle for the sender's chips (spec 0002, AC-16).
 class DeliveryEstimateRequest extends Equatable {
   final RideLocation pickup;
   final RideLocation dropoff;
-  final String vehicleType;
+  final String? vehicleType;
   final String? packageSize;
 
   const DeliveryEstimateRequest({
     required this.pickup,
     required this.dropoff,
-    required this.vehicleType,
+    this.vehicleType,
     this.packageSize,
   });
 
   Map<String, dynamic> toJson() => {
     'pickup': pickup.toJson(),
     'dropoff': dropoff.toJson(),
-    'vehicleType': vehicleType,
+    if (vehicleType != null) 'vehicleType': vehicleType,
     if (packageSize != null) 'packageSize': packageSize,
   };
 
@@ -98,21 +99,26 @@ class DeliveryEstimate extends Equatable {
   final String vehicleType;
   final String packageSize;
 
+  /// An admin pricing rule priced it (not the server's built in rates).
+  final bool pricedByRule;
+
   const DeliveryEstimate({
     required this.estimatedDistance,
     required this.estimatedDuration,
     required this.fare,
     required this.vehicleType,
     required this.packageSize,
+    this.pricedByRule = false,
   });
 
   factory DeliveryEstimate.fromJson(Map<String, dynamic> json) {
     return DeliveryEstimate(
-      estimatedDistance: json['estimatedDistance'] as int? ?? 0,
-      estimatedDuration: json['estimatedDuration'] as int? ?? 0,
+      estimatedDistance: (json['estimatedDistance'] as num?)?.toInt() ?? 0,
+      estimatedDuration: (json['estimatedDuration'] as num?)?.toInt() ?? 0,
       fare: DeliveryFareDetails.fromJson(json['fare'] as Map<String, dynamic>),
       vehicleType: json['vehicleType'] as String? ?? '',
       packageSize: json['packageSize'] as String? ?? 'small',
+      pricedByRule: json['pricedByRule'] as bool? ?? false,
     );
   }
 
@@ -129,25 +135,88 @@ class DeliveryEstimate extends Equatable {
     fare,
     vehicleType,
     packageSize,
+    pricedByRule,
   ];
 }
 
-/// Response for delivery fare estimate
+/// Response for delivery fare estimate: one estimate per vehicle when none
+/// was named, or the single `estimate` an older request gets.
 class DeliveryEstimateResponse extends Equatable {
-  final DeliveryEstimate estimate;
+  final List<DeliveryEstimate> estimates;
 
-  const DeliveryEstimateResponse({required this.estimate});
+  const DeliveryEstimateResponse({required this.estimates});
 
   factory DeliveryEstimateResponse.fromJson(Map<String, dynamic> json) {
+    final list = json['estimates'];
+    final single = json['estimate'];
     return DeliveryEstimateResponse(
-      estimate: DeliveryEstimate.fromJson(
-        json['estimate'] as Map<String, dynamic>,
-      ),
+      estimates: [
+        if (list is List)
+          for (final e in list.whereType<Map<String, dynamic>>())
+            DeliveryEstimate.fromJson(e)
+        else if (single is Map<String, dynamic>)
+          DeliveryEstimate.fromJson(single),
+      ],
     );
   }
 
   @override
-  List<Object?> get props => [estimate];
+  List<Object?> get props => [estimates];
+}
+
+// ============================================================================
+// DELIVERY VEHICLE CHOICE (spec 0002, AC-15 to AC-17)
+// ============================================================================
+
+/// The delivery vehicles in the order the chips show them.
+const deliveryVehicleOrder = ['motorcycle', 'sedan', 'suv', 'van'];
+
+/// Package sizes the server takes, with the words the sender sees.
+const deliveryPackageSizes = {
+  'small': 'Small',
+  'medium': 'Medium',
+  'large': 'Large',
+  'xl': 'Extra large',
+};
+
+/// The words for a package size, e.g. "Extra large" for `xl`.
+String packageSizeLabel(String size) =>
+    deliveryPackageSizes[size] ??
+    (size.isEmpty ? size : '${size[0].toUpperCase()}${size.substring(1)}');
+
+/// A motorcycle carries Small and Medium packages only.
+bool motorcycleCarries(String size) => size == 'small' || size == 'medium';
+
+/// The estimates whose vehicle gets a chip, in chip order: Motorcycle always
+/// (unless the package is too big for it), and Sedan, SUV or Van only when an
+/// admin pricing rule priced it (AC-16).
+List<DeliveryEstimate> offeredDeliveryEstimatesFor(
+  List<DeliveryEstimate> estimates,
+  String size,
+) => [
+  for (final type in deliveryVehicleOrder)
+    ...estimates
+        .where(
+          (e) =>
+              e.vehicleType == type &&
+              (type == 'motorcycle' ? motorcycleCarries(size) : e.pricedByRule),
+        )
+        .take(1),
+];
+
+/// Which chip is selected (AC-17): [current] if it is still shown; else
+/// Motorcycle on a first load; else the cheapest shown, a tie going to the
+/// first in chip order. Null when no chip is shown.
+String? pickDeliveryVehicle(List<DeliveryEstimate> offered, String? current) {
+  if (offered.isEmpty) return null;
+  bool shown(String type) => offered.any((e) => e.vehicleType == type);
+  if (current != null && shown(current)) return current;
+  if (current == null && shown('motorcycle')) return 'motorcycle';
+  var cheapest = offered.first;
+  for (final e in offered.skip(1)) {
+    if (e.fare.totalFare < cheapest.fare.totalFare) cheapest = e;
+  }
+  return cheapest.vehicleType;
 }
 
 // ============================================================================

@@ -33,7 +33,6 @@ class RideState {
   final LocationModel? driverLocation;
   final RideSlot? selectedRideSlot;
   final List<VehicleEstimate> fareEstimates;
-  final DeliveryEstimate? deliveryEstimate;
   final List<SavedCard> savedCards;
   final WalletBalanceResponse? walletBalance;
   final List<BookedRide> rideHistory;
@@ -52,6 +51,21 @@ class RideState {
   /// The vehicle the rider picked on the ride options sheet (spec 0002).
   final String selectedVehicleType;
 
+  /// The package size the sender picked on the delivery sheet (spec 0002).
+  final String deliverySize;
+
+  /// The delivery vehicle chip selected; null while no chip is shown.
+  final String? deliveryVehicle;
+
+  /// Every vehicle's price for [deliverySize] on this route.
+  final List<DeliveryEstimate> deliveryEstimates;
+
+  /// Delivery prices are on their way.
+  final bool deliveryPricesLoading;
+
+  /// The last delivery prices request failed: the sheet offers Try again.
+  final bool deliveryPricesFailed;
+
   RideState({
     this.currentRide,
     this.bookedRide,
@@ -69,7 +83,6 @@ class RideState {
     this.driverLocation,
     this.selectedRideSlot,
     this.fareEstimates = const [],
-    this.deliveryEstimate,
     this.savedCards = const [],
     this.walletBalance,
     this.rideHistory = const [],
@@ -82,6 +95,11 @@ class RideState {
     this.searchFailed = false,
     this.historyHasMore = false,
     this.selectedVehicleType = 'sedan',
+    this.deliverySize = 'small',
+    this.deliveryVehicle,
+    this.deliveryEstimates = const [],
+    this.deliveryPricesLoading = false,
+    this.deliveryPricesFailed = false,
   });
 
   RideState copyWith({
@@ -99,7 +117,6 @@ class RideState {
     double? estimatedFare,
     LocationModel? driverLocation,
     List<VehicleEstimate>? fareEstimates,
-    DeliveryEstimate? deliveryEstimate,
     List<SavedCard>? savedCards,
     WalletBalanceResponse? walletBalance,
     List<BookedRide>? rideHistory,
@@ -114,6 +131,13 @@ class RideState {
     bool? searchFailed,
     bool? historyHasMore,
     String? selectedVehicleType,
+    String? deliverySize,
+    String? deliveryVehicle,
+    List<DeliveryEstimate>? deliveryEstimates,
+    bool? deliveryPricesLoading,
+    bool? deliveryPricesFailed,
+    // Unselects the delivery vehicle (no chip is left for this size).
+    bool clearDeliveryVehicle = false,
     // Unselects the ride option (a vehicle change prices every option again).
     bool clearSelectedSlot = false,
     // Drops every fare, route and slot worked out for the old pickup/drop-off.
@@ -129,9 +153,6 @@ class RideState {
           : (routePoints ?? this.routePoints),
       pickupLocation: pickupLocation ?? this.pickupLocation,
       dropoffLocation: dropoffLocation ?? this.dropoffLocation,
-      deliveryEstimate: clearEstimates
-          ? null
-          : (deliveryEstimate ?? this.deliveryEstimate),
       scheduleTime: scheduleTime ?? this.scheduleTime,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
@@ -161,7 +182,37 @@ class RideState {
       selectedVehicleType: clearEstimates
           ? 'sedan'
           : (selectedVehicleType ?? this.selectedVehicleType),
+      // A new pickup or drop off starts the delivery choice again.
+      deliverySize: clearEstimates
+          ? 'small'
+          : (deliverySize ?? this.deliverySize),
+      deliveryVehicle: clearEstimates || clearDeliveryVehicle
+          ? null
+          : (deliveryVehicle ?? this.deliveryVehicle),
+      deliveryEstimates: clearEstimates
+          ? const []
+          : (deliveryEstimates ?? this.deliveryEstimates),
+      deliveryPricesLoading: clearEstimates
+          ? false
+          : (deliveryPricesLoading ?? this.deliveryPricesLoading),
+      deliveryPricesFailed: clearEstimates
+          ? false
+          : (deliveryPricesFailed ?? this.deliveryPricesFailed),
     );
+  }
+
+  /// The delivery vehicles with a chip, in chip order (spec 0002, AC-16).
+  List<DeliveryEstimate> get offeredDeliveryEstimates =>
+      offeredDeliveryEstimatesFor(deliveryEstimates, deliverySize);
+
+  /// The selected delivery vehicle's price, distance and time, for the
+  /// selected size; null until it has one (AC-17).
+  DeliveryEstimate? get deliveryEstimate {
+    if (deliveryPricesLoading) return null;
+    for (final e in offeredDeliveryEstimates) {
+      if (e.vehicleType == deliveryVehicle) return e;
+    }
+    return null;
   }
 
   /// The vehicles a rider may pick: Sedan always, and SUV, Van or Luxury only
@@ -353,7 +404,6 @@ class RideNotifier extends StateNotifier<RideState> {
       currentRequest: state.currentRequest,
       pickupLocation: null,
       dropoffLocation: state.dropoffLocation,
-      deliveryEstimate: state.deliveryEstimate,
       scheduleTime: state.scheduleTime,
       isLoading: state.isLoading,
       errorMessage: state.errorMessage,
@@ -375,7 +425,6 @@ class RideNotifier extends StateNotifier<RideState> {
       currentRequest: state.currentRequest,
       pickupLocation: state.pickupLocation,
       dropoffLocation: null,
-      deliveryEstimate: null,
       scheduleTime: state.scheduleTime,
       isLoading: state.isLoading,
       errorMessage: state.errorMessage,
@@ -496,7 +545,8 @@ class RideNotifier extends StateNotifier<RideState> {
     }
   }
 
-  /// Fetch fare estimates from API
+  /// Prices every delivery vehicle for the selected package size in one
+  /// request, then shows and selects the chips (spec 0002, AC-15 to AC-17, AC-20).
   Future<bool> calculateDeliveryFare() async {
     if (state.pickupLocation == null || state.dropoffLocation == null) {
       state = state.copyWith(
@@ -505,7 +555,16 @@ class RideNotifier extends StateNotifier<RideState> {
       return false;
     }
 
-    state = state.copyWith(isLoading: true, errorMessage: null);
+    // A reply for a route or size the sender has since changed is dropped.
+    final size = state.deliverySize;
+    final asked = '${_pairKey()}#$size';
+    bool stale() => asked != '${_pairKey()}#${state.deliverySize}';
+
+    state = state.copyWith(
+      deliveryPricesLoading: true,
+      deliveryPricesFailed: false,
+      errorMessage: null,
+    );
 
     try {
       final request = DeliveryEstimateRequest(
@@ -527,34 +586,52 @@ class RideNotifier extends StateNotifier<RideState> {
             longitude: state.dropoffLocation!.longitude,
           ),
         ),
-        vehicleType: 'motorcycle',
-        packageSize: 'small',
+        packageSize: size,
       );
 
-      final asked = _pairKey();
       final response = await _deliveryRepository.getDeliveryEstimate(request);
-      if (asked != _pairKey()) return false;
+      if (stale()) return false;
 
       if (response.success && response.data != null) {
+        final estimates = response.data!.estimates;
+        final vehicle = pickDeliveryVehicle(
+          offeredDeliveryEstimatesFor(estimates, size),
+          state.deliveryVehicle,
+        );
         state = state.copyWith(
-          deliveryEstimate: response.data!.estimate,
-          isLoading: false,
+          deliveryEstimates: estimates,
+          deliveryVehicle: vehicle,
+          clearDeliveryVehicle: vehicle == null,
+          deliveryPricesLoading: false,
         );
         return true;
-      } else {
-        state = state.copyWith(
-          errorMessage: response.message ?? 'Failed to get delivery estimate',
-          isLoading: false,
-        );
-        return false;
       }
-    } catch (e) {
+      // The sheet says "Couldn't load prices" with Try again; no raw text.
       state = state.copyWith(
-        errorMessage: plainErrorMessage(e),
-        isLoading: false,
+        deliveryPricesLoading: false,
+        deliveryPricesFailed: true,
+      );
+      return false;
+    } catch (_) {
+      if (stale()) return false;
+      state = state.copyWith(
+        deliveryPricesLoading: false,
+        deliveryPricesFailed: true,
       );
       return false;
     }
+  }
+
+  /// The sender picked another package size: price every vehicle again.
+  Future<void> setDeliverySize(String size) async {
+    if (size == state.deliverySize) return;
+    state = state.copyWith(deliverySize: size);
+    await calculateDeliveryFare();
+  }
+
+  /// The sender picked another vehicle chip.
+  void selectDeliveryVehicle(String vehicleType) {
+    state = state.copyWith(deliveryVehicle: vehicleType);
   }
 
   // ===========================================================================
@@ -783,6 +860,13 @@ class RideNotifier extends StateNotifier<RideState> {
       );
       return null;
     }
+    // The vehicle and size the sender picked on the delivery sheet (AC-18).
+    final deliveryVehicle = state.deliveryVehicle;
+    final deliverySize = state.deliverySize;
+    if (deliveryVehicle == null) {
+      state = state.copyWith(errorMessage: 'Pick a vehicle for your delivery.');
+      return null;
+    }
 
     state = state.copyWith(
       isLoading: true,
@@ -819,8 +903,11 @@ class RideNotifier extends StateNotifier<RideState> {
               phone: recipientPhone,
               notes: comment,
             ),
-            package: DeliveryPackage(description: packageDescription),
-            vehicleType: 'motorcycle',
+            package: DeliveryPackage(
+              description: packageDescription,
+              size: deliverySize,
+            ),
+            vehicleType: deliveryVehicle,
             scheduledTime: scheduledTime,
             userNotes: comment,
             allowNearby: allowNearby,
