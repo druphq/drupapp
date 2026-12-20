@@ -1,6 +1,8 @@
 import 'package:drup/utils/photo_url.dart';
 import 'package:drup/utils/api_time.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
+import 'package:drup/features/passenger/model/delivery_api_models.dart'
+    show packageSizeLabel;
 import 'package:drup/features/drivers/ui/widgets/identity_widgets.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_colors.dart';
@@ -114,6 +116,12 @@ class _RideRequestDetailScreenState
           const Gap(12),
           _buildRouteCard(),
           const Gap(12),
+          // The package size, so a driver knows it fits before accepting
+          // (spec 0002, AC-21).
+          if (_isDelivery && _ride['package'] is Map) ...[
+            _buildPackageCard(_ride['package'] as Map),
+            const Gap(12),
+          ],
           _buildPassengerCard(),
           const Gap(12),
           if (_fare != null) ...[_buildFareCard(), const Gap(12)],
@@ -567,6 +575,36 @@ class _RideRequestDetailScreenState
               ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Package card (delivery)
+  // ---------------------------------------------------------------------------
+
+  Widget _buildPackageCard(Map package) {
+    final size = package['size']?.toString();
+    final description = (package['description'] ?? '').toString();
+    return _card(
+      title: 'Package',
+      child: Column(
+        children: [
+          if (size != null && size.isNotEmpty)
+            _infoRow(
+              Icons.inventory_2_outlined,
+              'Size',
+              packageSizeLabel(size),
+            ),
+          if (description.isNotEmpty) ...[
+            const Gap(10),
+            _infoRow(Icons.notes, 'Contents', description),
+          ],
+          if (package['fragile'] == true) ...[
+            const Gap(10),
+            _infoRow(Icons.warning_amber_rounded, 'Handling', 'Fragile'),
+          ],
         ],
       ),
     );

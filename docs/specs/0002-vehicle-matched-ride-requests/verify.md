@@ -54,7 +54,7 @@ Setup: a delivery Van rule on the admin Pricing page (no delivery Sedan or SUV r
 - [x] Turn the delivery Van rule off, pick **Large** → the sheet says "No vehicle can carry a package this size on this route yet." and Continue is off → AC-16
 - [x] Stop the API, open the sheet → "Couldn't load prices. Try again." with a **Try again** button, never the "No vehicle can carry…" text; start the API, tap Try again → the chips load → AC-20
 - [x] Book on Van with a Medium package and pay → the delivery is stored with `vehicleType: van` and `package.size: medium` → AC-18
-- [ ] Van driver: the delivery popup card shows "Package: Medium"; the request detail shows the same → AC-21
+- [x] Van driver: the delivery popup card shows "Package: Medium"; the request detail shows the same → AC-21
 - [ ] In light and dark: unselected chips are outlined with light text on the panel, the selected chip is filled → AC-15
 
 ### Commands
