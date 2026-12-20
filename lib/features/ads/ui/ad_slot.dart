@@ -21,7 +21,7 @@ import 'ad_actions.dart';
 /// AC-17). With one live ad it shows that banner. With two or more it slides
 /// between them every few seconds, starting with a weighted pick and then
 /// going by priority; people can swipe too. With reduced motion it only
-/// moves when swiped. It takes no space until its banner image has loaded, and stays
+/// moves when swiped. It shows no dots or other position marker. It takes no space until its banner image has loaded, and stays
 /// collapsed when there is no live ad, ads are off, the app is offline, the
 /// fetch failed, or the image fails to load (AC-16). People can't close an
 /// ad. It never shows a box, spinner or error, and never delays the
@@ -156,7 +156,6 @@ class _AdSlotState extends ConsumerState<AdSlot> {
         tappable: (ad) => adHasAction(ad, screens: widget.screenActions),
         padding: widget.padding,
         autoAdvance: _onScreen && !reduceMotion,
-        reduceMotion: reduceMotion,
         onTap: _tap,
         onShown: _viewed,
       );
@@ -275,7 +274,6 @@ class _AdCarousel extends StatefulWidget {
     required this.tappable,
     required this.padding,
     required this.autoAdvance,
-    required this.reduceMotion,
     required this.onTap,
     required this.onShown,
   });
@@ -285,7 +283,6 @@ class _AdCarousel extends StatefulWidget {
   final bool Function(Ad ad) tappable;
   final EdgeInsets padding;
   final bool autoAdvance;
-  final bool reduceMotion;
   final void Function(Ad ad) onTap;
   final void Function(Ad ad) onShown;
 
@@ -409,7 +406,7 @@ class _AdCarouselState extends State<_AdCarousel> {
             child: PageView.builder(
               controller: _controller,
               onPageChanged: (page) {
-                setState(() => _current = page % count);
+                _current = page % count;
                 widget.onShown(_ready[_current]);
               },
               itemBuilder: (_, page) => _slide(_ready[page % count]),
@@ -420,69 +417,8 @@ class _AdCarouselState extends State<_AdCarousel> {
       padding: widget.padding,
       child: ClipRRect(
         borderRadius: BorderRadius.circular(Corners.c10),
-        child: AspectRatio(
-          aspectRatio: 3,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              slides,
-              if (count > 1)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 6,
-                  child: ExcludeSemantics(
-                    child: _Dots(
-                      count: count,
-                      current: _current,
-                      reduceMotion: widget.reduceMotion,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
+        child: AspectRatio(aspectRatio: 3, child: slides),
       ),
-    );
-  }
-}
-
-/// Which slide is showing: small dots over the bottom of the banner, the
-/// current one wider. Decorative, so screen readers skip them.
-class _Dots extends StatelessWidget {
-  const _Dots({
-    required this.count,
-    required this.current,
-    required this.reduceMotion,
-  });
-
-  final int count;
-  final int current;
-  final bool reduceMotion;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        for (var i = 0; i < count; i++)
-          AnimatedContainer(
-            duration: reduceMotion
-                ? Duration.zero
-                : const Duration(milliseconds: 200),
-            curve: Curves.easeOut,
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            width: i == current ? 16 : 6,
-            height: 6,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: i == current ? 1 : 0.6),
-              borderRadius: BorderRadius.circular(3),
-              boxShadow: const [
-                BoxShadow(color: Color(0x66000000), blurRadius: 3),
-              ],
-            ),
-          ),
-      ],
     );
   }
 }
