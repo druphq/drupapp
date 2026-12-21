@@ -1,8 +1,8 @@
-# Verify: multi stop deliveries · spec 0007 · updated 2026-12-21
+# Verify: multi stop deliveries · spec 0007 · updated 2026-12-22
 
 _Steps derived from spec 0007's acceptance criteria. `/check verify` runs these; `/test` locks the durable ones._
 
-_Build state: build plan steps 1 to 8 are built (`many_drops` end to end), step 11 (cancel rules, Phase 1), step 9 (Fail, return stops, help, admin close, owed, Phase 2) step 12 (texts and the tracking page, Phase 3) and step 13 (the sender's stop screen, Phase 4). Steps 10 and 12 to 15 are not built yet: `many_pickups` in the app with failed pickup refunds and per pickup returns (AC-2 app side, AC-15 many pickups part, AC-16); texts and the tracking page (AC-21, AC-25); the sender's stop screen (AC-22); the stall check (AC-23); the partner API (AC-24). Their steps are listed below, unticked._
+_Build state: build plan steps 1 to 8 are built (`many_drops` end to end), step 11 (cancel rules, Phase 1), step 9 (Fail, return stops, help, admin close, owed, Phase 2) step 12 (texts and the tracking page, Phase 3), step 13 (the sender's stop screen, Phase 4) and step 10 (`many_pickups` in the app, failed pickup refunds, per pickup returns; the partner's refund and return adjustments wait for step 15). Steps 14 and 15 are not built yet: the stall check (AC-23); the partner API (AC-24). Their steps are listed below, unticked._
 
 ## UI / manual
 
@@ -53,7 +53,20 @@ Not built yet (steps 9 to 15)
 - [ ] Call support on a device opens the dialer with `support_phone` (set it first; it has no default) → AC-12
 - [x] A failed pickup with nothing on board cancels the Ride → AC-17 (test)
 - [x] Return delivered with its code → Ride completed, driver paid 80% of (fare + return fare) once → AC-19 (test)
-- [ ] Many pickups: one pickup fails, `stopFeeEach` is refunded once → AC-16
+- [x] Many pickups: one pickup fails, `stopFeeEach` is refunded once to the wallet (`STOPREFUND-<stopId>`), paying owed first; a retried Fail gets 409 and refunds nothing → AC-16, AC-20 (tests, step 10)
+
+Many pickups (step 10)
+- [ ] With the switch on, open Delivery → "Add pickup" under the pickup field and "Add drop" under the drop field → AC-1, AC-2
+- [ ] Tap Add pickup → "Pickup 2" field with a green dot and a 48px remove button; "Add drop" disappears. Remove it → both buttons come back → AC-2
+- [ ] Add pickups up to four in all → Add pickup disappears → AC-2
+- [ ] Continue with an empty extra pickup → "Pick every pickup place from the suggestions." → AC-2
+- [ ] The price sheet shows stop fees for the extra pickups and the return fare → AC-3
+- [ ] The form shows "Pickup 1", "Pickup 2"… each with name, phone and "What to collect here", and one "Drop" card prefilled with your name and phone and no package field → booking succeeds; the stored Ride is `many_pickups`, the drop last, `plannedReturnOrder` set → AC-7, AC-4
+- [ ] As the driver, fail one pickup after the wait → the sender's wallet gains the stop fee, the delivery screen shows "Refunded for failed pickups" → AC-16, AC-22
+- [x] Collect two pickups, fail the drop → one return stop per collected pickup, in the planned order, each with its own code and token, the return fare charged once → AC-15 (tests)
+- [ ] On a device: the sender's list reads "Going back to the pickup" for each return stop; the driver's list shows them as Return rows → AC-15, AC-22
+- [x] Deliver each return with its code → Ride completed, driver paid 80% of (fare − refunds + return fare) → AC-19 (test)
+- [x] Every pickup fails → the Ride is cancelled; the cancel refund holds back the fee and the stop fees already refunded, so the sender gets back exactly the fare less the ₦200 fee → AC-16, AC-17 (test; the hold back is the engineer's ruling of 2026-12-22, not yet written into the spec)
 - [ ] Pickup fails on many drops → the Ride is cancelled with the cancellation fee kept → AC-17 (Phase 1 built `cancelNothingCollected` and tested it directly: refund less ₦200, `CANCELFEE-` credited once, nothing done once a pickup is collected. Fail, which calls it, comes in Phase 2.)
 - [x] The server refuses a driver cancel once a stop has moved ("Contact support to hand this delivery back.") and allows it while every stop is pending; a cancel and an Arrive sent together never leave a half state → AC-14 (tests, Phase 1)
 - [x] The sender can cancel while the driver waits at the pickup, and is refused after the first Collect with the AC-18 message → AC-18 (tests, Phase 1)

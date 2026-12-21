@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:drup/features/passenger/model/delivery_stop.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/app_config/app_config_repository.dart';
@@ -42,8 +43,11 @@ class _PickDeliveryLocationScreenState
   /// is loading and when it can't be read (spec 0007, AC-1).
   bool _multiStopAllowed = false;
 
-  /// The drops after the first (spec 0007): up to 3 more, so 4 in all.
-  static const _maxExtraDrops = 3;
+  /// The pickups or drops after the first (spec 0007): up to 3 more, so 4
+  /// in all. A delivery has many pickups or many drops, never both (AC-2),
+  /// so the extras share one list and [_extraKind] says which side they are.
+  static const _maxExtraStops = 3;
+  DeliveryStopKind? _extraKind;
   final List<TextEditingController> _extraControllers = [];
   final List<FocusNode> _extraFocus = [];
   final List<LocationModel?> _extraLocations = [];
@@ -69,10 +73,12 @@ class _PickDeliveryLocationScreenState
     if (mounted) setState(() => _multiStopAllowed = allowed);
   }
 
-  void _addDrop() {
-    if (_extraControllers.length >= _maxExtraDrops) return;
+  void _addStop(DeliveryStopKind kind) {
+    if (_extraControllers.length >= _maxExtraStops) return;
+    if (_extraKind != null && _extraKind != kind) return;
     final focus = FocusNode();
     setState(() {
+      _extraKind = kind;
       _extraControllers.add(TextEditingController());
       _extraFocus.add(focus);
       _extraLocations.add(null);
@@ -81,12 +87,13 @@ class _PickDeliveryLocationScreenState
     WidgetsBinding.instance.addPostFrameCallback((_) => focus.requestFocus());
   }
 
-  void _removeDrop(int i) {
+  void _removeStop(int i) {
     final controller = _extraControllers.removeAt(i);
     final focus = _extraFocus.removeAt(i);
     final location = _extraLocations.removeAt(i);
     if (location != null) restoreLocationToRecent(location);
     setState(() {
+      if (_extraControllers.isEmpty) _extraKind = null;
       _activeExtra = null;
       _searchResults = [];
     });
@@ -105,15 +112,21 @@ class _PickDeliveryLocationScreenState
     return true;
   }
 
-  /// With extra drops, the sender finishes with Continue once every place
+  /// With extra stops, the sender finishes with Continue once every place
   /// is picked; the screen no longer closes by itself.
   void _continueWithStops() {
     final pickup = _selectedPickupLocation;
     final dropoff = _selectedDropOffLocation;
-    final missing = pickup == null
-        ? 'Pick your pickup place from the suggestions.'
-        : dropoff == null || _extraLocations.any((l) => l == null)
-        ? 'Pick every drop-off place from the suggestions.'
+    final extraMissing = _extraLocations.any((l) => l == null);
+    final manyPickups = _extraKind == DeliveryStopKind.pickup;
+    final missing = pickup == null || (manyPickups && extraMissing)
+        ? (manyPickups
+              ? 'Pick every pickup place from the suggestions.'
+              : 'Pick your pickup place from the suggestions.')
+        : dropoff == null || extraMissing
+        ? (manyPickups
+              ? 'Pick your drop-off place from the suggestions.'
+              : 'Pick every drop-off place from the suggestions.')
         : null;
     if (missing != null) {
       ScaffoldMessenger.of(
@@ -123,8 +136,13 @@ class _PickDeliveryLocationScreenState
     }
     final rideRef = ref.read(rideNotifierProvider.notifier);
     rideRef.setIsDelivery(true);
-    // Extra drops first, so the price asked for next covers every stop.
-    rideRef.setExtraDrops([for (final l in _extraLocations) l!]);
+    // Extra stops first, so the price asked for next covers every stop.
+    final extras = [for (final l in _extraLocations) l!];
+    if (manyPickups) {
+      rideRef.setExtraPickups(extras);
+    } else {
+      rideRef.setExtraDrops(extras);
+    }
     rideRef.setPickupLocation(pickup!);
     rideRef.setDropoffLocation(dropoff!);
     context.pop(true);
@@ -371,7 +389,8 @@ class _PickDeliveryLocationScreenState
 
       // Set ride type to delivery
       rideRef.setIsDelivery(true);
-      // A single drop: no drops left over from an earlier multi stop entry.
+      // A single delivery: no stops left over from an earlier multi stop
+      // entry (this clears extra pickups too).
       rideRef.setExtraDrops(const []);
 
       rideRef.setPickupLocation(pickup);
@@ -543,6 +562,16 @@ class _PickDeliveryLocationScreenState
               ),
             ),
 
+            // More pickups (spec 0007, many_pickups): each removable, then
+            // Add pickup. Hidden once drops were added (AC-2).
+            if (_extraKind == DeliveryStopKind.pickup)
+              for (var i = 0; i < _extraControllers.length; i++) ...[
+                const Gap(16),
+                _extraStopField(i),
+              ],
+            if (_canAdd(DeliveryStopKind.pickup))
+              _addStopButton(DeliveryStopKind.pickup),
+
             const Gap(16),
 
             // Dropoff TextField
@@ -646,32 +675,16 @@ class _PickDeliveryLocationScreenState
               ),
             ),
 
-            // More drops (spec 0007): each removable, then Add drop.
-            for (var i = 0; i < _extraControllers.length; i++) ...[
-              const Gap(16),
-              _extraDropField(i),
-            ],
-            if (_multiStopAllowed && _extraControllers.length < _maxExtraDrops)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: _addDrop,
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      foregroundColor: context.colors.accent,
-                      textStyle: TextStyles.t2.copyWith(
-                        fontSize: FontSizes.s16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    icon: const Icon(Icons.add),
-                    label: const Text('Add drop'),
-                  ),
-                ),
-              ),
-            // Shown with extra drops, and after the last one is removed
+            // More drops (spec 0007): each removable, then Add drop. Hidden
+            // once pickups were added (AC-2).
+            if (_extraKind == DeliveryStopKind.dropoff)
+              for (var i = 0; i < _extraControllers.length; i++) ...[
+                const Gap(16),
+                _extraStopField(i),
+              ],
+            if (_canAdd(DeliveryStopKind.dropoff))
+              _addStopButton(DeliveryStopKind.dropoff),
+            // Shown with extra stops, and after the last one is removed
             // (the screen no longer closes by itself then).
             if (_extraControllers.isNotEmpty ||
                 (_multiStopAllowed &&
@@ -879,10 +892,44 @@ class _PickDeliveryLocationScreenState
     );
   }
 
-  /// An extra drop's field: the same look as the first drop, with a remove
-  /// button (48px) so a drop added by mistake can go.
-  Widget _extraDropField(int i) {
+  /// Whether the sender may add another stop of [kind] now: the server says
+  /// yes, there is room for one more, and no stop of the other side was
+  /// added (AC-1, AC-2).
+  bool _canAdd(DeliveryStopKind kind) =>
+      _multiStopAllowed &&
+      _extraControllers.length < _maxExtraStops &&
+      (_extraKind == null || _extraKind == kind);
+
+  /// The "Add pickup" or "Add drop" button (48px tall), under its field.
+  Widget _addStopButton(DeliveryStopKind kind) {
+    final pickup = kind == DeliveryStopKind.pickup;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          onPressed: () => _addStop(kind),
+          style: TextButton.styleFrom(
+            minimumSize: const Size(48, 48),
+            foregroundColor: context.colors.accent,
+            textStyle: TextStyles.t2.copyWith(
+              fontSize: FontSizes.s16,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          icon: const Icon(Icons.add),
+          label: Text(pickup ? 'Add pickup' : 'Add drop'),
+        ),
+      ),
+    );
+  }
+
+  /// An extra pickup's or drop's field: the same look as the first one of
+  /// its side, with a remove button (48px) so a stop added by mistake can go.
+  Widget _extraStopField(int i) {
     final controller = _extraControllers[i];
+    final pickup = _extraKind == DeliveryStopKind.pickup;
+    final label = pickup ? 'Pickup ${i + 2}' : 'Drop off ${i + 2}';
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Container(
@@ -917,7 +964,7 @@ class _PickDeliveryLocationScreenState
               borderSide: BorderSide(color: context.colors.accent, width: 2),
             ),
             contentPadding: const EdgeInsets.symmetric(vertical: 12),
-            hintText: 'Drop off ${i + 2}',
+            hintText: label,
             hintStyle: TextStyles.t2.copyWith(
               color: context.colors.textSecondary,
               fontSize: FontSizes.s16,
@@ -927,16 +974,18 @@ class _PickDeliveryLocationScreenState
               children: [
                 const Gap(16.0),
                 LocationDotWidget(
-                  bgColor: context.colors.error,
+                  bgColor: pickup
+                      ? context.colors.success
+                      : context.colors.error,
                   isActive: controller.text.isNotEmpty,
                 ),
               ],
             ),
             suffixIcon: IconButton(
-              tooltip: 'Remove drop off ${i + 2}',
+              tooltip: 'Remove ${label.toLowerCase()}',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: Icon(Icons.close, color: context.colors.textSecondary),
-              onPressed: () => _removeDrop(i),
+              onPressed: () => _removeStop(i),
             ),
           ),
           style: TextStyles.t2.copyWith(

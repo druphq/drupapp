@@ -79,6 +79,11 @@ class RideState {
   /// (spec 0007). Empty for a single delivery.
   final List<LocationModel> extraDrops;
 
+  /// More pickups before [pickupLocation]'s drop, in the order the sender
+  /// added them (spec 0007, `many_pickups`). Only one of [extraPickups] and
+  /// [extraDrops] is ever non empty (AC-2).
+  final List<LocationModel> extraPickups;
+
   RideState({
     this.currentRide,
     this.bookedRide,
@@ -116,6 +121,7 @@ class RideState {
     this.deliveryPricesFailed = false,
     this.deliveryPricesError,
     this.extraDrops = const [],
+    this.extraPickups = const [],
   });
 
   RideState copyWith({
@@ -155,6 +161,7 @@ class RideState {
     bool? deliveryPricesFailed,
     String? deliveryPricesError,
     List<LocationModel>? extraDrops,
+    List<LocationModel>? extraPickups,
     // Unselects the delivery vehicle (no chip is left for this size).
     bool clearDeliveryVehicle = false,
     // Unselects the ride option (a vehicle change prices every option again).
@@ -221,14 +228,19 @@ class RideState {
       // Only the request that failed sets it; any other change clears it.
       deliveryPricesError: deliveryPricesError,
       extraDrops: extraDrops ?? this.extraDrops,
+      extraPickups: extraPickups ?? this.extraPickups,
     );
   }
 
-  /// A delivery with more than one drop (spec 0007).
-  bool get isMultiStop => extraDrops.isNotEmpty;
+  /// A delivery with more than one drop or more than one pickup (spec 0007).
+  bool get isMultiStop => extraDrops.isNotEmpty || extraPickups.isNotEmpty;
+
+  /// A delivery collecting from several places for one drop (spec 0007).
+  bool get isManyPickups => extraPickups.isNotEmpty;
 
   /// Every stop of a multi stop delivery in the order the sender entered
-  /// them: the pickup, the drop, then the extra drops. Empty otherwise.
+  /// them: the pickup, the extra pickups, the drop, then the extra drops.
+  /// Empty otherwise.
   List<DeliveryStopDraft> get stopDrafts {
     final pickup = pickupLocation;
     final drop = dropoffLocation;
@@ -244,6 +256,9 @@ class RideState {
       return '$name, $area';
     }
 
+    final manySide = isManyPickups
+        ? DeliveryStopKind.pickup
+        : DeliveryStopKind.dropoff;
     DeliveryStopDraft draft(DeliveryStopKind kind, LocationModel l) =>
         DeliveryStopDraft(
           kind: kind,
@@ -252,12 +267,14 @@ class RideState {
           latitude: l.latitude,
           longitude: l.longitude,
           placeId: l.placeId,
-          // Every drop carries the size the sender picked: the sheet's size
-          // is the largest parcel's, which prices the whole run (AC-6).
-          packageSize: kind == DeliveryStopKind.dropoff ? deliverySize : null,
+          // Every stop on the "many" side carries the size the sender
+          // picked: the sheet's size is the largest parcel's, which prices
+          // the whole run (AC-6, AC-7).
+          packageSize: kind == manySide ? deliverySize : null,
         );
     return [
       draft(DeliveryStopKind.pickup, pickup),
+      for (final p in extraPickups) draft(DeliveryStopKind.pickup, p),
       draft(DeliveryStopKind.dropoff, drop),
       for (final d in extraDrops) draft(DeliveryStopKind.dropoff, d),
     ];
@@ -357,6 +374,7 @@ class RideNotifier extends StateNotifier<RideState> {
     final a = state.pickupLocation;
     final b = state.dropoffLocation;
     final more = [
+      for (final p in state.extraPickups) 'p${p.latitude},${p.longitude}',
       for (final d in state.extraDrops) '${d.latitude},${d.longitude}',
     ].join('>');
     return '${a?.latitude},${a?.longitude}>${b?.latitude},${b?.longitude}>$more';
@@ -455,9 +473,22 @@ class RideNotifier extends StateNotifier<RideState> {
   }
 
   /// The drops after the first, set before the pickup and first drop so
-  /// the price asked for then covers every stop (spec 0007).
+  /// the price asked for then covers every stop (spec 0007). Clears any
+  /// extra pickups: a delivery has many drops or many pickups, never both.
   void setExtraDrops(List<LocationModel> drops) {
-    state = state.copyWith(extraDrops: List.unmodifiable(drops));
+    state = state.copyWith(
+      extraDrops: List.unmodifiable(drops),
+      extraPickups: const [],
+    );
+  }
+
+  /// The pickups after the first (spec 0007, `many_pickups`), set like
+  /// [setExtraDrops]. Clears any extra drops (AC-2).
+  void setExtraPickups(List<LocationModel> pickups) {
+    state = state.copyWith(
+      extraPickups: List.unmodifiable(pickups),
+      extraDrops: const [],
+    );
   }
 
   void setIsDelivery(bool isDelivery) {

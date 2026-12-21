@@ -132,6 +132,56 @@ void main() {
     expect(state().stopDrafts, isEmpty);
   });
 
+  group('many pickups (AC-2, AC-7)', () {
+    void pickPickups() {
+      final n = notifier();
+      n.state = n.state.copyWith(pickupLocation: yaba, dropoffLocation: ikeja);
+      n.setExtraPickups(const [lekki]);
+    }
+
+    test('prices every pickup before the one drop, each pickup sized', () async {
+      pickPickups();
+      server.answers.add(prices(3100));
+
+      await notifier().calculateDeliveryFare();
+
+      final stops = server.asked.single.stops;
+      expect(stops.map((s) => s.kind), [
+        DeliveryStopKind.pickup,
+        DeliveryStopKind.pickup,
+        DeliveryStopKind.dropoff,
+      ]);
+      expect(stops[1].address, 'Lekki');
+      // The many side carries the size; the one drop's package is optional.
+      expect(stops[0].packageSize, 'small');
+      expect(stops[1].packageSize, 'small');
+      expect(stops[2].packageSize, isNull);
+      expect(state().isMultiStop, isTrue);
+      expect(state().isManyPickups, isTrue);
+    });
+
+    test('never keeps both sides: adding drops clears the pickups', () {
+      pickPickups();
+      notifier().setExtraDrops(const [lekki]);
+      expect(state().extraPickups, isEmpty);
+      expect(state().isManyPickups, isFalse);
+      expect(
+        state().stopDrafts.where((s) => s.kind == DeliveryStopKind.pickup),
+        hasLength(1),
+      );
+
+      notifier().setExtraPickups(const [lekki]);
+      expect(state().extraDrops, isEmpty);
+    });
+
+    test('switching back to a single delivery clears the extra pickups', () {
+      pickPickups();
+      notifier().setExtraDrops(const []);
+      expect(state().isMultiStop, isFalse);
+      expect(state().stopDrafts, isEmpty);
+    });
+  });
+
   group('booking (AC-7)', () {
     Future<void> priced(double total) async {
       pickStops();

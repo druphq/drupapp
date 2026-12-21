@@ -42,7 +42,9 @@ String senderStopStatus(
           : 'Driver is there';
     case DeliveryStopStatus.pending:
       if (isCurrent && driverOnTheWay) return 'Driver on the way';
-      return back ? 'Coming back to you' : 'Waiting';
+      // A return goes to its pickup: the sender on a many drops trip, a
+      // shop on a many pickups one, so the words fit both.
+      return back ? 'Going back to the pickup' : 'Waiting';
   }
 }
 

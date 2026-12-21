@@ -34,24 +34,37 @@ class _RegisterDeliveryScreenState
   final _formKey = GlobalKey<FormState>();
 
   /// Multi stop only (spec 0007, AC-7): a contact for every stop and a
-  /// package for every drop, keyed by the stop's place in the list.
+  /// package for every stop on the "many" side, keyed by the stop's place in
+  /// the list.
   final Map<int, _StopFields> _stopFields = {};
 
-  _StopFields _fieldsFor(int index, DeliveryStopDraft stop) =>
-      _stopFields.putIfAbsent(index, () {
-        // The pickup contact starts as the sender, who can change it.
-        final user = ref.read(userNotifierProvider).user;
-        final isPickup = stop.kind == DeliveryStopKind.pickup;
-        return _StopFields(
-          name: isPickup
-              ? [user?.firstName, user?.lastName]
-                    .whereType<String>()
-                    .where((p) => p.trim().isNotEmpty)
-                    .join(' ')
-              : '',
-          phone: isPickup ? (user?.phone ?? '') : '',
-        );
-      });
+  /// The side with several stops: drops, or pickups on a `many_pickups`
+  /// delivery. Every stop on it needs a package (AC-7).
+  static DeliveryStopKind _manySide(List<DeliveryStopDraft> all) =>
+      all.where((s) => s.kind == DeliveryStopKind.pickup).length > 1
+      ? DeliveryStopKind.pickup
+      : DeliveryStopKind.dropoff;
+
+  _StopFields _fieldsFor(
+    int index,
+    DeliveryStopDraft stop,
+    List<DeliveryStopDraft> all,
+  ) => _stopFields.putIfAbsent(index, () {
+    // The sender's own stop starts with their details, which they can
+    // change: the one pickup when sending to several places, the one drop
+    // when collecting from several places.
+    final user = ref.read(userNotifierProvider).user;
+    final isSenders = stop.kind != _manySide(all);
+    return _StopFields(
+      name: isSenders
+          ? [user?.firstName, user?.lastName]
+                .whereType<String>()
+                .where((p) => p.trim().isNotEmpty)
+                .join(' ')
+          : '',
+      phone: isSenders ? (user?.phone ?? '') : '',
+    );
+  });
 
   @override
   void dispose() {
@@ -68,12 +81,13 @@ class _RegisterDeliveryScreenState
   /// Book a multi stop delivery with every stop's contact and package.
   Future<BookedDelivery?> _bookWithStops(List<DeliveryStopDraft> drafts) {
     String phoneOf(String raw) => normalizeNigerianPhone(raw) ?? raw.trim();
+    final manySide = _manySide(drafts);
     final stops = [
       for (var i = 0; i < drafts.length; i++)
         drafts[i].withContact(
           name: _stopFields[i]!.name.text.trim(),
           phone: phoneOf(_stopFields[i]!.phone.text),
-          packageDescription: drafts[i].kind == DeliveryStopKind.dropoff
+          packageDescription: drafts[i].kind == manySide
               ? _stopFields[i]!.package.text.trim()
               : null,
         ),
@@ -434,13 +448,14 @@ class _RegisterDeliveryScreenState
     DeliveryStopDraft stop,
     List<DeliveryStopDraft> all,
   ) {
-    final fields = _fieldsFor(index, stop);
+    final fields = _fieldsFor(index, stop, all);
     final isPickup = stop.kind == DeliveryStopKind.pickup;
-    final dropNumber = all
-        .take(index + 1)
-        .where((s) => s.kind == DeliveryStopKind.dropoff)
-        .length;
-    final title = isPickup ? 'Pickup' : 'Drop $dropNumber';
+    final onManySide = stop.kind == _manySide(all);
+    final number = all.take(index + 1).where((s) => s.kind == stop.kind).length;
+    // Only the "many" side is numbered: "Pickup 2", "Drop 3".
+    final title = isPickup
+        ? (onManySide ? 'Pickup $number' : 'Pickup')
+        : (onManySide ? 'Drop $number' : 'Drop');
     String? required(String? v, String what) =>
         (v == null || v.trim().isEmpty) ? '$what is required' : null;
     return _card(
@@ -478,7 +493,7 @@ class _RegisterDeliveryScreenState
             decoration: _inputDecoration('Enter phone number'),
             style: _inputTextStyle,
           ),
-          if (!isPickup) ...[
+          if (onManySide) ...[
             const Gap(14),
             _fieldLabel('Package'),
             const Gap(6),
@@ -487,7 +502,9 @@ class _RegisterDeliveryScreenState
               textInputAction: TextInputAction.next,
               textCapitalization: TextCapitalization.sentences,
               validator: (v) => required(v, 'Package description'),
-              decoration: _inputDecoration('What goes to this drop'),
+              decoration: _inputDecoration(
+                isPickup ? 'What to collect here' : 'What goes to this drop',
+              ),
               style: _inputTextStyle,
             ),
           ],

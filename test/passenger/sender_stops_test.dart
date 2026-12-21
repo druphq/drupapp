@@ -62,7 +62,7 @@ void main() {
       label(one('pickup', 'failed', {'failReason': 'closed'})),
       "Couldn't collect: the place was closed",
     );
-    expect(label(one('return', 'pending')), 'Coming back to you');
+    expect(label(one('return', 'pending')), 'Going back to the pickup');
     expect(label(one('return', 'done')), 'Returned');
   });
 
