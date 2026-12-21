@@ -459,11 +459,15 @@ class NearbyCar {
   final double longitude;
   final double? heading;
 
+  /// motorcycle, sedan, suv, van or luxury, for the icon; null when unknown.
+  final String? vehicleType;
+
   const NearbyCar({
     required this.carId,
     required this.latitude,
     required this.longitude,
     this.heading,
+    this.vehicleType,
   });
 
   /// Null when the payload has no car id or no usable position.
@@ -478,6 +482,9 @@ class NearbyCar {
       latitude: lat,
       longitude: lng,
       heading: _toDouble(data['heading']),
+      vehicleType: data['vehicleType'] is String
+          ? data['vehicleType'] as String
+          : null,
     );
   }
 }

@@ -34,15 +34,32 @@ class MapHelper {
     );
   }
 
-  static Future<LiveMapIcon>? _carIcon;
+  static final Map<String, Future<LiveMapIcon>> _vehicleIcons = {};
   static Future<LiveMapIcon>? _riderIcon;
 
-  /// The top view car, loaded once. Falls back to the default marker while
-  /// `car_top.png` is missing.
-  static Future<LiveMapIcon> carIcon() => _carIcon ??= _loadIcon(
-    AppAssets.carTopIcon,
-    BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
-  );
+  /// The top view icon for a vehicle type (motorcycle, sedan, suv, van,
+  /// luxury), loaded once per type. Unknown or missing types use the sedan;
+  /// a missing file falls back to the default marker.
+  static Future<LiveMapIcon> vehicleIcon(String? vehicleType) {
+    final asset = vehicleIconAsset(vehicleType);
+    return _vehicleIcons[asset] ??= _loadIcon(
+      asset,
+      BitmapDescriptor.defaultMarkerWithHue(BitmapDescriptor.hueAzure),
+    );
+  }
+
+  /// Which top view file draws [vehicleType].
+  static String vehicleIconAsset(String? vehicleType) =>
+      switch (vehicleType?.toLowerCase()) {
+        'motorcycle' => AppAssets.motorcycleTopIcon,
+        'suv' => AppAssets.suvTopIcon,
+        'van' => AppAssets.vanTopIcon,
+        'luxury' => AppAssets.luxuryTopIcon,
+        _ => AppAssets.carTopIcon,
+      };
+
+  /// The sedan top view, for when the vehicle type isn't known.
+  static Future<LiveMapIcon> carIcon() => vehicleIcon(null);
 
   /// The rider's person pin, loaded once. Falls back to the default marker
   /// while `rider_pin.png` is missing.

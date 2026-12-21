@@ -28,6 +28,8 @@ class SocketClient {
       StreamController<RideDriverArrivedEvent>.broadcast();
   final _rideCancelledController =
       StreamController<RideCancelledEvent>.broadcast();
+  final _ridePassengerCancelledController =
+      StreamController<String>.broadcast();
   final _deliveryPickedUpController =
       StreamController<DeliveryPackagePickedUpEvent>.broadcast();
   final _deliveryCompletedController =
@@ -65,6 +67,11 @@ class SocketClient {
   /// Emits when a ride/delivery is cancelled – only relevant for **drivers**.
   Stream<RideCancelledEvent> get onRideCancelled =>
       _rideCancelledController.stream;
+
+  /// Emits the host ride id when one passenger on a shared trip cancels –
+  /// only relevant for **drivers** (spec 0006, AC-3).
+  Stream<String> get onRidePassengerCancelled =>
+      _ridePassengerCancelledController.stream;
 
   /// Emits when driver picks up the package – only relevant for **passengers**.
   Stream<DeliveryPackagePickedUpEvent> get onDeliveryPackagePickedUp =>
@@ -385,6 +392,20 @@ class SocketClient {
       }
     });
 
+    // Driver-side: one passenger on a shared trip cancelled
+    _socket!.on(SocketEvents.ridePassengerCancelled, (data) {
+      try {
+        final rideId = _asJson(data)['rideId']?.toString();
+        if (rideId != null && rideId.isNotEmpty) {
+          _ridePassengerCancelledController.add(rideId);
+        }
+      } catch (e, s) {
+        debugPrint(
+          'SocketClient: error parsing ride:passenger_cancelled → $e\n$s',
+        );
+      }
+    });
+
     // Passenger-side: driver picked up the package
     _socket!.on(SocketEvents.deliveryPackagePickedUp, (data) {
       try {
@@ -424,6 +445,7 @@ class SocketClient {
     _rideMatchedController.close();
     _rideDriverArrivedController.close();
     _rideCancelledController.close();
+    _ridePassengerCancelledController.close();
     _deliveryPickedUpController.close();
     _deliveryCompletedController.close();
     _rideUpdatedController.close();

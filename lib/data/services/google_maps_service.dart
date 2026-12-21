@@ -24,10 +24,18 @@ class GoogleMapsService {
   };
 
   /// Get driving directions between two locations (Routes API).
+  ///
+  /// [routingPreference] is sent only when given (the driver's route uses
+  /// `TRAFFIC_AWARE`, spec 0006). [timeout] gives up and returns null, which
+  /// callers treat as a failed fetch. Besides `distance` (km) and `duration`
+  /// (minutes), the result carries the raw `distanceMeters` and
+  /// `durationSeconds`.
   Future<Map<String, dynamic>?> getDirections(
     LocationModel origin,
-    LocationModel destination,
-  ) async {
+    LocationModel destination, {
+    String? routingPreference,
+    Duration? timeout,
+  }) async {
     try {
       Map<String, dynamic> waypoint(LocationModel l) => {
         'location': {
@@ -35,7 +43,7 @@ class GoogleMapsService {
         },
       };
 
-      final response = await http.post(
+      final request = http.post(
         Uri.parse(_routesUrl),
         headers: _headers(
           'routes.distanceMeters,routes.duration,routes.polyline.encodedPolyline',
@@ -44,8 +52,12 @@ class GoogleMapsService {
           'origin': waypoint(origin),
           'destination': waypoint(destination),
           'travelMode': 'DRIVE',
+          'routingPreference': ?routingPreference,
         }),
       );
+      final response = timeout == null
+          ? await request
+          : await request.timeout(timeout);
 
       if (response.statusCode != 200) {
         debugPrint('Routes API error ${response.statusCode}: ${response.body}');
@@ -63,9 +75,12 @@ class GoogleMapsService {
           ) ??
           0;
 
+      final meters = (route['distanceMeters'] ?? 0) as num;
       return {
-        'distance': (route['distanceMeters'] ?? 0) / 1000, // km
+        'distance': meters / 1000, // km
         'duration': seconds / 60, // minutes
+        'distanceMeters': meters.toInt(),
+        'durationSeconds': seconds,
         'polylinePoints': route['polyline']?['encodedPolyline'],
       };
     } catch (e) {

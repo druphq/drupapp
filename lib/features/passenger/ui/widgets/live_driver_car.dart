@@ -25,13 +25,19 @@ mixin LiveDriverCar<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   );
   LiveMapIcon? _driverIcon;
   ProviderSubscription<LocationModel?>? _driverSub;
+  ProviderSubscription<String?>? _iconSub;
   StreamSubscription<dynamic>? _headingSub;
   ({double latitude, double longitude, double? heading})? _lastLive;
 
   void initLiveDriverCar() {
-    MapHelper.carIcon().then((icon) {
-      if (mounted) setState(() => _driverIcon = icon);
-    });
+    // The icon matches the booked vehicle: motorcycle, car, SUV or van.
+    _iconSub = ref.listenManual<String?>(
+      rideNotifierProvider.select((s) => s.bookedRide?.vehicleType),
+      (_, type) => MapHelper.vehicleIcon(type).then((icon) {
+        if (mounted) setState(() => _driverIcon = icon);
+      }),
+      fireImmediately: true,
+    );
     // The socket event carries a heading when the driver's phone sends one;
     // the ride state only keeps the position.
     // Whichever arrives second (this event or the ride state) applies it.
@@ -88,6 +94,7 @@ mixin LiveDriverCar<T extends ConsumerStatefulWidget> on ConsumerState<T> {
 
   void disposeLiveDriverCar() {
     _driverSub?.close();
+    _iconSub?.close();
     _headingSub?.cancel();
     _driverMotion.dispose();
   }

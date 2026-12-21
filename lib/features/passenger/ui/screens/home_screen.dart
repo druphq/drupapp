@@ -81,7 +81,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   // ── Nearby cars (spec 0004) ──
   ProviderSubscription<List<NearbyCar>>? _nearbySub;
   late final CarMotion _carMotion = CarMotion(onTick: _rebuildCarMarkers);
-  LiveMapIcon? _carIcon;
+  /// Icons by vehicle type, and each nearby car's type (spec 0004).
+  final Map<String, LiveMapIcon> _carIcons = {};
+  final Map<String, String?> _carTypes = {};
   Set<Marker> _carMarkers = {};
 
   /// Watch only while the app is in front and home is the top screen (AC-8).
@@ -126,17 +128,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       _onRideStateChanged(prev, next);
     });
 
-    MapHelper.carIcon().then((icon) {
-      if (!mounted) return;
-      _carIcon = icon;
-      _rebuildCarMarkers();
-    });
+    _loadCarIcon(null);
     _nearbySub = ref.listenManual<List<NearbyCar>>(nearbyCarsProvider, (
       _,
       cars,
     ) {
       _carMotion.retainOnly({for (final c in cars) c.carId});
+      _carTypes
+        ..clear()
+        ..addEntries(cars.map((c) => MapEntry(c.carId, c.vehicleType)));
       for (final car in cars) {
+        _loadCarIcon(car.vehicleType);
         _carMotion.moveTo(
           car.carId,
           LatLng(car.latitude, car.longitude),
@@ -290,18 +292,29 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     ref.read(nearbyCarsProvider.notifier).start(here.latLng);
   }
 
+  /// Load the icon for a vehicle type once, then redraw the cars.
+  void _loadCarIcon(String? vehicleType) {
+    final asset = MapHelper.vehicleIconAsset(vehicleType);
+    if (_carIcons.containsKey(asset)) return;
+    MapHelper.vehicleIcon(vehicleType).then((icon) {
+      if (!mounted) return;
+      _carIcons[asset] = icon;
+      _rebuildCarMarkers();
+    });
+  }
+
   void _rebuildCarMarkers() {
-    final icon = _carIcon;
-    if (!mounted || icon == null) return;
+    if (!mounted) return;
     setState(() {
       _carMarkers = {
         for (final id in _carMotion.ids)
-          MapHelper.createCarMarker(
-            'car_$id',
-            _carMotion.positionOf(id)!,
-            heading: _carMotion.headingOf(id),
-            icon: icon,
-          ),
+          if (_carIcons[MapHelper.vehicleIconAsset(_carTypes[id])] case final icon?)
+            MapHelper.createCarMarker(
+              'car_$id',
+              _carMotion.positionOf(id)!,
+              heading: _carMotion.headingOf(id),
+              icon: icon,
+            ),
       };
     });
   }

@@ -154,6 +154,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
   StreamSubscription? _locationSubscription;
   StreamSubscription<RideNewEvent>? _rideNewSubscription;
   StreamSubscription<RideCancelledEvent>? _rideCancelledSubscription;
+  StreamSubscription<String>? _passengerCancelledSubscription;
   Timer? _nearbyRidesTimer;
 
   /// Rides this driver declined this session. The server may still list them
@@ -167,6 +168,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
     _locationSubscription?.cancel();
     _rideNewSubscription?.cancel();
     _rideCancelledSubscription?.cancel();
+    _passengerCancelledSubscription?.cancel();
     _nearbyRidesTimer?.cancel();
     super.dispose();
   }
@@ -815,6 +817,12 @@ class DriverNotifier extends StateNotifier<DriverState> {
     _rideNewSubscription?.cancel();
     final socket = ref.read(socketClientProvider);
     // A passenger cancel arrives live: refetch so the ride leaves the screen.
+    // One rider on a shared trip cancelled: refetch so the route moves on
+    // to the next stop (spec 0006, AC-3).
+    _passengerCancelledSubscription?.cancel();
+    _passengerCancelledSubscription = socket.onRidePassengerCancelled.listen(
+      refreshActiveRide,
+    );
     _rideCancelledSubscription?.cancel();
     _rideCancelledSubscription = socket.onRideCancelled.listen((event) {
       final active = state.activeRide;
@@ -859,6 +867,8 @@ class DriverNotifier extends StateNotifier<DriverState> {
     _rideNewSubscription = null;
     _rideCancelledSubscription?.cancel();
     _rideCancelledSubscription = null;
+    _passengerCancelledSubscription?.cancel();
+    _passengerCancelledSubscription = null;
   }
 
   // ===========================================================================
@@ -1282,6 +1292,27 @@ class DriverNotifier extends StateNotifier<DriverState> {
   // ===========================================================================
   // 13. ACTIVE RIDE
   // ===========================================================================
+
+  /// Reload the active job's live statuses (shared passengers, a promoted
+  /// job's full details) without ever dropping it: the answer replaces the
+  /// active job only when it is the same ride (spec 0006, AC-1, AC-3).
+  Future<void> refreshActiveRide(String rideId) async {
+    String? idOf(Map<String, dynamic>? r) =>
+        (r?['_id'] ?? r?['id'])?.toString();
+    if (idOf(state.activeRide) != rideId) return;
+    try {
+      final response = await ref.read(driverRepositoryProvider).getActiveRide();
+      final data = response.success ? response.data : null;
+      final ride = data?['ride'] as Map<String, dynamic>?;
+      if (ride != null &&
+          idOf(ride) == rideId &&
+          idOf(state.activeRide) == rideId) {
+        state = state.copyWith(activeRide: ride);
+      }
+    } catch (_) {
+      // Keep what is shown; the next refresh tries again.
+    }
+  }
 
   /// Check if driver has an active ride and load it
   Future<void> fetchActiveRide() async {

@@ -93,6 +93,15 @@ class LocationService {
         permission == LocationPermission.whileInUse;
   }
 
+  /// Whether the phone's own Location setting is on (separate from this
+  /// app's permission).
+  Future<bool> isServiceEnabled() => Geolocator.isLocationServiceEnabled();
+
+  /// Emits whenever the phone's Location setting is switched on (true) or off
+  /// (false).
+  Stream<bool> serviceEnabledChanges() => Geolocator.getServiceStatusStream()
+      .map((status) => status == ServiceStatus.enabled);
+
   /// Open device location settings
   Future<bool> openLocationSettings() async {
     return await Geolocator.openLocationSettings();
@@ -174,9 +183,14 @@ class LocationService {
       locationSettings: locationSettings,
     ).listen(
       (Position position) {
+        // Heading, speed and accuracy feed the driver's follow camera and
+        // off route check (spec 0006). Geolocator reports -1 or 0 when unknown.
         final location = LocationModel(
           latitude: position.latitude,
           longitude: position.longitude,
+          heading: position.heading >= 0 ? position.heading : null,
+          speed: position.speed >= 0 ? position.speed : null,
+          accuracy: position.accuracy > 0 ? position.accuracy : null,
         );
         _locationController?.add(location);
       },

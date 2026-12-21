@@ -8,12 +8,21 @@ class LocationModel extends Equatable {
   final String? address;
   final String? placeId;
 
+  /// From GPS fixes only (spec 0006): direction of travel in degrees, speed in
+  /// m/s and accuracy in metres. Null for places picked from search.
+  final double? heading;
+  final double? speed;
+  final double? accuracy;
+
   const LocationModel({
     required this.latitude,
     required this.longitude,
     this.placeId,
     this.name,
     this.address,
+    this.heading,
+    this.speed,
+    this.accuracy,
   });
 
   LatLng get latLng => LatLng(latitude, longitude);
@@ -44,6 +53,9 @@ class LocationModel extends Equatable {
     String? address,
     String? placeId,
     String? name,
+    double? heading,
+    double? speed,
+    double? accuracy,
   }) {
     return LocationModel(
       latitude: latitude ?? this.latitude,
@@ -51,9 +63,21 @@ class LocationModel extends Equatable {
       address: address ?? this.address,
       placeId: placeId ?? this.placeId,
       name: name ?? this.name,
+      heading: heading ?? this.heading,
+      speed: speed ?? this.speed,
+      accuracy: accuracy ?? this.accuracy,
     );
   }
 
   @override
-  List<Object?> get props => [latitude, longitude, name, address, placeId];
+  List<Object?> get props => [
+    latitude,
+    longitude,
+    name,
+    address,
+    placeId,
+    heading,
+    speed,
+    accuracy,
+  ];
 }

@@ -35,6 +35,13 @@ import '../../../../data/services/location_service.dart';
 import '../../../../di/providers.dart';
 import 'package:drup/theme/map_style.dart';
 import '../../../../core/animation/reduce_motion.dart';
+import '../../../../core/utils/car_motion.dart';
+import '../../model/driver_route_planner.dart';
+import '../../model/follow_camera_gate.dart';
+import '../../model/driver_route_tracker.dart';
+import '../../model/route_geometry.dart';
+import '../../provider/driver_route_notifier.dart';
+import '../widgets/driver_route_bits.dart';
 
 /// The waiting card carries an ad only while the driver is online with
 /// nothing waiting, accepted or under way, and drops it the moment a request
@@ -74,11 +81,34 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
 
   void _checkLocationAllowed() {
     ref.read(locationServiceProvider).hasPermission().then((ok) {
-      if (mounted && ok != _locationAllowed) {
-        setState(() => _locationAllowed = ok);
-      }
+      if (mounted && ok != _locationAllowed) _setLocationAllowed(ok);
     });
   }
+
+  /// Keeps the map's dot and the driver's route in step with the permission
+  /// (spec 0006, AC-10).
+  void _setLocationAllowed(bool ok) {
+    setState(() => _locationAllowed = ok);
+    ref.read(driverRouteProvider.notifier).setLocationAllowed(ok);
+  }
+
+  // ── The route to the current stop and the follow camera (spec 0006) ──
+  /// The camera follows the driver, heading up, while a route shows (AC-6),
+  /// until the driver moves the map themselves (AC-7).
+  final _followGate = FollowCameraGate();
+  bool get _following => _followGate.following;
+
+  /// The follow camera's last bearing, kept while the driver is slow so the
+  /// map doesn't spin (AC-6).
+  double? _bearing;
+  String? _legKey;
+  late final CarMotion _carMotion = CarMotion(
+    onTick: () {
+      if (mounted) setState(() {});
+    },
+  );
+  LiveMapIcon? _carIcon;
+
 
   GoogleMapController? _mapController;
   bool _hasCenteredOnDriver = false;
@@ -95,6 +125,8 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   /// are both available).
   void _animateToDriverLocation() {
     if (_hasCenteredOnDriver || _mapController == null) return;
+    // While a route shows, the follow camera owns the map (AC-6).
+    if (_routeActive(ref.read(driverRouteProvider))) return;
     final loc = ref.read(driverNotifierProvider).currentLocation;
     if (loc != null) {
       _hasCenteredOnDriver = true;
@@ -112,8 +144,22 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     _checkLocationAllowed();
     _lifecycle = AppLifecycleListener(
       onResume: () {
-        if (mounted) ref.read(identityNotifierProvider.notifier).refresh();
+        if (!mounted) return;
+        ref.read(identityNotifierProvider.notifier).refresh();
+        // Coming back from Google Maps fetches the route once (AC-5).
+        ref.read(driverRouteProvider.notifier).setInFront(true);
       },
+      onPause: () {
+        if (mounted) ref.read(driverRouteProvider.notifier).setInFront(false);
+      },
+    );
+    // The driver's own vehicle: motorcycle, car, SUV or van (spec 0006, AC-6).
+    ref.listenManual<String?>(
+      driverNotifierProvider.select((s) => s.driver?.vehicle?.type),
+      (_, type) => MapHelper.vehicleIcon(type).then((icon) {
+        if (mounted) setState(() => _carIcon = icon);
+      }),
+      fireImmediately: true,
     );
 
     MapHelper.riderIcon().then((icon) {
@@ -341,9 +387,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       final locationService = ref.read(locationServiceProvider);
       final location = await locationService.getCurrentLocation();
       if (location != null) {
-        if (!_locationAllowed && mounted) {
-          setState(() => _locationAllowed = true);
-        }
+        if (!_locationAllowed && mounted) _setLocationAllowed(true);
         ref.read(driverNotifierProvider.notifier).updateLocation(location);
         _animateToDriverLocation();
       }
@@ -591,8 +635,36 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     );
   }
 
-  Set<Marker> _buildMarkers(DriverState driverState, RiderPinsView riders) {
+  Set<Marker> _buildMarkers(
+    DriverState driverState,
+    RiderPinsView riders, {
+    required DriverRouteView route,
+    required bool routing,
+  }) {
     final markers = <Marker>{};
+
+    // The turning car while routing (spec 0006, AC-6), else the pin below.
+    final car = _carIcon;
+    final carAt = _carMotion.positionOf('me');
+    if (routing && car != null && carAt != null) {
+      markers.add(
+        MapHelper.createCarMarker(
+          'driver_car',
+          carAt,
+          heading: _carMotion.headingOf('me'),
+          icon: car,
+        ),
+      );
+      // A shared trip's stop is a passenger's own spot, which has no pin yet.
+      final stop = route.stop;
+      if (stop != null && stop.passengerId != null) {
+        markers.add(
+          stop.isPickupSide
+              ? MapHelper.createPickupMarker(stop.point, id: 'route_stop')
+              : MapHelper.createDestinationMarker(stop.point, id: 'route_stop'),
+        );
+      }
+    }
 
     // Driver location
     final loc = driverState.currentLocation;
@@ -600,7 +672,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     final locationIcon = isDark
         ? (_myLocationIconDark ?? _myLocationIcon)
         : _myLocationIcon;
-    if (loc != null && locationIcon != null) {
+    if (!routing && loc != null && locationIcon != null) {
       markers.add(
         Marker(
           markerId: const MarkerId('driver_location'),
@@ -734,12 +806,26 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       }
     });
 
+    // The route to the current stop (spec 0006).
+    final route = ref.watch(driverRouteProvider);
+    final routing = _routeActive(route);
+    ref.listen(driverRouteProvider, _onRouteChanged);
+    ref.listen(
+      driverNotifierProvider.select((s) => s.currentLocation),
+      (_, _) => _followDriver(),
+    );
+
     // Center on driver once location arrives (if map was ready first)
     if (!_hasCenteredOnDriver && loc != null) {
       _animateToDriverLocation();
     }
     final riders = _riderPinsView(activeRide);
-    final markers = _buildMarkers(driverState, riders);
+    final markers = _buildMarkers(
+      driverState,
+      riders,
+      route: route,
+      routing: routing,
+    );
 
     return Scaffold(
       resizeToAvoidBottomInset: false,
@@ -751,20 +837,38 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         child: Stack(
           children: [
             // ── Map ──
-            GoogleMap(
-              style: ref.mapStyle(context),
-              mapType: MapType.normal,
-              onMapCreated: _onMapCreated,
-              initialCameraPosition: CameraPosition(
-                target: loc?.latLng ?? const LatLng(6.5244, 3.3792),
-                zoom: 14,
-              ),
-              markers: markers,
-              myLocationEnabled: _locationAllowed,
-              myLocationButtonEnabled: false,
-              zoomControlsEnabled: false,
-              padding: EdgeInsets.only(
-                bottom: (activeRide != null ? 220 : 80) + bannerLift,
+            // A finger on the map marks the next camera move as the driver's
+            // own, which stops following (spec 0006, AC-7).
+            Listener(
+              onPointerDown: (_) => _followGate.pointerDown(),
+              onPointerUp: (_) => _followGate.pointerUp(),
+              onPointerCancel: (_) => _followGate.pointerUp(),
+              child: GoogleMap(
+                style: ref.mapStyle(context),
+                mapType: MapType.normal,
+                onMapCreated: _onMapCreated,
+                onCameraMoveStarted: () {
+                  if (_followGate.cameraMoveStarted(routing: routing)) {
+                    setState(() {});
+                  }
+                },
+                initialCameraPosition: CameraPosition(
+                  target: loc?.latLng ?? const LatLng(6.5244, 3.3792),
+                  zoom: 14,
+                ),
+                markers: markers,
+                polylines: driverRoutePolylines(
+                  route,
+                  driver: loc?.latLng,
+                  dashColor: context.colors.textSecondary,
+                ),
+                // The turning car stands in for the dot while routing (AC-6).
+                myLocationEnabled: _locationAllowed && !routing,
+                myLocationButtonEnabled: false,
+                zoomControlsEnabled: false,
+                padding: EdgeInsets.only(
+                  bottom: (activeRide != null ? 220 : 80) + bannerLift,
+                ),
               ),
             ),
 
@@ -796,9 +900,15 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                       activeRide == null &&
                       acceptedRides.isNotEmpty)
                     _buildAcceptedRidesFab(acceptedRides),
+                  // While following, there is no My location button; after
+                  // the driver moves the map, Recenter brings it back
+                  // (spec 0006, AC-7).
+                  if (routing && !_following)
+                    _buildRecenterButton()
                   // While the waiting card may carry an ad, the location
                   // button rides on that card instead.
-                  if (!showWaitingAd) _buildMyLocationFab(loc),
+                  else if (!routing && !showWaitingAd)
+                    _buildMyLocationFab(loc),
                 ],
               ),
               driverState.driver != null &&
@@ -807,7 +917,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   : !isOnline
                   ? _buildOfflineBanner()
                   : activeRide != null
-                  ? _buildActiveRideCard(activeRide)
+                  ? _buildActiveRideCard(
+                      activeRide,
+                      route: route,
+                      driver: loc,
+                    )
                   : _buildWaitingIndicator(
                       nearbyRides.length,
                       showAd: showWaitingAd,
@@ -1355,8 +1469,55 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   // Active ride card
   // ---------------------------------------------------------------------------
 
-  Widget _buildActiveRideCard(Map<String, dynamic> ride) {
+  Widget _buildActiveRideCard(
+    Map<String, dynamic> ride, {
+    required DriverRouteView route,
+    required LocationModel? driver,
+  }) {
     final status = (ride['status'] ?? '').toString().toLowerCase();
+    // Time and distance left, "You're at…", or why there is no route
+    // (spec 0006, AC-4, AC-9, AC-10).
+    final passengers = ride['passengers'];
+    final routeText = driverRouteText(
+      route,
+      driver: driver?.latLng,
+      shared: passengers is List && passengers.isNotEmpty,
+    );
+    final routeWarning =
+        route.locationOff || route.status == DriverRouteStatus.failed;
+    final stop = route.stop;
+
+    Future<void> openDetail() async {
+      await context.push(AppRoutes.driverRideDetailRoute, extra: ride);
+      // Picked up or dropped off on the detail screen: reload the statuses
+      // so the route moves on (spec 0006, AC-3).
+      final id = DriverRoutePlanner.rideId(ride);
+      if (mounted && id.isNotEmpty) {
+        unawaited(
+          ref.read(driverNotifierProvider.notifier).refreshActiveRide(id),
+        );
+      }
+    }
+
+    final detailsButton = ElevatedButton(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: context.colors.accent,
+        foregroundColor: context.colors.onAccent,
+        elevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Corners.c10),
+        ),
+      ),
+      onPressed: openDetail,
+      child: Text(
+        'View Details',
+        style: TextStyles.t2.copyWith(
+          fontSize: FontSizes.s14,
+          fontWeight: FontWeight.w600,
+          color: context.colors.onAccent,
+        ),
+      ),
+    );
     final rideType = (ride['rideType'] ?? ride['ride_type'] ?? '').toString();
     final isDelivery = rideType.toLowerCase() == 'delivery';
 
@@ -1432,9 +1593,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
             borderRadius: BorderRadius.circular(Corners.c20),
             child: InkWell(
               borderRadius: BorderRadius.circular(Corners.c20),
-              onTap: () {
-                context.push(AppRoutes.driverRideDetailRoute, extra: ride);
-              },
+              onTap: openDetail,
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: Column(
@@ -1483,6 +1642,12 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
 
                     const Gap(12),
 
+                    // ── Route to the current stop (spec 0006) ──
+                    if (routeText != null) ...[
+                      DriverRouteLine(text: routeText, warning: routeWarning),
+                      const Gap(12),
+                    ],
+
                     // ── Passenger ──
                     if (passengerName.isNotEmpty)
                       Padding(
@@ -1524,34 +1689,13 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
 
                     const Gap(12),
 
-                    // ── Action hint ──
-                    SizedBox(
-                      width: double.infinity,
-                      height: 44,
-                      child: ElevatedButton(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: context.colors.accent,
-                          foregroundColor: context.colors.onAccent,
-                          elevation: 0,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(Corners.c10),
-                          ),
-                        ),
-                        onPressed: () {
-                          context.push(
-                            AppRoutes.driverRideDetailRoute,
-                            extra: ride,
-                          );
-                        },
-                        child: Text(
-                          'View Details',
-                          style: TextStyles.t2.copyWith(
-                            fontSize: FontSizes.s14,
-                            fontWeight: FontWeight.w600,
-                            color: context.colors.onAccent,
-                          ),
-                        ),
-                      ),
+                    // ── Actions: spoken directions in Google Maps (spec 0006,
+                    // AC-8) beside the details, both 48 high ──
+                    DriverCardActions(
+                      details: detailsButton,
+                      onOpenMaps: stop == null
+                          ? null
+                          : () => openGoogleMapsTo(stop.point),
                     ),
                   ],
                 ),
@@ -1630,7 +1774,97 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     _riderPinsTimer?.cancel();
     _identityPushes?.cancel();
     _mapController?.dispose();
+    _carMotion.dispose();
     super.dispose();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Route to the current stop and follow camera (spec 0006)
+  // ---------------------------------------------------------------------------
+
+  /// A route (or its dashed fallback) shows and the camera may follow.
+  bool _routeActive(DriverRouteView route) =>
+      route.stop != null &&
+      !route.locationOff &&
+      ref.read(driverNotifierProvider).currentLocation != null;
+
+  /// A new leg starts following again and forgets the old bearing.
+  void _onRouteChanged(DriverRouteView? previous, DriverRouteView next) {
+    final key = next.stop?.legKey;
+    if (key != _legKey) {
+      _legKey = key;
+      _bearing = null;
+      if (key != null && _followGate.resume()) setState(() {});
+    }
+    _followDriver();
+  }
+
+  /// Heading up, tilted, at street level, centred on the driver (AC-6).
+  void _followDriver() {
+    final route = ref.read(driverRouteProvider);
+    final loc = ref.read(driverNotifierProvider).currentLocation;
+    if (loc == null || !_routeActive(route)) return;
+    _bearing = RouteGeometry.followBearing(
+      previous: _bearing,
+      heading: loc.heading,
+      speed: loc.speed,
+      route: route.points,
+    );
+    final less = prefersLessMotion(context);
+    _carMotion.reduceMotion = less;
+    // The car's nose follows where it really goes: the GPS heading when
+    // moving, else the direction between fixes (worked out by CarMotion), and
+    // the route's direction only before it has moved at all.
+    final gpsHeading =
+        loc.heading != null && (loc.speed ?? 0) >= RouteGeometry.headingSpeed
+        ? loc.heading
+        : null;
+    _carMotion.moveTo(
+      'me',
+      loc.latLng,
+      heading: gpsHeading ?? (_carMotion.contains('me') ? null : _bearing),
+    );
+    final controller = _mapController;
+    if (!_following || controller == null) return;
+    final update = CameraUpdate.newCameraPosition(
+      CameraPosition(
+        target: loc.latLng,
+        zoom: 17,
+        tilt: 45,
+        bearing: _bearing ?? 0,
+      ),
+    );
+    if (less) {
+      controller.moveCamera(update);
+    } else {
+      controller.animateCamera(update);
+    }
+  }
+
+  /// Back to following after the driver moved the map (AC-7).
+  void _recenter() {
+    setState(_followGate.resume);
+    _followDriver();
+  }
+
+  Widget _buildRecenterButton() {
+    // The tooltip is the button's spoken label.
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: FloatingActionButton(
+        heroTag: 'recenter',
+        tooltip: 'Recenter the map on you',
+        backgroundColor: context.colors.surface,
+        elevation: 3,
+        onPressed: _recenter,
+        child: Icon(
+          Icons.navigation_rounded,
+          color: context.colors.accent,
+          size: 22,
+        ),
+      ),
+    );
   }
 }
 

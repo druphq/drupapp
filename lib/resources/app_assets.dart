@@ -10,6 +10,13 @@ class AppAssets {
   /// Top view car for live cars on the maps (spec 0004). Add 1x, 2.0x and
   /// 3.0x versions; until they exist the maps use the default markers.
   static const carTopIcon = 'assets/icons/car_top.png';
+
+  /// Top views per vehicle type; each faces up and is turned to the heading.
+  static const motorcycleTopIcon = 'assets/icons/motorcycle_top.png';
+  static const suvTopIcon = 'assets/icons/suv_top.png';
+  static const vanTopIcon = 'assets/icons/van_top.png';
+  static const luxuryTopIcon = 'assets/icons/luxury_top.png';
+
   /// Person pin for the rider on the driver's map (spec 0004).
   static const riderPinIcon = 'assets/icons/rider_pin.png';
   static const historyIcon = 'assets/icons/history.png';

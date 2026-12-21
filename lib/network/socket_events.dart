@@ -20,6 +20,10 @@ class SocketEvents {
   /// Passenger receives – driver cancelled the ride/delivery
   static const String rideCancelled = 'ride:cancelled';
 
+  /// Driver receives – one passenger on a shared trip cancelled (spec 0006,
+  /// AC-3). Payload `{rideId, passengerRideId, reason}`.
+  static const String ridePassengerCancelled = 'ride:passenger_cancelled';
+
   // ── Delivery-specific ───────────────────────────────────────
   /// Passenger receives – driver picked up the package
   static const String deliveryPackagePickedUp = 'delivery:package_picked_up';

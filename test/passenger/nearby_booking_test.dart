@@ -381,8 +381,10 @@ class _FakeMaps implements GoogleMapsService {
   @override
   Future<Map<String, dynamic>?> getDirections(
     LocationModel origin,
-    LocationModel destination,
-  ) async => null;
+    LocationModel destination, {
+    String? routingPreference,
+    Duration? timeout,
+  }) async => null;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
