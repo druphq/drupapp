@@ -24,7 +24,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 **Acceptance criteria** (the contract):
 
 *Shape and switch*
-- **AC-1**: When the config value `multi_stop_deliveries_enabled` is false (the default), the app shows no "Add pickup" or "Add drop" button, the app API refuses a request with `stops` (403, "Deliveries with several stops aren't available yet."), and the partner API refuses it with the problem `multi-stop-unavailable`. Single deliveries work exactly as today whatever the value.
+- **AC-1**: When the config value `multi_stop_deliveries_enabled` is false (the default), the app shows no "Add pickup" or "Add drop" button, the app API refuses a request with `stops` (403, "Deliveries with several stops aren't available yet."), and the partner API refuses it with the problem `multi-stop-unavailable`. Single deliveries work exactly as today whatever the value. The app learns the value from `GET /api/v1/config/app` (`multiStopDeliveries`), read each time the delivery location screen opens; while that read is loading or if it fails, the buttons stay hidden, so a sender is never offered something the server will refuse. The read is fresh on every screen open (no cache kept beyond the screen), so an admin's change shows the next time the screen opens. If stops are already entered and a later estimate or booking gets the 403, the app keeps what was entered and shows the server's message. Turning the switch off only stops new multi stop estimates and bookings: trips already booked or running carry on as normal, with every stop endpoint, text and tracking page still working. The driver app never reads `/config/app` for this; offers follow `appFeatures` (AC-9).
 - **AC-2**: A multi stop delivery has exactly one of two shapes: one pickup and 2 to 4 drops (`many_drops`), or 2 to 4 pickups and one drop (`many_pickups`). So it has 3 to 5 stops. Any other mix or count is refused (422) with a plain message saying what is allowed. A delivery with no `stops` is a single delivery (`deliveryShape: single`).
 
 *Pricing and order*
@@ -39,10 +39,10 @@ Reasoning and options: see [rationale.md](rationale.md).
 
 *Matching and the driver*
 - **AC-9**: Offers for a multi stop delivery, both instant (`notifyNearbyDrivers`) and scheduled (the scheduled broadcast job), go only to drivers whose `appFeatures` include `multi_stop_v1`, and whose vehicle matches under spec 0002. `acceptRide` refuses anyone else (409, "Update the Drup app to take deliveries with several stops."). `appFeatures` is overwritten each time a driver goes online, so a downgraded app loses the feature. Old driver apps keep receiving single deliveries only.
-- **AC-10**: The assigned driver sees every stop in visit order with its address, contact name and phone, notes and package, but never any code. Only the current stop (the first stop in order that is neither done nor failed) can be acted on. The others are shown read only.
+- **AC-10**: The assigned driver sees every stop in visit order with its address, contact name and phone, notes and package, but never any code or tracking token. The driver's active job (`GET /rides/driver/active`), accepted jobs list (`getDriverScheduledRides`), the ride GET and every stop endpoint response carry `deliveryStops` with `deliveryCode` and `trackToken` removed. After each stop action the driver app replaces its active job's `deliveryStops` and status with the response (which includes any new return stops), and it refetches the active job when the app comes back to the front and on `delivery:stop_updated` for its ride, so an admin closing a stuck return stop reaches the driver. Only the current stop (the first stop in order that is neither done nor failed) can be acted on. The others are shown read only.
 - **AC-11**: The driver works each stop with: Arrive, then Collect (pickup) or Deliver (drop or return, with the recipient's code, who received it, and optional photo and notes). A wrong code is refused with "That code doesn't match. Ask the recipient to check their text." The Ride moves to `driver_arriving` on the first Arrive, to `in_progress` on the first Collect, and to `completed` when every stop, including any return stops, is done (or failed, for pickups and drops). Collect has no wait and no code.
-- **AC-12**: A pickup or drop can be failed only after Arrive, and only once `delivery_stop_wait_minutes` (config, default 10) have passed since `arrivedAt`; the app shows a countdown, and the server refuses an earlier fail (409). Fail needs a reason: no answer, wrong address, refused, closed, or other with a note. A return stop can't be failed: after the wait the driver app offers "Call support" instead, the server sets `stalledAt` and notifies admins (as AC-23), and the Ride stays `in_progress` until an admin marks that return stop done through the admin API with a note.
-- **AC-13**: The driver's route (spec 0006) leads to the current stop, not the Ride's top level pickup or dropoff.
+- **AC-12**: Arrive is accepted only when the driver's `currentLocation` was updated in the last 2 minutes and is within `delivery_arrive_radius_meters` (config, default 300) of the stop; otherwise it is refused (409, "You need to be at this stop to tap Arrive. Check your location is on."). The driver's position is recorded on the stop at Arrive and at Fail (`arriveLocation`, `failLocation`) so support can settle disputes. A stop of any kind can move past its wait only once `delivery_stop_wait_minutes` (config, default 10) have passed since `arrivedAt`: at Arrive the server stores `waitEndsAt` (= `arrivedAt` + the wait at that moment) on the stop, and every response carrying a stop also returns `waitSecondsLeft` (worked out on the server's clock, never below 0). The app counts down from `waitSecondsLeft`, not from its own clock. A later change to the config value doesn't move a stop that has already arrived. A pickup or drop can be failed after the wait; the server refuses an earlier fail (409, "The wait isn't over yet."). Fail needs a reason: no answer, wrong address, refused, closed, or other with a note. A return stop can't be failed: after the wait the driver app offers "Call support", which calls the `help` endpoint (refused before `waitEndsAt`, 409); the server sets `stalledAt`, notifies admins (as AC-23) and answers with `supportPhone` (config `support_phone`), which the app opens in the phone dialer. The Ride stays `in_progress` until an admin marks that return stop done through the admin API with a note.
+- **AC-13**: Spec 0006 (driver route directions) is built first; this spec extends it. For a Ride with a non empty `deliveryStops`, 0006's `DriverRoutePlanner` returns the current stop (AC-10) instead of the Ride's top level pickup or dropoff: kind `package` for a pickup stop, `dropoff` for a drop or return stop, place name from the stop's address, and the stop's `_id` added to the leg key, so finishing or failing a stop starts a new leg and a new route fetch (0006 AC-5). The ride card wording ("to the package", "to drop off", "You're at…") and the "Open in Google Maps" button (0006 AC-4, AC-8) follow that stop. The stop rule replaces 0006's status rule (0006 AC-2) entirely for these Rides, because `in_progress` can still mean more pickups on a `many_pickups` trip. 0006's window (0006 AC-1) uses only the Ride's `scheduledTime`. A return stop gets its own kind `return`, so the card says "to return the parcels" and "You're at the return". On every multi stop Ride the card shows the stop's place name (as 0006 does for shared trips) and a "Stop 2 of 4" label, counting return stops in the total. With an empty `deliveryStops`, 0006's own rules apply unchanged.
 - **AC-14**: Once any stop has left `pending` (arrived, done or failed), the driver app offers no cancel, and the server refuses a driver cancel (409, "Contact support to hand this delivery back."). Before that, a driver cancel puts the Ride back to matching as today. The old pickup-package and deliver endpoints refuse a multi stop Ride (409, "Update this delivery one stop at a time. Please update the Drup app.").
 
 *Failures and money*
@@ -54,7 +54,16 @@ Reasoning and options: see [rationale.md](rationale.md).
 - **AC-20**: Every wallet credit (top up or refund) first clears `wallet.owed`, and only the rest goes to the balance. The existing wallet read returns `owed`, and the wallet screen shows it.
 
 *Messages and tracking*
-- **AC-21**: The first stop's contact gets "Your Drup driver is heading to you now." when a driver accepts an instant trip, or, for a scheduled trip, when it becomes the driver's active job (spec 0006, AC-1). At the first Collect, every drop recipient gets a text with their code and their own tracking link (for `many_pickups`, the one recipient gets it then). When the driver finishes or fails a stop, the next stop's contact gets the "heading to you" text (pickups and drops alike). Return contacts get their code when the return stop is added. Each tracking link carries a token for one stop and shows only that stop's address and status and the driver's live position, never other stops. A failed text is logged and never blocks a stop action.
+- **AC-21**: The first stop's contact gets "Your Drup driver is heading to you now." with their tracking link when a driver accepts an instant trip, or, for a scheduled trip with a driver assigned, when the every minute cron finds `scheduledTime` is 30 minutes away or less (the same window as spec 0006's `driverRouteWindow`), guarded by `nextTextSentAt` so it sends once. At the first Collect, every drop recipient gets a text with their code and their own tracking link (for `many_pickups`, the one recipient gets it then). When the driver finishes or fails a stop, the next stop's contact gets the "heading to you" text with their link (pickups and drops alike; a pickup contact's text says the driver is coming to collect). Return contacts get their code and link when the return stop is added. Every stop's text goes on its own, even when several stops share a phone number, because each carries its own code and link. Partner deliveries send these texts too, to the phones the partner gave, as single partner deliveries do today. A failed text is logged and never blocks a stop action.
+- **AC-25**: Each tracking link (`<SERVER_URL>/track/<trackToken>`) opens a small plain HTML page served by drup-api, like the payment callback page it already serves. It shows only that stop's address and one status line, and never a code, a driver name, a plate or any other stop:
+  - Ride not yet matched, or stop `pending` and not current: "Your delivery is booked" (pickup contact: "A driver will come to collect").
+  - Stop `pending` and current: "Your driver is on the way" (pickup contact: "Your driver is coming to collect").
+  - Stop `arrived`: "Your driver is here".
+  - Stop `done`: "Delivered" (drop), "Collected" (pickup), "Returned to you" (return).
+  - Stop `failed`: "We couldn't deliver this" (drop) or "We couldn't collect this" (pickup).
+  - Return stop `pending`: "Your parcels are coming back to you" (with "on the way" wording once current).
+  - Ride cancelled: "This delivery was cancelled". Ride completed: the stop's final line above. A stalled Ride shows nothing extra.
+  Only while the Ride is `driver_arriving` or `in_progress`, this stop is current and still `pending`, and `Driver.currentLocation.updatedAt` is under 5 minutes old, the page also shows how far the driver is (straight line, to 0.1 km) and a "See the driver on Google Maps" link at the driver's last position; at any other time no driver position shows. The page refreshes itself every 15 seconds while the Ride is active and stops refreshing once it is completed or cancelled. It works without JavaScript, is English only, HTML escapes every value that came from a person (addresses, names, notes), and sends `Cache-Control: no-store`, `Referrer-Policy: no-referrer` and `X-Robots-Tag: noindex`. It is rate limited to 60 requests a minute per IP. A token is valid until 7 days after the Ride is completed or cancelled; an unknown, expired or erased token gets a plain "This tracking link isn't valid" page (404). Return stops get their token when they are added.
 - **AC-22**: The sender's delivery screen shows every stop in order with its status (waiting, driver there, collected or delivered, failed with reason), the proof for each delivered stop, any return stops, and the final charges (fare, refunds, return fare). It updates live from the `delivery:stop_updated` socket event (which never carries codes; the sender's codes come from the delivery GET).
 - **AC-23**: If a Ride has collected parcels and the driver's location (`currentLocation.updatedAt`) hasn't updated for `multi_stop_stall_minutes` (config, default 20), the every minute cron sets `stalledAt`, sends one admin notification for that stall, and emits `delivery:stalled`; the sender's screen shows "We're checking on your delivery." The same cron clears `stalledAt` and emits `delivery:resumed` when the location updates again, so a later stall alerts again.
 
@@ -97,11 +106,13 @@ One Ride holds the whole run as a `deliveryStops` list, ordered by the Google Ro
 | `package` | { description, size (small/medium/large/xl), fragile } | required on the "many" side |
 | `status` | `pending` \| `arrived` \| `done` \| `failed` | default `pending` |
 | `arrivedAt`, `doneAt`, `failedAt` | Date | |
+| `waitEndsAt` | Date | set at Arrive for every stop kind: `arrivedAt` + `delivery_stop_wait_minutes` at that moment (AC-12) |
+| `arriveLocation`, `failLocation` | coordinates [lng, lat] + `recordedAt` | the driver's `currentLocation` at Arrive and at Fail (AC-12) |
 | `failReason` | `no_answer` \| `wrong_address` \| `refused` \| `closed` \| `other` | required when failed |
 | `failNote` | String | required when reason is `other` |
 | `deliveryCode` | String (6 digits) | drops and returns; stripped from driver responses by `hideDeliveryCode` |
-| `nextTextSentAt` | Date | AC-21, so the "heading to you" text sends once |
-| `trackToken` | String | random, unique; the per stop tracking link (AC-21) |
+| `nextTextSentAt` | Date | AC-21, so the "heading to you" text sends once (also guards the scheduled first text from the cron) |
+| `trackToken` | String | random (at least 128 bits, URL safe), unique, partial index (only where set, since older Rides have none); set at booking and when a return stop is added; removed from every driver response; cleared by the partner erase; valid until 7 days after the Ride ends (AC-25) |
 | `proof` | { receivedBy, photo, photoAsset, notes, mediaExpiresAt } | drops and returns |
 
 `PricingRule` (existing): `stopFee` Number, default 0, min 0.
@@ -109,7 +120,7 @@ One Ride holds the whole run as a `deliveryStops` list, ordered by the Google Ro
 `Quote` (partner, existing): `stops`, `orderedStops`, `returnFare`, `plannedReturnOrder`.
 `Ride.partnerFare` (existing): `adjustments` { returnFare, refunds } and `finalAmount`, integer kobo.
 `Driver` (existing): `appFeatures` [String], set on going online.
-`Config` (existing collection): `multi_stop_deliveries_enabled` (false), `delivery_stop_wait_minutes` (10), `multi_stop_stall_minutes` (20), `default_delivery_stop_fee` (0, used when no rule matches and fallback rates price the trip).
+`Config` (existing collection): `multi_stop_deliveries_enabled` (false), `delivery_stop_wait_minutes` (10), `multi_stop_stall_minutes` (20), `default_delivery_stop_fee` (0, used when no rule matches and fallback rates price the trip), `delivery_arrive_radius_meters` (300), `support_phone` (no default; the admin sets the support line).
 
 **State transitions**:
 - Ride (unchanged enum): `booked` → `confirmed` (paid) → `matched` → `driver_arriving` (first Arrive) → `in_progress` (first Collect) → `completed` (every stop done or failed). `cancelled` from `booked`, `confirmed`, `matched`, `driver_arriving` by the sender (AC-18), or automatically when nothing can be collected (AC-17).
@@ -120,14 +131,16 @@ One Ride holds the whole run as a `deliveryStops` list, ordered by the Google Ro
 |---|---|---|---|---|---|
 | `/deliveries/estimate` | POST | `stops`: [{kind, location, packageSize}] (opt; omitted = single), `vehicleType` (opt) | `estimates[]`: vehicleType, pricedByRule, `orderedStops` (input indexes in visit order), distance, duration, fare {routeFare, packageSurcharge, stopFees, total}, `returnFare` | rider | 403 switch off, 422 shape, 503 maps |
 | `/deliveries` | POST | `stops`: [{kind, location, contact, package}], `vehicleType`, `expectedTotal` (req with stops), `scheduledTime` (opt), `paymentMethod` | Ride with `deliveryStops` (codes visible to the sender) | rider | 403, 409 owed, lock or price changed, 422, 503 |
-| `/deliveries/:id/stops/:stopId/arrive` | POST | none | stop | assigned driver | 409 not current stop or wrong state |
+| `/deliveries/:id/stops/:stopId/arrive` | POST | none | stop (with `waitEndsAt`, `waitSecondsLeft`) | assigned driver | 409 not current stop or wrong state |
 | `/deliveries/:id/stops/:stopId/collect` | POST | none | stop | assigned driver | 409 |
 | `/deliveries/:id/stops/:stopId/deliver` | POST | `code` (req), `receivedBy` (req), `photo`, `notes` | stop, ride status | assigned driver | 400 wrong code, 409 |
-| `/deliveries/:id/stops/:stopId/fail` | POST | `reason` (req), `note` (req when other) | stop, any new return stops | assigned driver | 409 not arrived, wait not over, or a return stop, 422 |
-| `/deliveries/:id/stops/:stopId/help` | POST | none | stop | assigned driver (return stop after the wait) | 409 |
+| `/deliveries/:id/stops/:stopId/fail` | POST | `reason` (req), `note` (req when other) | all stops (including any new return stops), ride status | assigned driver | 409 not arrived, wait not over, or a return stop, 422 |
+| `/deliveries/:id/stops/:stopId/help` | POST | none | stop, `supportPhone` | assigned driver (return stop after `waitEndsAt`) | 409 not a return stop, not arrived, or wait not over |
 | `/admin/deliveries/:id/stops/:stopId/close` | POST | `note` (req) | stop, ride status | admin | 409 not a stuck return stop |
-| `/track/:token` | GET | none | that stop's address and status, driver position | public, rate limited | 404 |
-| `/deliveries/:id` (existing GET) | GET | | adds `deliveryShape`, `deliveryStops`, fare parts, `stalledAt` | sender or driver | 404 |
+| `/config/app` | GET | none | `{ multiStopDeliveries: Boolean }`, built from an allow list of config keys (only `multi_stop_deliveries_enabled` today), never the whole config | signed in (rider or driver) | none |
+| `<SERVER_URL>/track/:token` (outside `/api/v1`, like `/payments/callback`) | GET | none | plain HTML page: that stop's address and status; while it is the current stop of an active Ride, the driver's straight line distance and a Google Maps link to the driver's last position; `<meta http-equiv="refresh" content="15">`, `Cache-Control: no-store`, `noindex` | public, rate limited | 404 HTML page |
+| `/deliveries/:id` (existing GET) | GET | | adds `deliveryShape`, `deliveryStops` (each with `waitSecondsLeft` once arrived), fare parts, `stalledAt` | sender or driver (driver: no codes, no tokens) | 404 |
+| `/rides/driver/active`, the accepted jobs list (`getDriverScheduledRides`) (existing) | GET | | add `deliveryShape` and `deliveryStops` without codes or tokens, so spec 0006's planner can pick the stop | driver | |
 | `/payments/wallet/topup` (existing; the credit in `creditWalletTopUp`) | POST | | `owed` cleared first | rider | |
 | `/payments/wallet` (existing `getWalletBalance`) | GET | | adds `owed` | rider | |
 | `/rides/:id/accept` (existing) | POST | | | driver | adds 409 when a multi stop Ride and no `multi_stop_v1` |
@@ -153,7 +166,21 @@ Partner API (`/api/partner/v1`, additive): `stops` (opt) on the quote and delive
 | Book | tracking tokens | random token per stop, stored as `trackToken` |
 | Offer, accept | eligible driver | `Driver.appFeatures` contains `multi_stop_v1` (overwritten on every go online) + spec 0002 vehicle match; checked in `notifyNearbyDrivers`, the scheduled broadcast query and `acceptRide` |
 | Driver actions | current stop | lowest `order` with status `pending` or `arrived` |
-| Fail | wait over | `stop.arrivedAt` + `delivery_stop_wait_minutes` ≤ now (server clock) |
+| Arrive | allowed | `Driver.currentLocation` updated within 2 minutes and within `delivery_arrive_radius_meters` (config, default 300) of the stop (haversine) |
+| Arrive, Fail | recorded position | `Driver.currentLocation` at that moment, stored as `arriveLocation` / `failLocation` |
+| Arrive | waitEndsAt | `arrivedAt` + `delivery_stop_wait_minutes` (config) read at Arrive, stored on the stop |
+| Any stop response | waitSecondsLeft | max(0, `waitEndsAt` − server now), in whole seconds |
+| Fail, help | wait over | `stop.waitEndsAt` ≤ now (server clock) |
+| Help | supportPhone | config `support_phone` (new, seeded with the support line the admin sets) |
+| Driver app | Fail / Call support countdown | `waitSecondsLeft` from the latest response, counted down locally from when that response arrived; the button enables at zero |
+| Driver app | stop list after an action | the stop endpoint response (all stops and ride status), plus a refetch of the active job on app resume and on `delivery:stop_updated` |
+| Scheduled first text | when | every minute cron: Ride matched, multi stop, `scheduledTime` − 30 min ≤ now, first stop's `nextTextSentAt` empty |
+| App | show Add pickup / Add drop | `GET /config/app` → `multiStopDeliveries`, read when the delivery location screen opens; hidden while loading and on any error |
+| Driver app | route destination | spec 0006 `DriverRoutePlanner`: the current stop (lowest `order` with status `pending` or `arrived`) when `deliveryStops` is non empty; leg key = ride id + stop `_id` |
+| Tracking page | stop shown | the stop whose `trackToken` matches; nothing about other stops |
+| Tracking page | status line | the table in AC-25, from the stop's `kind` and `status`, whether it is current, and the Ride's status |
+| Tracking page | driver distance and link | `Driver.currentLocation` vs the stop's location (haversine, `calculateHaversineDistance`), only while the Ride is `driver_arriving` or `in_progress`, this stop is current and `pending`, and `currentLocation.updatedAt` is under 5 minutes old; link `https://www.google.com/maps/search/?api=1&query=<lat>,<lng>` |
+| Tracking page | token still valid | the Ride's `completedAt` or `cancelledAt` + 7 days > now, and the token not cleared |
 | Return | return stops and order | `many_drops`: one stop at the pickup; `many_pickups`: the collected pickups in `plannedReturnOrder`. No Routes call mid trip |
 | Return | charge | `ride.returnFare` via a new `chargeOrOwe` in `wallet.service.js`: one conditional write that takes min(balance, fare) and adds the rest to `owed`, reference `RETURN-<rideNumber>`; partner: `partnerFare.adjustments.returnFare` |
 | Refund | failed pickup | `fare.stopFeeEach`, capped so `fare.refunds` ≤ `fare.stopFees`; reference `STOPREFUND-<stopId>` |
@@ -162,7 +189,7 @@ Partner API (`/api/partner/v1`, additive): `stops` (opt) on the quote and delive
 | Payout | driver credit | `driver_commission_percentage` × (`fare.totalFare` − `fare.refunds` + `fare.returnCharged`), reference `EARN-<rideNumber>`; `returnCharged` = full `returnFare` when a return happened |
 | Stall | driver silence | `Driver.currentLocation.updatedAt` vs `multi_stop_stall_minutes`; the existing every minute cron sets and clears `stalledAt` |
 | Partner | final amount | `partnerFare` route amount + `adjustments.returnFare` − `adjustments.refunds`, kobo via `money.js`, set at completion |
-| SMS | tracking link | new: `<app link base>/track/<trackToken>`; the base is the existing deep link or web domain used in texts today, else a new `TRACKING_BASE_URL` |
+| SMS | tracking link | `<SERVER_URL>/track/<trackToken>` (`SERVER_URL` from `env.config.js`, already set in every environment) |
 
 **Key invariants**:
 - Exactly one side of a multi stop Ride has more than one stop (pickups or drops); 3 to 5 non return stops.
@@ -170,7 +197,7 @@ Partner API (`/api/partner/v1`, additive): `stops` (opt) on the quote and delive
 - A drop or return stop is `done` only with its matching code.
 - At most one `returnFare` charge per Ride; return stops are added at most once per Ride; a return stop is never `failed`.
 - `wallet.balance` and `wallet.owed` are never both above 0 after a top up.
-- Codes never appear in any driver facing response or socket payload.
+- Codes and tracking tokens never appear in any driver facing response or socket payload.
 - No MongoDB transactions (none exist in the code, and the local database is a standalone server). Each stop action first claims the change with one conditional update on the Ride (for example `status: arrived` → `done`); only the request that wins runs the money step, and every money write is idempotent by its fixed reference (`RETURN-`, `STOPREFUND-`, `CANCELFEE-`, `EARN-`), the pattern `wallet.service.js` and the payout already use. A retried request can't charge, refund or pay twice.
 
 **Security model**:
@@ -182,7 +209,7 @@ Partner API (`/api/partner/v1`, additive): `stops` (opt) on the quote and delive
 - Every money write (return charge, owed, refunds, payout) writes a wallet transaction line, as today.
 
 **Configuration required**:
-- The server's Google maps key must have the Routes API enabled (today only the app calls Routes). `TRACKING_BASE_URL` only if no link base exists for texts. New admin config values are listed in the data model.
+- The server's Google maps key must have the Routes API enabled (checked on 2026-12-21: a `computeRoutes` call with `optimizeWaypointOrder` and `TRAFFIC_UNAWARE` succeeds and returns `optimizedIntermediateWaypointIndex`). `SERVER_URL` must be the public address in production, since recipients open tracking links from it. New admin config values are listed in the data model. No new env var.
 
 **Critical test scenarios**:
 - Happy path: one pickup, three drops, all delivered with codes; fare = route + 2 stop fees; driver paid once; verifies **AC-3**, **AC-7**, **AC-11**, **AC-19**.
@@ -195,26 +222,34 @@ Partner API (`/api/partner/v1`, additive): `stops` (opt) on the quote and delive
 - Concurrency: the same deliver request sent twice; one stop done, one payout; verifies the invariants and **AC-19**.
 - Auth: another driver calls a stop endpoint and gets 404; the driver's GET has no codes; verifies **AC-10**.
 - Old app: an old driver app gets no instant or scheduled multi stop offer, its accept is refused, and the old deliver endpoint refuses a multi stop Ride; verifies **AC-9**, **AC-14**.
-- Privacy: a drop's tracking link shows no other stop; verifies **AC-21**.
-- Switch off: estimate with stops answers 403, and the app shows no Add stop; verifies **AC-1**.
+- Privacy: a drop's tracking link shows no other stop, and no driver position for a trip that is only `matched`; verifies **AC-25**.
+- Switch off: estimate with stops answers 403, `GET /config/app` returns `multiStopDeliveries: false`, and the app shows no Add stop (also when that read fails); verifies **AC-1**.
+- Wait: Fail one second before `waitEndsAt` gets 409, `waitSecondsLeft` counts down on the server clock, and changing `delivery_stop_wait_minutes` after Arrive doesn't move it; verifies **AC-12**.
+- Arrive: a driver 2 km away, or with a location older than 2 minutes, is refused, and a driver at the stop has `arriveLocation` recorded; verifies **AC-12**.
+- Scheduled text: a matched trip scheduled 31 minutes ahead gets no text; at 30 minutes the cron sends one, and only one; verifies **AC-21**.
+- Tracking page: each status line in AC-25 shows for its state; the driver distance shows only while the stop is current and `pending`; HTML in an address is escaped; a token 8 days after completion gets the 404 page; verifies **AC-25**.
+- Driver data: the driver's active job has `deliveryStops` with no `deliveryCode` and no `trackToken`; verifies **AC-10**.
+- Directions: finishing stop 1 makes the driver route fetch a new leg to stop 2; verifies **AC-13**.
 
 ## Build plan
 
 Ordered as tracer bullets (the drup-api `AGENTS.md` build approach): first one thin `many_drops` run end to end, then thicken.
 
-0. Enable the Routes API on the server's Google key and confirm with one `computeRoutes` call; satisfies **AC-4**.
+Before the app steps (8 onward): spec 0006 (driver route directions) is built and working in the driver app. The server steps (1 to 7) don't need it.
+
+0. Enable the Routes API on the server's Google key and confirm with one `computeRoutes` call (done 2026-12-21: works, `optimizedIntermediateWaypointIndex` carries the order); satisfies **AC-4**.
 1. Migration: add the Ride, DeliveryStop, PricingRule, wallet, Driver fields and the config values from the data model, with defaults so every existing Ride reads as `single`; satisfies **AC-2**, **AC-7**.
 2. A server Routes client in `maps.service.js`: `optimiseStops(shape, stops)` making the candidate calls in parallel (traffic unaware, 3 s timeout, no retry), plus the return route, and a typed failure; satisfies **AC-4**, **AC-5**, **AC-15**.
-3. Pricing: `calculateMultiStopFares` (route fare, stop fees, largest package surcharge, return fare) beside `calculateDeliveryFares`; the estimate validator and controller take `stops` behind the switch; satisfies **AC-1**, **AC-2**, **AC-3**, **AC-5**, **AC-6**.
+3. Pricing: `calculateMultiStopFares` (route fare, stop fees, largest package surcharge, return fare) beside `calculateDeliveryFares`; the estimate validator and controller take `stops` behind the switch; `GET /config/app` with its allow list; satisfies **AC-1**, **AC-2**, **AC-3**, **AC-5**, **AC-6**.
 4. Booking: `bookDelivery` with `stops` (order and fare again, `expectedTotal` check, stop fees, codes, tracking tokens, planned return order, mirrored top level fields); the owed check in `assertCanBook`; satisfies **AC-7**, **AC-8**.
 5. Matching: the driver app sends `appFeatures` on every go online; `notifyNearbyDrivers`, the scheduled broadcast query and `acceptRide` check it; satisfies **AC-9**.
-6. Per stop endpoints (arrive, collect, deliver) with the claim by conditional update, the current stop rule, Ride status moves, the old endpoints' refusal, code hiding, and `delivery:stop_updated` without codes; satisfies **AC-10**, **AC-11**, **AC-14**, **AC-22**.
+6. Per stop endpoints (arrive with the location check, `arriveLocation`, `waitEndsAt` and `waitSecondsLeft`; collect; deliver), `deliveryStops` on the driver's active job and accepted jobs without codes or tokens, with the claim by conditional update, the current stop rule, Ride status moves, the old endpoints' refusal, code hiding, and `delivery:stop_updated` without codes; satisfies **AC-10**, **AC-11**, **AC-14**, **AC-22**.
 7. Payout on completion with the refunds and return parts; satisfies **AC-19**.
-8. Tracer bullet in the app: Add drop on the delivery location screen, a contact and package step per stop, the price sheet with stop fees and the possible return fare, booking, the driver's stop list working one stop at a time, and directions to the current stop; satisfies **AC-1**, **AC-3**, **AC-7**, **AC-10**, **AC-11**, **AC-13**.
-9. Fail with the wait countdown and reasons; return stops, the return stop's Call support and the admin close endpoint; `chargeOrOwe`, owed clearing in every wallet credit, `owed` on the wallet read, and the owed block in the app; satisfies **AC-12**, **AC-15**, **AC-8**, **AC-20**.
+8. Tracer bullet in the app: read `GET /config/app` and show Add drop only when it says yes, Add drop on the delivery location screen, a contact and package step per stop, the price sheet with stop fees and the possible return fare, booking, the driver's stop list working one stop at a time, and directions to the current stop through 0006's `DriverRoutePlanner` (stop rule, stop id in the leg key, unit tested); satisfies **AC-1**, **AC-3**, **AC-7**, **AC-10**, **AC-11**, **AC-13**.
+9. Fail with the countdown from `waitSecondsLeft`, reasons and `failLocation`; return stops with their own tokens, the return stop's Call support (`help` with `supportPhone`) and the admin close endpoint; `chargeOrOwe`, owed clearing in every wallet credit, `owed` on the wallet read, and the owed block in the app; satisfies **AC-12**, **AC-15**, **AC-8**, **AC-20**.
 10. `many_pickups`: Add pickup in the app, the mirrored order, failed pickup refunds (capped), per pickup returns in the planned order; satisfies **AC-2**, **AC-4**, **AC-15**, **AC-16**.
 11. Nothing collected cancellation through `refundRidePayments` with the driver's fee credit, and the sender and driver cancel rules (driver blocked once any stop leaves pending); satisfies **AC-14**, **AC-17**, **AC-18**.
-12. Texts and tracking: first contact on accept, codes at first Collect, "heading to you" per stop, return codes, the per stop `/track/:token` page; failures logged only; satisfies **AC-21**.
+12. Texts and tracking: first contact on accept or, for scheduled trips, from the every minute cron 30 minutes ahead, codes at first Collect, "heading to you" per stop, return codes, the per stop `<SERVER_URL>/track/:token` HTML page (rate limited, refresh every 15 s, driver distance only while the stop is current, plain 404 page); status lines, escaping, headers, 7 day token expiry; failures logged only; satisfies **AC-21**, **AC-25**.
 13. Sender tracking screen per stop, live; satisfies **AC-22**.
 14. Stall check in the every minute cron (set and clear), one admin notification per stall, `delivery:stalled` and `delivery:resumed`, sender notice; satisfies **AC-23**.
 15. Partner API: schemas, contract, Quote stops and the 50 metre per stop match, create, serializer `stops`, `delivery.stop_updated`, problems, `partnerFare.adjustments` and `finalAmount`, erase clearing stops; regenerate OpenAPI; satisfies **AC-24**.
@@ -235,6 +270,8 @@ Ordered as tracer bullets (the drup-api `AGENTS.md` build approach): first one t
 
 **Neutral**:
 - The driver app must ship a store release that sends `multi_stop_v1` before any driver can receive these trips; until then the switch must stay off.
+- The app part waits for spec 0006 to ship, because directions to each stop reuse its route planner rather than a second route system.
+- `GET /config/app` is a new, general place for the app to read server switches; later flags join its allow list.
 - The partner contract changes are additive but must be documented in the partner API spec and changelog.
 
 ## Follow-up
@@ -243,3 +280,5 @@ Ordered as tracer bullets (the drup-api `AGENTS.md` build approach): first one t
 - [ ] Admin panel: edit `stopFee` on delivery pricing rules, the new config values, and a list of stalled trips (the admin app is outside these repos).
 - [ ] Check the Google Maps billing budget for the extra Routes calls before switching the feature on.
 - [ ] Ship the driver app release that sends `multi_stop_v1` before setting `multi_stop_deliveries_enabled` to true.
+- [ ] Build spec 0006 (driver route directions) before build plan step 8, and commit its spec folder, which is still untracked.
+- [ ] When 0006 is built, add a line to its spec pointing at 0007 AC-13 for the stop rule in `DriverRoutePlanner`.
