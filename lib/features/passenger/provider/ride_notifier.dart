@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:drup/core/constants/constants.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
+import 'package:drup/features/passenger/model/delivery_stop.dart';
 import 'package:drup/features/passenger/repository/delivery_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_maps_flutter/google_maps_flutter.dart';
@@ -26,6 +27,10 @@ class RideState {
   final DateTime? scheduleTime;
   final bool isLoading;
   final String? errorMessage;
+
+  /// The server's machine code for [errorMessage] when it gave one, such as
+  /// `wallet_owed` (spec 0007, AC-8), so a screen can offer the next step.
+  final String? errorCode;
   final double? estimatedDistance;
   final int? estimatedDuration;
   final RideScheduleState rideScheduleState;
@@ -66,6 +71,14 @@ class RideState {
   /// The last delivery prices request failed: the sheet offers Try again.
   final bool deliveryPricesFailed;
 
+  /// Why the last delivery prices request failed, in the server's plain
+  /// words, when it said (spec 0007, AC-5: "We couldn't plan this route").
+  final String? deliveryPricesError;
+
+  /// More drops after [dropoffLocation], in the order the sender added them
+  /// (spec 0007). Empty for a single delivery.
+  final List<LocationModel> extraDrops;
+
   RideState({
     this.currentRide,
     this.bookedRide,
@@ -77,6 +90,7 @@ class RideState {
     this.scheduleTime,
     this.isLoading = false,
     this.errorMessage,
+    this.errorCode,
     this.estimatedDistance,
     this.estimatedDuration,
     this.estimatedFare,
@@ -100,6 +114,8 @@ class RideState {
     this.deliveryEstimates = const [],
     this.deliveryPricesLoading = false,
     this.deliveryPricesFailed = false,
+    this.deliveryPricesError,
+    this.extraDrops = const [],
   });
 
   RideState copyWith({
@@ -112,6 +128,7 @@ class RideState {
     DateTime? scheduleTime,
     bool? isLoading,
     String? errorMessage,
+    String? errorCode,
     double? estimatedDistance,
     int? estimatedDuration,
     double? estimatedFare,
@@ -136,6 +153,8 @@ class RideState {
     List<DeliveryEstimate>? deliveryEstimates,
     bool? deliveryPricesLoading,
     bool? deliveryPricesFailed,
+    String? deliveryPricesError,
+    List<LocationModel>? extraDrops,
     // Unselects the delivery vehicle (no chip is left for this size).
     bool clearDeliveryVehicle = false,
     // Unselects the ride option (a vehicle change prices every option again).
@@ -156,6 +175,7 @@ class RideState {
       scheduleTime: scheduleTime ?? this.scheduleTime,
       isLoading: isLoading ?? this.isLoading,
       errorMessage: errorMessage,
+      errorCode: errorCode,
       estimatedDistance: clearEstimates
           ? null
           : (estimatedDistance ?? this.estimatedDistance),
@@ -198,7 +218,49 @@ class RideState {
       deliveryPricesFailed: clearEstimates
           ? false
           : (deliveryPricesFailed ?? this.deliveryPricesFailed),
+      // Only the request that failed sets it; any other change clears it.
+      deliveryPricesError: deliveryPricesError,
+      extraDrops: extraDrops ?? this.extraDrops,
     );
+  }
+
+  /// A delivery with more than one drop (spec 0007).
+  bool get isMultiStop => extraDrops.isNotEmpty;
+
+  /// Every stop of a multi stop delivery in the order the sender entered
+  /// them: the pickup, the drop, then the extra drops. Empty otherwise.
+  List<DeliveryStopDraft> get stopDrafts {
+    final pickup = pickupLocation;
+    final drop = dropoffLocation;
+    if (!isMultiStop || pickup == null || drop == null) return const [];
+    // The place name leads, so a driver reads "Ikeja City Mall, Ojodu",
+    // not only the area a search result gives as its address.
+    String addressOf(LocationModel l) {
+      final name = (l.name ?? '').trim();
+      final area = (l.address ?? '').trim();
+      if (name.isEmpty) return area;
+      if (area.isEmpty || area.startsWith(name))
+        return area.isEmpty ? name : area;
+      return '$name, $area';
+    }
+
+    DeliveryStopDraft draft(DeliveryStopKind kind, LocationModel l) =>
+        DeliveryStopDraft(
+          kind: kind,
+          address: addressOf(l),
+          name: l.name ?? l.address ?? '',
+          latitude: l.latitude,
+          longitude: l.longitude,
+          placeId: l.placeId,
+          // Every drop carries the size the sender picked: the sheet's size
+          // is the largest parcel's, which prices the whole run (AC-6).
+          packageSize: kind == DeliveryStopKind.dropoff ? deliverySize : null,
+        );
+    return [
+      draft(DeliveryStopKind.pickup, pickup),
+      draft(DeliveryStopKind.dropoff, drop),
+      for (final d in extraDrops) draft(DeliveryStopKind.dropoff, d),
+    ];
   }
 
   /// The delivery vehicles with a chip, in chip order (spec 0002, AC-16).
@@ -294,7 +356,10 @@ class RideNotifier extends StateNotifier<RideState> {
   String _pairKey() {
     final a = state.pickupLocation;
     final b = state.dropoffLocation;
-    return '${a?.latitude},${a?.longitude}>${b?.latitude},${b?.longitude}';
+    final more = [
+      for (final d in state.extraDrops) '${d.latitude},${d.longitude}',
+    ].join('>');
+    return '${a?.latitude},${a?.longitude}>${b?.latitude},${b?.longitude}>$more';
   }
 
   RideRepository get _repository => ref.read(rideRepositoryProvider);
@@ -387,6 +452,12 @@ class RideNotifier extends StateNotifier<RideState> {
         if (isDelivery) ...[calculateDeliveryFare()] else ...[calculateFare()],
       ]);
     }
+  }
+
+  /// The drops after the first, set before the pickup and first drop so
+  /// the price asked for then covers every stop (spec 0007).
+  void setExtraDrops(List<LocationModel> drops) {
+    state = state.copyWith(extraDrops: List.unmodifiable(drops));
   }
 
   void setIsDelivery(bool isDelivery) {
@@ -587,6 +658,7 @@ class RideNotifier extends StateNotifier<RideState> {
           ),
         ),
         packageSize: size,
+        stops: state.stopDrafts,
       );
 
       final response = await _deliveryRepository.getDeliveryEstimate(request);
@@ -606,10 +678,12 @@ class RideNotifier extends StateNotifier<RideState> {
         );
         return true;
       }
-      // The sheet says "Couldn't load prices" with Try again; no raw text.
+      // The sheet says "Couldn't load prices" with Try again. A multi stop
+      // route that couldn't be planned says so, in the server's words (AC-5).
       state = state.copyWith(
         deliveryPricesLoading: false,
         deliveryPricesFailed: true,
+        deliveryPricesError: state.isMultiStop ? response.message : null,
       );
       return false;
     } catch (_) {
@@ -854,6 +928,9 @@ class RideNotifier extends StateNotifier<RideState> {
     required String packageDescription,
     String? comment,
     ConfirmNearbyBooking? confirmNearby,
+    // Multi stop only: each stop's contact and package, in the order of
+    // [RideState.stopDrafts] (spec 0007, AC-7).
+    List<DeliveryStopDraft> stops = const [],
   }) async {
     if (state.pickupLocation == null || state.dropoffLocation == null) {
       state = state.copyWith(
@@ -912,6 +989,11 @@ class RideNotifier extends StateNotifier<RideState> {
             scheduledTime: scheduledTime,
             userNotes: comment,
             allowNearby: allowNearby,
+            stops: stops,
+            // The total the sender saw; the server holds the booking to it.
+            expectedTotal: stops.isEmpty
+                ? null
+                : state.deliveryEstimate?.fare.totalFare,
           );
 
       var response = await _deliveryRepository.bookDelivery(request());
@@ -933,8 +1015,16 @@ class RideNotifier extends StateNotifier<RideState> {
       } else {
         state = state.copyWith(
           errorMessage: response.message ?? 'Failed to book delivery',
+          errorCode: response.errorCode,
           isLoading: false,
         );
+        // The price moved since the sheet showed it: show the new prices,
+        // and the sender confirms by booking again (spec 0007, AC-7).
+        if (response.errorCode == 'price_changed') {
+          final message = state.errorMessage;
+          await calculateDeliveryFare();
+          state = state.copyWith(errorMessage: message);
+        }
         return null;
       }
     } catch (e) {

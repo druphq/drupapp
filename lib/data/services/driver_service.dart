@@ -499,6 +499,9 @@ class DriverService {
   // 7. GO ONLINE / OFFLINE
   // ===========================================================================
 
+  /// The features this driver app supports, sent when going online.
+  static const appFeatures = ['multi_stop_v1'];
+
   /// Toggle driver online/offline status
   Future<ApiResponse<Map<String, dynamic>>> updateOnlineStatus(
     bool isOnline,
@@ -506,7 +509,9 @@ class DriverService {
     try {
       final response = await _apiService.patch<Map<String, dynamic>>(
         ApiRoutes.driverOnlineStatus,
-        data: {'isOnline': isOnline},
+        // What this app can handle, sent on every go online so the server
+        // offers only jobs it can work (spec 0007, AC-9).
+        data: {'isOnline': isOnline, if (isOnline) 'appFeatures': appFeatures},
       );
 
       if (response.success && response.data != null) {
@@ -1157,6 +1162,41 @@ class DriverService {
     } catch (e) {
       debugPrint('Error picking up package: $e');
       return ApiResponse.failure(message: e.toString());
+    }
+  }
+
+  /// A per stop action on a multi stop delivery (spec 0007): `arrive`,
+  /// `collect` or `deliver` (with `code` and `receivedBy`). The answer holds
+  /// the stop, every stop and the Ride's status.
+  Future<ApiResponse<Map<String, dynamic>>> workDeliveryStop(
+    String rideId,
+    String stopId,
+    String action, {
+    Map<String, dynamic> body = const {},
+  }) async {
+    try {
+      final response = await _apiService.post<Map<String, dynamic>>(
+        ApiRoutes.deliveryStopAction(rideId, stopId, action),
+        data: body,
+      );
+      final data = response.data?['data'];
+      if (response.success &&
+          response.data?['success'] != false &&
+          data is Map<String, dynamic>) {
+        return ApiResponse.success(
+          data: data,
+          message: response.message,
+          statusCode: response.statusCode,
+        );
+      }
+      return ApiResponse.failure(
+        message: response.message,
+        statusCode: response.statusCode,
+        errorCode: response.errorCode,
+      );
+    } catch (e) {
+      debugPrint('Error on delivery stop $action: $e');
+      return ApiResponse.failure(message: null);
     }
   }
 

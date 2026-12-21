@@ -155,6 +155,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
   StreamSubscription<RideNewEvent>? _rideNewSubscription;
   StreamSubscription<RideCancelledEvent>? _rideCancelledSubscription;
   StreamSubscription<String>? _passengerCancelledSubscription;
+  StreamSubscription<String>? _rideUpdatedSubscription;
   Timer? _nearbyRidesTimer;
 
   /// Rides this driver declined this session. The server may still list them
@@ -169,6 +170,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
     _rideNewSubscription?.cancel();
     _rideCancelledSubscription?.cancel();
     _passengerCancelledSubscription?.cancel();
+    _rideUpdatedSubscription?.cancel();
     _nearbyRidesTimer?.cancel();
     super.dispose();
   }
@@ -374,6 +376,13 @@ class DriverNotifier extends StateNotifier<DriverState> {
           // A driver restored as online after a relaunch needs tracking and
           // polling too, and a ride they may be in the middle of.
           if (_syncOnlineWork()) fetchActiveRide();
+          // Tell the server what this (maybe updated) app can handle, as
+          // going online does (spec 0007, AC-9). A failure changes nothing.
+          if (driver.isOnline) {
+            unawaited(
+              repo.updateOnlineStatus(true).then((_) {}, onError: (_) {}),
+            );
+          }
           // Rides accepted for later only lived in memory; bring them back.
           restoreAcceptedRides();
           return;
@@ -823,6 +832,17 @@ class DriverNotifier extends StateNotifier<DriverState> {
     _passengerCancelledSubscription = socket.onRidePassengerCancelled.listen(
       refreshActiveRide,
     );
+    // A multi stop delivery changed (an admin closed a return stop, say):
+    // read the active job again so its stops are current (spec 0007, AC-10).
+    _rideUpdatedSubscription?.cancel();
+    _rideUpdatedSubscription = socket.onRideUpdated.listen((rideId) {
+      final active = state.activeRide;
+      final activeId = (active?['_id'] ?? active?['id'])?.toString();
+      final stops = active?['deliveryStops'];
+      if (activeId == rideId && stops is List && stops.isNotEmpty) {
+        refreshActiveRide(rideId);
+      }
+    });
     _rideCancelledSubscription?.cancel();
     _rideCancelledSubscription = socket.onRideCancelled.listen((event) {
       final active = state.activeRide;
@@ -869,6 +889,8 @@ class DriverNotifier extends StateNotifier<DriverState> {
     _rideCancelledSubscription = null;
     _passengerCancelledSubscription?.cancel();
     _passengerCancelledSubscription = null;
+    _rideUpdatedSubscription?.cancel();
+    _rideUpdatedSubscription = null;
   }
 
   // ===========================================================================
@@ -1128,6 +1150,80 @@ class DriverNotifier extends StateNotifier<DriverState> {
       return [];
     }
   }
+
+  /// Work the current stop of a multi stop delivery (spec 0007, AC-11):
+  /// `arrive`, `collect`, or `deliver` with the recipient's [code]. On
+  /// success the active job takes the answer's stops and status, so the
+  /// next stop (and its route) follows at once (AC-10, AC-13).
+  Future<bool> workDeliveryStop(
+    String rideId,
+    String stopId,
+    String action, {
+    String? code,
+    String? receivedBy,
+    // `fail` only: why, and a note when the reason is `other` (AC-12).
+    String? reason,
+    String? note,
+  }) async {
+    state = state.copyWith(isLoading: true, errorMessage: null);
+    try {
+      final repo = ref.read(driverRepositoryProvider);
+      final response = await repo.workDeliveryStop(
+        rideId,
+        stopId,
+        action,
+        body: {
+          if (code != null) 'code': code.trim(),
+          if (receivedBy != null) 'receivedBy': receivedBy.trim(),
+          if (reason != null) 'reason': reason,
+          if (note != null && note.trim().isNotEmpty) 'note': note.trim(),
+        },
+      );
+      if (response.success && response.data != null) {
+        final data = response.data!;
+        _lastStopAnswer = data;
+        final active = state.activeRide;
+        final sameRide =
+            active != null &&
+            (active['_id'] ?? active['id'] ?? '').toString() == rideId;
+        // The last stop finished the job: the home screen moves on, as
+        // after a single delivery.
+        if (data['status'] == 'completed' && sameRide) {
+          state = state.copyWith(clearActiveRide: true, isLoading: false);
+          return true;
+        }
+        state = state.copyWith(
+          activeRide: sameRide
+              ? {
+                  ...active,
+                  if (data['status'] != null) 'status': data['status'],
+                  if (data['deliveryStops'] is List)
+                    'deliveryStops': data['deliveryStops'],
+                }
+              : active,
+          isLoading: false,
+        );
+        return true;
+      }
+      state = state.copyWith(
+        errorMessage:
+            response.message ??
+            "We couldn't complete that step. Please try again.",
+        isLoading: false,
+      );
+      return false;
+    } catch (e) {
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
+      return false;
+    }
+  }
+
+  /// The last stop action's answer: the stop, every stop and the status.
+  Map<String, dynamic>? get lastStopAnswer => _lastStopAnswer;
+  Map<String, dynamic>? _lastStopAnswer;
 
   /// Mark arrival at a specific passenger's pickup
   Future<bool> arrivedAtPassengerPickup(

@@ -1098,17 +1098,26 @@ class WalletBalanceResponse extends Equatable {
   final double balance;
   final String currency;
 
-  const WalletBalanceResponse({required this.balance, required this.currency});
+  /// A returned delivery's fare the balance didn't cover; the next top up
+  /// pays it first, and no booking goes through until it's 0 (spec 0007).
+  final double owed;
+
+  const WalletBalanceResponse({
+    required this.balance,
+    required this.currency,
+    this.owed = 0,
+  });
 
   factory WalletBalanceResponse.fromJson(Map<String, dynamic> json) {
     return WalletBalanceResponse(
       balance: (json['balance'] as num?)?.toDouble() ?? 0,
       currency: json['currency'] as String? ?? 'NGN',
+      owed: (json['owed'] as num?)?.toDouble() ?? 0,
     );
   }
 
   @override
-  List<Object?> get props => [balance, currency];
+  List<Object?> get props => [balance, currency, owed];
 }
 
 /// Request for wallet top up

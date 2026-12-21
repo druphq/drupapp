@@ -148,6 +148,13 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
         ref.read(identityNotifierProvider.notifier).refresh();
         // Coming back from Google Maps fetches the route once (AC-5).
         ref.read(driverRouteProvider.notifier).setInFront(true);
+        // A multi stop job may have changed while away (spec 0007, AC-10).
+        final active = ref.read(driverNotifierProvider).activeRide;
+        final stops = active?['deliveryStops'];
+        final id = (active?['_id'] ?? active?['id'])?.toString();
+        if (id != null && stops is List && stops.isNotEmpty) {
+          ref.read(driverNotifierProvider.notifier).refreshActiveRide(id);
+        }
       },
       onPause: () {
         if (mounted) ref.read(driverRouteProvider.notifier).setInFront(false);

@@ -413,6 +413,14 @@ class DriverRepository {
     );
   }
 
+  /// A per stop action on a multi stop delivery (spec 0007).
+  Future<ApiResponse<Map<String, dynamic>>> workDeliveryStop(
+    String rideId,
+    String stopId,
+    String action, {
+    Map<String, dynamic> body = const {},
+  }) => _driverService.workDeliveryStop(rideId, stopId, action, body: body);
+
   /// Driver delivers the package to the recipient.
   /// Requires the 6-digit delivery code collected from the recipient.
   /// Delivery status changes to `completed`.

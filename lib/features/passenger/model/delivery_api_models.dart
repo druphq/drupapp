@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'delivery_stop.dart';
 import 'ride_api_models.dart';
 
 // ============================================================================
@@ -13,22 +14,32 @@ class DeliveryEstimateRequest extends Equatable {
   final String? vehicleType;
   final String? packageSize;
 
+  /// Several stops: priced on the ordered route instead of [pickup] and
+  /// [dropoff] (spec 0007, AC-3).
+  final List<DeliveryStopDraft> stops;
+
   const DeliveryEstimateRequest({
     required this.pickup,
     required this.dropoff,
     this.vehicleType,
     this.packageSize,
+    this.stops = const [],
   });
 
-  Map<String, dynamic> toJson() => {
-    'pickup': pickup.toJson(),
-    'dropoff': dropoff.toJson(),
-    if (vehicleType != null) 'vehicleType': vehicleType,
-    if (packageSize != null) 'packageSize': packageSize,
-  };
+  Map<String, dynamic> toJson() => stops.isNotEmpty
+      ? {
+          'stops': [for (final s in stops) s.toEstimateJson()],
+          if (vehicleType != null) 'vehicleType': vehicleType,
+        }
+      : {
+          'pickup': pickup.toJson(),
+          'dropoff': dropoff.toJson(),
+          if (vehicleType != null) 'vehicleType': vehicleType,
+          if (packageSize != null) 'packageSize': packageSize,
+        };
 
   @override
-  List<Object?> get props => [pickup, dropoff, vehicleType, packageSize];
+  List<Object?> get props => [pickup, dropoff, vehicleType, packageSize, stops];
 }
 
 /// Fare breakdown for deliveries (extends ride fare with packageSurcharge)
@@ -45,6 +56,16 @@ class DeliveryFareDetails extends Equatable {
   final double tip;
   final double totalFare;
 
+  /// Multi stop deliveries (spec 0007, AC-3): the fee for each stop beyond
+  /// two, and all of them together. Zero on a single delivery.
+  final double stopFeeEach;
+  final double stopFees;
+
+  /// Failed pickup refunds, and the return fare charged (spec 0007, AC-16,
+  /// AC-15). Zero until something failed.
+  final double refunds;
+  final double returnCharged;
+
   const DeliveryFareDetails({
     required this.baseFare,
     required this.distanceFare,
@@ -57,6 +78,10 @@ class DeliveryFareDetails extends Equatable {
     required this.tax,
     required this.tip,
     required this.totalFare,
+    this.stopFeeEach = 0,
+    this.stopFees = 0,
+    this.refunds = 0,
+    this.returnCharged = 0,
   });
 
   factory DeliveryFareDetails.fromJson(Map<String, dynamic> json) {
@@ -72,11 +97,19 @@ class DeliveryFareDetails extends Equatable {
       tax: (json['tax'] as num?)?.toDouble() ?? 0,
       tip: (json['tip'] as num?)?.toDouble() ?? 0,
       totalFare: (json['totalFare'] as num?)?.toDouble() ?? 0,
+      stopFeeEach: (json['stopFeeEach'] as num?)?.toDouble() ?? 0,
+      stopFees: (json['stopFees'] as num?)?.toDouble() ?? 0,
+      refunds: (json['refunds'] as num?)?.toDouble() ?? 0,
+      returnCharged: (json['returnCharged'] as num?)?.toDouble() ?? 0,
     );
   }
 
   @override
   List<Object?> get props => [
+    stopFeeEach,
+    stopFees,
+    refunds,
+    returnCharged,
     baseFare,
     distanceFare,
     timeFare,
@@ -102,6 +135,11 @@ class DeliveryEstimate extends Equatable {
   /// An admin pricing rule priced it (not the server's built in rates).
   final bool pricedByRule;
 
+  /// Multi stop only (spec 0007): the stops sent, by index, in visit order,
+  /// and what bringing parcels back would cost if a stop fails (AC-15).
+  final List<int> orderedStops;
+  final double returnFare;
+
   const DeliveryEstimate({
     required this.estimatedDistance,
     required this.estimatedDuration,
@@ -109,6 +147,8 @@ class DeliveryEstimate extends Equatable {
     required this.vehicleType,
     required this.packageSize,
     this.pricedByRule = false,
+    this.orderedStops = const [],
+    this.returnFare = 0,
   });
 
   factory DeliveryEstimate.fromJson(Map<String, dynamic> json) {
@@ -119,6 +159,13 @@ class DeliveryEstimate extends Equatable {
       vehicleType: json['vehicleType'] as String? ?? '',
       packageSize: json['packageSize'] as String? ?? 'small',
       pricedByRule: json['pricedByRule'] as bool? ?? false,
+      orderedStops: json['orderedStops'] is List
+          ? [
+              for (final i in json['orderedStops'] as List)
+                if (i is num) i.toInt(),
+            ]
+          : const [],
+      returnFare: (json['returnFare'] as num?)?.toDouble() ?? 0,
     );
   }
 
@@ -136,6 +183,8 @@ class DeliveryEstimate extends Equatable {
     vehicleType,
     packageSize,
     pricedByRule,
+    orderedStops,
+    returnFare,
   ];
 }
 
@@ -309,6 +358,11 @@ class BookDeliveryRequest extends Equatable {
   /// The rider's yes to booking near another of their bookings (spec 0003).
   final bool allowNearby;
 
+  /// Several stops, each with its contact and package, and the total the
+  /// sender saw, which the server holds the booking to (spec 0007, AC-7).
+  final List<DeliveryStopDraft> stops;
+  final double? expectedTotal;
+
   const BookDeliveryRequest({
     required this.pickup,
     required this.dropoff,
@@ -319,14 +373,21 @@ class BookDeliveryRequest extends Equatable {
     this.paymentMethod,
     this.userNotes,
     this.allowNearby = false,
+    this.stops = const [],
+    this.expectedTotal,
   });
 
   Map<String, dynamic> toJson() => {
-    'pickup': pickup.toJson(),
-    'dropoff': dropoff.toJson(),
+    if (stops.isNotEmpty) ...{
+      'stops': [for (final s in stops) s.toBookJson()],
+      'expectedTotal': expectedTotal,
+    } else ...{
+      'pickup': pickup.toJson(),
+      'dropoff': dropoff.toJson(),
+      'recipient': recipient.toJson(),
+      'package': package.toJson(),
+    },
     'vehicleType': vehicleType,
-    'recipient': recipient.toJson(),
-    'package': package.toJson(),
     'rideType': 'delivery',
     if (scheduledTime != null)
       'scheduledTime': scheduledTime!.toUtc().toIso8601String(),
@@ -346,6 +407,8 @@ class BookDeliveryRequest extends Equatable {
     paymentMethod,
     userNotes,
     allowNearby,
+    stops,
+    expectedTotal,
   ];
 }
 
@@ -376,6 +439,12 @@ class BookedDelivery extends Equatable {
   final DateTime bookedAt;
   final DateTime createdAt;
 
+  /// Multi stop only: every stop in visit order, with its code (spec 0007).
+  final List<DeliveryStop> deliveryStops;
+
+  /// The driver went silent with parcels on board (spec 0007, AC-23).
+  final DateTime? stalledAt;
+
   const BookedDelivery({
     required this.id,
     required this.rideNumber,
@@ -399,6 +468,8 @@ class BookedDelivery extends Equatable {
     this.userNotes,
     required this.bookedAt,
     required this.createdAt,
+    this.deliveryStops = const [],
+    this.stalledAt,
   });
 
   factory BookedDelivery.fromJson(Map<String, dynamic> json) {
@@ -439,6 +510,10 @@ class BookedDelivery extends Equatable {
       createdAt: json['createdAt'] != null
           ? DateTime.parse(json['createdAt'] as String).toLocal()
           : DateTime.now(),
+      deliveryStops: DeliveryStop.listFrom(json['deliveryStops']),
+      stalledAt: json['stalledAt'] is String
+          ? DateTime.tryParse(json['stalledAt'] as String)?.toLocal()
+          : null,
     );
   }
 
@@ -448,8 +523,17 @@ class BookedDelivery extends Equatable {
   /// Duration in minutes
   int get durationMinutes => (estimatedDuration / 60).ceil();
 
+  bool get isMultiStop => deliveryStops.isNotEmpty;
+
+  /// "We're checking on your delivery." shows while the driver went silent or
+  /// a return stop asked support for help (spec 0007, AC-12, AC-23).
+  bool get isBeingChecked =>
+      stalledAt != null || deliveryStops.any((s) => s.hasOpenHelpRequest);
+
   @override
   List<Object?> get props => [
+    deliveryStops,
+    stalledAt,
     id,
     rideNumber,
     rideType,

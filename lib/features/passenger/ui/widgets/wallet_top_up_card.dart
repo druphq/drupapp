@@ -104,6 +104,9 @@ class _WalletTopUpCardState extends ConsumerState<WalletTopUpCard> {
     final balance = ref.watch(
       rideNotifierProvider.select((s) => s.walletBalance?.balance),
     );
+    final owed =
+        ref.watch(rideNotifierProvider.select((s) => s.walletBalance?.owed)) ??
+        0;
 
     return Container(
       margin: const EdgeInsets.fromLTRB(16, 16, 16, 0),
@@ -133,6 +136,18 @@ class _WalletTopUpCardState extends ConsumerState<WalletTopUpCard> {
                     fontWeight: FontWeight.w700,
                   ),
                 ),
+                // What a returned delivery left owing (spec 0007, AC-20).
+                if (owed > 0) ...[
+                  const Gap(6),
+                  Text(
+                    'You owe ₦${formatThousand(owed)}. Your next top up pays it first.',
+                    style: TextStyles.t2.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: context.colors.error,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

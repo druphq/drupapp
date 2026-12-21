@@ -2,7 +2,10 @@ import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/di/providers.dart';
 import 'package:drup/features/passenger/model/rider_trip_status.dart';
+import 'dart:async';
+
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
+import 'package:drup/features/passenger/ui/widgets/sender_stops_card.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:drup/theme/app_colors.dart';
@@ -35,20 +38,39 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
   String? _error;
   bool _isCancelling = false;
 
+  /// Live changes to this delivery's stops (spec 0007, AC-22).
+  StreamSubscription<String>? _updates;
+
   @override
   void initState() {
     super.initState();
     _fetchDelivery();
+    // A stop changed, help was asked for, or the trip stalled: read the
+    // delivery again (the event carries no codes; the GET does).
+    _updates = ref.read(socketClientProvider).onRideUpdated.listen((rideId) {
+      if (rideId == widget.deliveryId && mounted) _fetchDelivery(quiet: true);
+    });
   }
 
-  Future<void> _fetchDelivery() async {
-    setState(() {
-      _isLoading = true;
-      _error = null;
-    });
+  @override
+  void dispose() {
+    _updates?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _fetchDelivery({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
+    }
 
     final repo = ref.read(deliveryRepositoryProvider);
     final response = await repo.getDeliveryById(widget.deliveryId);
+    if (!mounted) return;
+    // A quiet refresh that failed keeps what is on screen.
+    if (quiet && !(response.success && response.data != null)) return;
 
     if (response.success && response.data != null) {
       setState(() {
@@ -137,12 +159,29 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
           const Gap(12),
           _buildMapPreview(delivery),
           const Gap(12),
-          _buildRouteCard(delivery),
-          const Gap(12),
-          _buildRecipientCard(delivery),
-          const Gap(12),
-          _buildPackageCard(delivery),
-          const Gap(12),
+          if (delivery.isMultiStop) ...[
+            SenderStopsCard(
+              stops: delivery.deliveryStops,
+              driverOnTheWay: const {
+                'matched',
+                'driver_arriving',
+                'in_progress',
+              }.contains(delivery.status.toLowerCase()),
+              beingChecked: delivery.isBeingChecked,
+              cancelled: const {
+                'cancelled',
+                'expired',
+              }.contains(delivery.status.toLowerCase()),
+            ),
+            const Gap(12),
+          ] else ...[
+            _buildRouteCard(delivery),
+            const Gap(12),
+            _buildRecipientCard(delivery),
+            const Gap(12),
+            _buildPackageCard(delivery),
+            const Gap(12),
+          ],
           _buildFareCard(delivery),
           const Gap(24),
         ],
@@ -513,6 +552,10 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
 
   Widget _buildFareCard(BookedDelivery delivery) {
     final fare = delivery.fare;
+    // What the sender paid in all: the fare, less failed pickup refunds, plus
+    // any return of parcels (spec 0007, AC-22). The fare alone otherwise.
+    final charged = fare.totalFare - fare.refunds + fare.returnCharged;
+    final adjusted = fare.refunds > 0 || fare.returnCharged > 0;
     return _card(
       title: 'Fare Breakdown',
       child: Column(
@@ -528,19 +571,26 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
           if (fare.tax > 0) _fareRow('Tax', fare.tax),
           if (fare.discount > 0)
             _fareRow('Discount', -fare.discount, isDiscount: true),
+          // Multi stop deliveries (spec 0007, AC-22): what the stops added,
+          // what came back, and what the return cost.
+          if (fare.stopFees > 0) _fareRow('Stop fees', fare.stopFees),
+          if (fare.refunds > 0)
+            _fareRow('Refunded for failed pickups', -fare.refunds, isDiscount: true),
+          if (fare.returnCharged > 0)
+            _fareRow('Return of parcels', fare.returnCharged),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Total',
+                adjusted ? 'Total charged' : 'Total',
                 style: TextStyles.t1.copyWith(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
                 ),
               ),
               Text(
-                '₦${formatThousand(fare.totalFare)}',
+                '₦${formatThousand(adjusted ? charged : fare.totalFare)}',
                 style: TextStyles.t1.copyWith(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -729,9 +779,16 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
         );
         Navigator.of(context).pop();
       } else {
+        // The server's plain reason when it gave one, such as parcels
+        // already collected (spec 0007, AC-18).
+        final why = ref.read(rideNotifierProvider).errorMessage;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to cancel delivery. Please try again.'),
+          SnackBar(
+            content: Text(
+              why != null && why.isNotEmpty
+                  ? why
+                  : 'Failed to cancel delivery. Please try again.',
+            ),
           ),
         );
       }

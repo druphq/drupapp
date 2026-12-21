@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drup/utils/photo_url.dart';
 import 'package:drup/utils/api_time.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
@@ -9,6 +11,8 @@ import 'package:drup/utils/extension.dart';
 import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:drup/features/drivers/model/ride_kind.dart';
+import 'package:drup/features/drivers/ui/widgets/delivery_stops_card.dart';
+import 'package:drup/features/passenger/model/delivery_stop.dart';
 import 'package:drup/features/drivers/model/ride_status_label.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,11 +43,40 @@ class _DriverRideDetailScreenState
   List<Map<String, dynamic>> _passengers = [];
   bool _loadingPassengers = false;
 
+  /// The wait at the current stop, counted down from the server's
+  /// `waitSecondsLeft` (spec 0007, AC-12), never from this phone's clock.
+  Timer? _waitTimer;
+  int? _waitLeft;
+
   @override
   void initState() {
     super.initState();
     _ride = Map<String, dynamic>.from(widget.ride);
     _loadPassengersIfShared();
+    _syncWait();
+  }
+
+  @override
+  void dispose() {
+    _waitTimer?.cancel();
+    super.dispose();
+  }
+
+  /// Start the countdown for the current stop once the driver is there.
+  void _syncWait() {
+    _waitTimer?.cancel();
+    final stop = currentDeliveryStop(_stops);
+    if (stop == null || stop.status != DeliveryStopStatus.arrived) {
+      _waitLeft = null;
+      return;
+    }
+    _waitLeft = stop.waitSecondsLeft ?? 0;
+    if (_waitLeft! <= 0) return;
+    _waitTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return t.cancel();
+      setState(() => _waitLeft = (_waitLeft ?? 0) - 1);
+      if ((_waitLeft ?? 0) <= 0) t.cancel();
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -70,8 +103,16 @@ class _DriverRideDetailScreenState
 
   String get _recipientPhone => (_recipient?['phone'] ?? '').toString().trim();
 
-  DeliveryStep get _deliveryStep =>
-      _isDelivery ? deliveryStepFor(_status) : DeliveryStep.none;
+  /// A multi stop delivery's stops, in order; empty otherwise (spec 0007).
+  List<DeliveryStop> get _stops => DeliveryStop.listFrom(_ride['deliveryStops']);
+
+  bool get _isMultiStop => _stops.isNotEmpty;
+
+  /// A multi stop delivery is worked stop by stop, never with the single
+  /// delivery steps (spec 0007, AC-14).
+  DeliveryStep get _deliveryStep => _isDelivery && !_isMultiStop
+      ? deliveryStepFor(_status)
+      : DeliveryStep.none;
 
   Map<String, dynamic> get _pickup => _ride['pickup'] is Map
       ? _ride['pickup'] as Map<String, dynamic>
@@ -116,6 +157,7 @@ class _DriverRideDetailScreenState
   /// For shared rides, arrival is per-passenger (not ride-level).
   bool get _canArrive =>
       !_isShared &&
+      !_isMultiStop &&
       (!_isDelivery || _deliveryStep == DeliveryStep.arrive) &&
       (_status == 'matched' || _status == 'confirmed' || _status == 'accepted');
 
@@ -136,8 +178,13 @@ class _DriverRideDetailScreenState
     return true;
   }
 
+  /// Once any stop has moved, the driver hands back only through support
+  /// (spec 0007, AC-14).
   bool get _canCancel =>
-      _status != 'completed' && _status != 'cancelled' && _status != 'expired';
+      _status != 'completed' &&
+      _status != 'cancelled' &&
+      _status != 'expired' &&
+      !_stops.any((s) => s.status != DeliveryStopStatus.pending);
 
   // ---------------------------------------------------------------------------
   // Shared ride aggregate checks
@@ -193,11 +240,14 @@ class _DriverRideDetailScreenState
           const Gap(12),
           _buildMapPreview(),
           const Gap(12),
-          _buildRouteCard(),
+          if (_isMultiStop)
+            DeliveryStopsCard(stops: _stops)
+          else
+            _buildRouteCard(),
           const Gap(12),
           _buildPassengerCard(),
           const Gap(12),
-          if (_isDelivery && _recipient != null) ...[
+          if (_isDelivery && _recipient != null && !_isMultiStop) ...[
             _buildRecipientCard(),
             const Gap(12),
           ],
@@ -995,6 +1045,19 @@ class _DriverRideDetailScreenState
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (_stopAction case final action?)
+              _actionButton(
+                stopActionLabel(action, currentDeliveryStop(_stops)!),
+                action == DeliveryStopAction.deliver
+                    ? context.colors.success
+                    : context.colors.accent,
+                context.colors.onAccent,
+                () => _handleStopAction(action),
+              ),
+            if (_waitAction() case final wait?) ...[
+              const Gap(10),
+              wait,
+            ],
             if (_canArrive)
               _actionButton(
                 'Arrived at Pickup',
@@ -1098,6 +1161,185 @@ class _DriverRideDetailScreenState
     final notifier = ref.read(driverNotifierProvider.notifier);
     final success = await notifier.startRide(_rideId, otp: otp);
     _handleResult(success, 'in_progress');
+  }
+
+  /// What the current stop needs next on a multi stop delivery, if anything.
+  DeliveryStopAction? get _stopAction =>
+      _isMultiStop ? nextStopAction(currentDeliveryStop(_stops)) : null;
+
+  /// Arrive, collect or deliver at the current stop (spec 0007, AC-11). The
+  /// answer's stops replace this screen's, so the next stop shows at once.
+  Future<void> _handleStopAction(DeliveryStopAction action) async {
+    final stop = currentDeliveryStop(_stops);
+    if (stop == null) return;
+    ({String code, String receivedBy})? proof;
+    if (action == DeliveryStopAction.deliver) {
+      proof = await _showDeliveryDialog();
+      if (proof == null) return;
+    }
+    setState(() => _isActioning = true);
+    final notifier = ref.read(driverNotifierProvider.notifier);
+    final ok = await notifier.workDeliveryStop(
+      _rideId,
+      stop.id,
+      action.name,
+      code: proof?.code,
+      receivedBy: proof?.receivedBy,
+    );
+    if (!ok) {
+      _failWith(ref.read(driverNotifierProvider).errorMessage);
+      return;
+    }
+    final answer = notifier.lastStopAnswer ?? const {};
+    if (!mounted) return;
+    setState(() {
+      _isActioning = false;
+      _takeStopAnswer(answer);
+    });
+    final next = currentDeliveryStop(_stops);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(switch (action) {
+          DeliveryStopAction.arrive => "You're at the stop.",
+          _ when next == null =>
+            'Every stop is done. Your earnings are in your wallet.',
+          _ => 'Done. Head to stop ${_stops.indexOf(next) + 1}.',
+        }),
+      ),
+    );
+  }
+
+  /// Take a stop action's answer: every stop and the Ride's status (AC-10).
+  void _takeStopAnswer(Map<String, dynamic> answer) {
+    if (answer['deliveryStops'] is List) {
+      _ride['deliveryStops'] = answer['deliveryStops'];
+    }
+    if (answer['status'] != null) _ride['status'] = answer['status'];
+    _syncWait();
+  }
+
+  /// The second button at the current stop once the driver is there: fail it
+  /// (a pickup or drop) or call support (a return stop), each enabled only
+  /// after the wait (spec 0007, AC-12).
+  Widget? _waitAction() {
+    if (!_isMultiStop) return null;
+    final stop = currentDeliveryStop(_stops);
+    if (stop == null || stop.status != DeliveryStopStatus.arrived) return null;
+    final left = _waitLeft ?? 0;
+    final returning = stop.kind == DeliveryStopKind.returning;
+    final label = returning
+        ? 'Nobody to take them? Call support'
+        : stop.kind == DeliveryStopKind.pickup
+        ? "Couldn't collect"
+        : "Couldn't deliver";
+    final waiting = left > 0;
+    return Semantics(
+      liveRegion: waiting && left % 60 == 0,
+      child: SizedBox(
+        width: double.infinity,
+        height: 50,
+        child: OutlinedButton(
+          onPressed: waiting || _isActioning
+              ? null
+              : () => returning ? _handleHelp(stop) : _handleFail(stop),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: context.colors.error,
+            side: BorderSide(
+              color: waiting ? context.colors.divider : context.colors.error,
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Corners.c10),
+            ),
+          ),
+          child: Text(
+            waiting ? '$label in ${waitClock(left)}' : label,
+            style: TextStyles.t2.copyWith(
+              fontSize: FontSizes.s16,
+              fontWeight: FontWeight.w600,
+              color: waiting
+                  ? context.colors.textSecondary
+                  : context.colors.error,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Fail the current stop with a reason (AC-12). A failed drop brings a
+  /// return stop; a failed pickup with nothing on board ends the delivery.
+  Future<void> _handleFail(DeliveryStop stop) async {
+    final picked = await showModalBottomSheet<({String reason, String note})>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: context.colors.surface,
+      builder: (_) => _FailStopSheet(isPickup: stop.kind == DeliveryStopKind.pickup),
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _isActioning = true);
+    final notifier = ref.read(driverNotifierProvider.notifier);
+    final ok = await notifier.workDeliveryStop(
+      _rideId,
+      stop.id,
+      'fail',
+      reason: picked.reason,
+      note: picked.note,
+    );
+    if (!ok) {
+      _failWith(ref.read(driverNotifierProvider).errorMessage);
+      return;
+    }
+    final answer = notifier.lastStopAnswer ?? const {};
+    if (!mounted) return;
+    setState(() {
+      _isActioning = false;
+      _takeStopAnswer(answer);
+    });
+    final cancelled = _status == 'cancelled';
+    final returning = _stops.any(
+      (s) => s.kind == DeliveryStopKind.returning && s.isOpen,
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          cancelled
+              ? "Nothing was collected, so this delivery is cancelled. You're paid the cancellation fee."
+              : returning && stop.kind == DeliveryStopKind.dropoff
+              ? 'Marked as failed. Keep the parcel: a return stop is added at the end.'
+              : 'Marked as failed.',
+        ),
+      ),
+    );
+    if (cancelled && mounted) Navigator.of(context).maybePop();
+  }
+
+  /// Nobody at the return stop: tell support and call them (AC-12).
+  Future<void> _handleHelp(DeliveryStop stop) async {
+    setState(() => _isActioning = true);
+    final notifier = ref.read(driverNotifierProvider.notifier);
+    final ok = await notifier.workDeliveryStop(_rideId, stop.id, 'help');
+    if (!ok) {
+      _failWith(ref.read(driverNotifierProvider).errorMessage);
+      return;
+    }
+    final answer = notifier.lastStopAnswer ?? const {};
+    if (!mounted) return;
+    setState(() {
+      _isActioning = false;
+      _takeStopAnswer(answer);
+    });
+    final phone = answer['supportPhone'];
+    if (phone is String && phone.isNotEmpty) {
+      await launchUrl(Uri(scheme: 'tel', path: phone));
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "Support has been told and will call you. Keep the parcels with you.",
+          ),
+        ),
+      );
+    }
   }
 
   Future<void> _handlePickupPackage() async {
@@ -1500,3 +1742,120 @@ class _DeliveryCodeDialogState extends State<_DeliveryCodeDialog> {
     );
   }
 }
+
+/// Why the stop failed (spec 0007, AC-12): one reason, and a note when it's
+/// something else. A wrong pick is easy to fix before confirming.
+class _FailStopSheet extends StatefulWidget {
+  const _FailStopSheet({required this.isPickup});
+
+  final bool isPickup;
+
+  @override
+  State<_FailStopSheet> createState() => _FailStopSheetState();
+}
+
+class _FailStopSheetState extends State<_FailStopSheet> {
+  String? _reason;
+  final _note = TextEditingController();
+  String? _noteError;
+
+  @override
+  void dispose() {
+    _note.dispose();
+    super.dispose();
+  }
+
+  void _confirm() {
+    final reason = _reason;
+    if (reason == null) return;
+    if (reason == 'other' && _note.text.trim().isEmpty) {
+      setState(() => _noteError = 'Say what happened');
+      return;
+    }
+    Navigator.of(context).pop((reason: reason, note: _note.text.trim()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).viewInsets.bottom;
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 20, 16, 16 + bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              widget.isPickup ? "Why couldn't you collect?" : "Why couldn't you deliver?",
+              style: TextStyles.t1.copyWith(
+                fontSize: FontSizes.s18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const Gap(8),
+            RadioGroup<String>(
+              groupValue: _reason,
+              onChanged: (v) => setState(() {
+                _reason = v;
+                _noteError = null;
+              }),
+              child: Column(
+                children: [
+                  for (final entry in stopFailReasons.entries)
+                    RadioListTile<String>(
+                      value: entry.key,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        entry.value,
+                        style: TextStyles.t2.copyWith(fontSize: FontSizes.s16),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (_reason == 'other') ...[
+              const Gap(4),
+              TextField(
+                controller: _note,
+                autofocus: true,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) {
+                  if (_noteError != null) setState(() => _noteError = null);
+                },
+                decoration: InputDecoration(
+                  hintText: 'What happened?',
+                  errorText: _noteError,
+                ),
+              ),
+            ],
+            const Gap(16),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                onPressed: _reason == null ? null : _confirm,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: context.colors.error,
+                  foregroundColor: context.colors.onAccent,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(Corners.c10),
+                  ),
+                ),
+                child: Text(
+                  'Mark as failed',
+                  style: TextStyles.t2.copyWith(
+                    fontSize: FontSizes.s16,
+                    fontWeight: FontWeight.w600,
+                    color: context.colors.onAccent,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+

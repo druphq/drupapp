@@ -63,10 +63,19 @@ class DeliveryConfirmationBottomSheet extends ConsumerWidget {
           ),
           Gap(20),
 
+          if (ride.isMultiStop && estimate != null) ...[
+            _StopCharges(estimate: estimate, stops: ride.stopDrafts.length),
+            Gap(16),
+          ],
+
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _SectionLabel('Package size'),
+              // With several drops the size prices the whole run, so it is
+              // the largest parcel's (spec 0007, AC-6).
+              _SectionLabel(
+                ride.isMultiStop ? 'Largest package' : 'Package size',
+              ),
               Gap(8),
               Wrap(
                 spacing: 8,
@@ -183,6 +192,54 @@ class _PriceRow extends StatelessWidget {
   }
 }
 
+/// What a multi stop delivery adds to the price: a fee for each stop
+/// beyond two, and what bringing parcels back would cost if a stop fails
+/// (spec 0007, AC-3, AC-15).
+class _StopCharges extends StatelessWidget {
+  const _StopCharges({required this.estimate, required this.stops});
+
+  final DeliveryEstimate estimate;
+  final int stops;
+
+  @override
+  Widget build(BuildContext context) {
+    final onPanel = context.colors.onBrandPanel;
+    final style = TextStyles.t2.copyWith(fontSize: 16, color: onPanel);
+    final extra = stops - 2;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  extra == 1 ? '1 extra stop' : '$extra extra stops',
+                  style: style,
+                ),
+              ),
+              Text(
+                estimate.fare.stopFees > 0
+                    ? '₦${formatThousand(estimate.fare.stopFees)} included'
+                    : 'No stop fee',
+                style: style.copyWith(fontWeight: FontWeight.w700),
+              ),
+            ],
+          ),
+          if (estimate.returnFare > 0) ...[
+            const Gap(6),
+            Text(
+              'If a parcel comes back to you: ₦${formatThousand(estimate.returnFare)} more',
+              style: style,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
 
@@ -225,7 +282,10 @@ class _VehicleChoice extends StatelessWidget {
             Icon(Icons.error_outline, color: onPanel),
             const Gap(8),
             Expanded(
-              child: Text("Couldn't load prices. Try again.", style: message),
+              child: Text(
+                ride.deliveryPricesError ?? "Couldn't load prices. Try again.",
+                style: message,
+              ),
             ),
             TextButton(
               onPressed: notifier.calculateDeliveryFare,

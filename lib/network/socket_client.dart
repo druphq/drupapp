@@ -326,6 +326,12 @@ class SocketClient {
       'ride:expired',
       'delivery:package_picked_up',
       'delivery:completed',
+      // Multi stop deliveries (spec 0007, AC-12, AC-22, AC-23): a screen
+      // showing this delivery reads it again for the change.
+      'delivery:stop_updated',
+      'delivery:help_requested',
+      'delivery:stalled',
+      'delivery:resumed',
     ]) {
       _socket!.on(event, (data) {
         final rideId = data is Map

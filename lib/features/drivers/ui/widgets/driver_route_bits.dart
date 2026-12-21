@@ -27,12 +27,18 @@ String? driverRouteText(
   if (view.locationOff || driver == null) {
     return 'Turn on location to see the route';
   }
+  // A multi stop delivery says which stop this is (spec 0007, AC-13).
+  final label = stop.isMultiStop
+      ? 'Stop ${stop.stopNumber} of ${stop.stopCount} · '
+      : '';
   if (metersToStop(driver, stop) < arrivedWithinMeters) {
-    return switch (stop.kind) {
-      DriverStopKind.pickup => "You're at the pickup",
-      DriverStopKind.package => "You're at the package",
-      DriverStopKind.dropoff => "You're at the drop off",
-    };
+    return label +
+        switch (stop.kind) {
+          DriverStopKind.pickup => "You're at the pickup",
+          DriverStopKind.package => "You're at the package",
+          DriverStopKind.dropoff => "You're at the drop off",
+          DriverStopKind.returning => "You're at the return",
+        };
   }
   if (view.status == DriverRouteStatus.failed) {
     return 'Route unavailable, retrying';
@@ -44,11 +50,14 @@ String? driverRouteText(
     DriverStopKind.pickup => 'to pickup',
     DriverStopKind.package => 'to the package',
     DriverStopKind.dropoff => 'to drop off',
+    DriverStopKind.returning => 'to return the parcels',
   };
-  final place = shared && (stop.placeName ?? '').isNotEmpty
+  // A shared trip or a multi stop delivery names the place (spec 0007, AC-13).
+  final place =
+      (shared || stop.isMultiStop) && (stop.placeName ?? '').isNotEmpty
       ? ' · ${stop.placeName}'
       : '';
-  return '${left.minutes} min · $km km $target$place';
+  return '$label${left.minutes} min · $km km $target$place';
 }
 
 /// The solid route line, or a dashed straight line when the fetch failed

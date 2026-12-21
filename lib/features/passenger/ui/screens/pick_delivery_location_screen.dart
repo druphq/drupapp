@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
+import 'package:drup/features/app_config/app_config_repository.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
@@ -36,6 +38,19 @@ class _PickDeliveryLocationScreenState
   LocationModel? _selectedPickupLocation;
   LocationModel? _selectedDropOffLocation;
 
+  /// Senders may add drops only when the server says so; hidden while that
+  /// is loading and when it can't be read (spec 0007, AC-1).
+  bool _multiStopAllowed = false;
+
+  /// The drops after the first (spec 0007): up to 3 more, so 4 in all.
+  static const _maxExtraDrops = 3;
+  final List<TextEditingController> _extraControllers = [];
+  final List<FocusNode> _extraFocus = [];
+  final List<LocationModel?> _extraLocations = [];
+
+  /// The extra drop being typed into, if any.
+  int? _activeExtra;
+
   @override
   void initState() {
     super.initState();
@@ -43,7 +58,76 @@ class _PickDeliveryLocationScreenState
       _setCurrentLocationBtnVisiblity();
       _setCurrentLocation();
       _loadRecentLocations();
+      _loadMultiStopSwitch();
     });
+  }
+
+  Future<void> _loadMultiStopSwitch() async {
+    final allowed = await ref
+        .read(appConfigRepositoryProvider)
+        .multiStopDeliveries();
+    if (mounted) setState(() => _multiStopAllowed = allowed);
+  }
+
+  void _addDrop() {
+    if (_extraControllers.length >= _maxExtraDrops) return;
+    final focus = FocusNode();
+    setState(() {
+      _extraControllers.add(TextEditingController());
+      _extraFocus.add(focus);
+      _extraLocations.add(null);
+      _activeExtra = _extraControllers.length - 1;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => focus.requestFocus());
+  }
+
+  void _removeDrop(int i) {
+    final controller = _extraControllers.removeAt(i);
+    final focus = _extraFocus.removeAt(i);
+    final location = _extraLocations.removeAt(i);
+    if (location != null) restoreLocationToRecent(location);
+    setState(() {
+      _activeExtra = null;
+      _searchResults = [];
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      controller.dispose();
+      focus.dispose();
+    });
+  }
+
+  /// Put a picked place into the extra drop being typed into.
+  bool _fillActiveExtra(LocationModel location, String label) {
+    final i = _activeExtra;
+    if (i == null || i >= _extraControllers.length) return false;
+    _extraControllers[i].text = label;
+    setState(() => _extraLocations[i] = location);
+    return true;
+  }
+
+  /// With extra drops, the sender finishes with Continue once every place
+  /// is picked; the screen no longer closes by itself.
+  void _continueWithStops() {
+    final pickup = _selectedPickupLocation;
+    final dropoff = _selectedDropOffLocation;
+    final missing = pickup == null
+        ? 'Pick your pickup place from the suggestions.'
+        : dropoff == null || _extraLocations.any((l) => l == null)
+        ? 'Pick every drop-off place from the suggestions.'
+        : null;
+    if (missing != null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(missing)));
+      return;
+    }
+    final rideRef = ref.read(rideNotifierProvider.notifier);
+    rideRef.setIsDelivery(true);
+    // Extra drops first, so the price asked for next covers every stop.
+    rideRef.setExtraDrops([for (final l in _extraLocations) l!]);
+    rideRef.setPickupLocation(pickup!);
+    rideRef.setDropoffLocation(dropoff!);
+    context.pop(true);
   }
 
   Future<void> _loadRecentLocations() async {
@@ -132,6 +216,12 @@ class _PickDeliveryLocationScreenState
     _debounceTimer?.cancel();
     _pickupController.dispose();
     _dropoffController.dispose();
+    for (final c in _extraControllers) {
+      c.dispose();
+    }
+    for (final f in _extraFocus) {
+      f.dispose();
+    }
     super.dispose();
   }
 
@@ -206,6 +296,11 @@ class _PickDeliveryLocationScreenState
     // Save to recent locations
     _saveRecentLocation(location);
 
+    if (_fillActiveExtra(location, place['name'] ?? '')) {
+      setState(() => _searchResults = []);
+      return;
+    }
+
     // Update the text field with selected address
     if (_isCurrentLocationField) {
       _pickupController.text = place['name'];
@@ -228,6 +323,10 @@ class _PickDeliveryLocationScreenState
   }
 
   void _selectRecentLocation(LocationModel location) {
+    if (_fillActiveExtra(location, location.name ?? location.address ?? '')) {
+      hideLocationFromRecent(location);
+      return;
+    }
     // Update the text field with selected address
     if (_isCurrentLocationField || focusNode1.hasFocus) {
       _pickupController.text = location.name ?? location.address ?? '';
@@ -249,6 +348,8 @@ class _PickDeliveryLocationScreenState
   }
 
   void _checkAndPopIfBothLocationsSelected() async {
+    // With extra drops the sender taps Continue instead.
+    if (_extraControllers.isNotEmpty) return;
     if (_pickupController.text.isNotEmpty &&
         _dropoffController.text.isNotEmpty) {
       final pickup = _selectedPickupLocation;
@@ -270,6 +371,8 @@ class _PickDeliveryLocationScreenState
 
       // Set ride type to delivery
       rideRef.setIsDelivery(true);
+      // A single drop: no drops left over from an earlier multi stop entry.
+      rideRef.setExtraDrops(const []);
 
       rideRef.setPickupLocation(pickup);
       rideRef.setDropoffLocation(dropoff);
@@ -348,8 +451,10 @@ class _PickDeliveryLocationScreenState
                 child: TextField(
                   controller: _pickupController,
                   focusNode: focusNode1,
+                  onTap: () => setState(() => _activeExtra = null),
                   onChanged: (value) {
                     setState(() {
+                      _activeExtra = null;
                       _isCurrentLocationField = true;
                       // Typing again drops the place picked before.
                       _selectedPickupLocation = null;
@@ -458,8 +563,10 @@ class _PickDeliveryLocationScreenState
                   keyboardType: TextInputType.streetAddress,
                   textInputAction: TextInputAction.done,
                   textCapitalization: TextCapitalization.sentences,
+                  onTap: () => setState(() => _activeExtra = null),
                   onChanged: (value) {
                     setState(() {
+                      _activeExtra = null;
                       _isCurrentLocationField = false;
                       _selectedDropOffLocation = null;
                     });
@@ -539,176 +646,304 @@ class _PickDeliveryLocationScreenState
               ),
             ),
 
+            // More drops (spec 0007): each removable, then Add drop.
+            for (var i = 0; i < _extraControllers.length; i++) ...[
+              const Gap(16),
+              _extraDropField(i),
+            ],
+            if (_multiStopAllowed && _extraControllers.length < _maxExtraDrops)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _addDrop,
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      foregroundColor: context.colors.accent,
+                      textStyle: TextStyles.t2.copyWith(
+                        fontSize: FontSizes.s16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Add drop'),
+                  ),
+                ),
+              ),
+            // Shown with extra drops, and after the last one is removed
+            // (the screen no longer closes by itself then).
+            if (_extraControllers.isNotEmpty ||
+                (_multiStopAllowed &&
+                    _selectedPickupLocation != null &&
+                    _selectedDropOffLocation != null))
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: CustomButton(
+                  text: 'Continue',
+                  onPressed: _continueWithStops,
+                ),
+              ),
+
             // Search results section
-            Container(
-              margin: const EdgeInsets.symmetric(horizontal: 16),
-              child: Column(
-                children: [
-                  _isSearching
-                      ? Padding(
-                          padding: EdgeInsets.symmetric(vertical: 30.0),
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            child: SizedBox.square(
-                              dimension: 20,
-                              child: CircularProgressIndicator(
-                                color: context.colors.textSecondary,
+            Expanded(
+              child: SingleChildScrollView(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    children: [
+                      _isSearching
+                          ? Padding(
+                              padding: EdgeInsets.symmetric(vertical: 30.0),
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    color: context.colors.textSecondary,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                        )
-                      : SingleChildScrollView(
-                          padding: EdgeInsets.only(top: 16.0),
-                          child: Column(
-                            children: [
-                              ...ListTile.divideTiles(
-                                color: context.colors.divider,
-                                tiles: [
-                                  ...List.generate(_searchResults.length, (
-                                    index,
-                                  ) {
-                                    final place = _searchResults[index];
-                                    return ListTile(
-                                      leading: ImageIcon(
-                                        place['type']?.toLowerCase() ==
-                                                'airport'
-                                            ? const AssetImage(
-                                                AppAssets.flightIcon,
-                                              )
-                                            : const AssetImage(
+                            )
+                          : SingleChildScrollView(
+                              padding: EdgeInsets.only(top: 16.0),
+                              child: Column(
+                                children: [
+                                  ...ListTile.divideTiles(
+                                    color: context.colors.divider,
+                                    tiles: [
+                                      ...List.generate(_searchResults.length, (
+                                        index,
+                                      ) {
+                                        final place = _searchResults[index];
+                                        return ListTile(
+                                          leading: ImageIcon(
+                                            place['type']?.toLowerCase() ==
+                                                    'airport'
+                                                ? const AssetImage(
+                                                    AppAssets.flightIcon,
+                                                  )
+                                                : const AssetImage(
+                                                    AppAssets.locationIcon,
+                                                  ),
+                                            color: context.colors.textSecondary,
+                                            size: 18,
+                                          ),
+                                          title: Text(
+                                            place['name'] ?? '',
+                                            style: TextStyles.t2.copyWith(
+                                              fontSize: FontSizes.s15,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          subtitle: Text(
+                                            place['address'] ?? '',
+                                            style: TextStyles.t2.copyWith(
+                                              fontSize: FontSizes.s13,
+                                            ),
+                                          ),
+                                          onTap: () => _selectLocation(place),
+                                        );
+                                      }),
+
+                                      // Show Cached Recent locations if there are any
+                                      if (_searchResults.isEmpty &&
+                                          _recentLocations.isNotEmpty)
+                                        ..._recentLocations.map(
+                                          (location) => ListTile(
+                                            leading: ImageIcon(
+                                              const AssetImage(
                                                 AppAssets.locationIcon,
                                               ),
-                                        color: context.colors.textSecondary,
-                                        size: 18,
-                                      ),
-                                      title: Text(
-                                        place['name'] ?? '',
-                                        style: TextStyles.t2.copyWith(
-                                          fontSize: FontSizes.s15,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                      ),
-                                      subtitle: Text(
-                                        place['address'] ?? '',
-                                        style: TextStyles.t2.copyWith(
-                                          fontSize: FontSizes.s13,
-                                        ),
-                                      ),
-                                      onTap: () => _selectLocation(place),
-                                    );
-                                  }),
-
-                                  // Show Cached Recent locations if there are any
-                                  if (_searchResults.isEmpty &&
-                                      _recentLocations.isNotEmpty)
-                                    ..._recentLocations.map(
-                                      (location) => ListTile(
-                                        leading: ImageIcon(
-                                          const AssetImage(
-                                            AppAssets.locationIcon,
-                                          ),
-                                          color: context.colors.textSecondary,
-                                          size: 18,
-                                        ),
-                                        title: Text(
-                                          location.name ?? 'Unknown',
-                                          style: TextStyles.t2.copyWith(
-                                            fontSize: FontSizes.s15,
-                                            fontWeight: FontWeight.w600,
-                                          ),
-                                        ),
-                                        subtitle: Text(
-                                          location.address ?? '',
-                                          style: TextStyles.t2.copyWith(
-                                            fontSize: FontSizes.s13,
-                                          ),
-                                        ),
-                                        onTap: () =>
-                                            _selectRecentLocation(location),
-                                      ),
-                                    ),
-
-                                  // show current location button
-                                  if (_showCurrentLocationBtn)
-                                    Material(
-                                      clipBehavior: Clip.hardEdge,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(
-                                          Corners.c8,
-                                        ),
-                                      ),
-                                      color: Colors.transparent,
-                                      child: InkWell(
-                                        onTap: () {
-                                          final userState = ref.read(
-                                            userNotifierProvider,
-                                          );
-                                          if (userState.currentLocation !=
-                                              null) {
-                                            final address =
-                                                userState
-                                                    .currentLocation!
-                                                    .name ??
-                                                'Current Location';
-
-                                            if (focusNode1.hasFocus) {
-                                              _pickupController.text = address;
-
-                                              setState(() {
-                                                _selectedPickupLocation =
-                                                    userState.currentLocation!;
-                                              });
-                                            } else if (focusNode2.hasFocus) {
-                                              _dropoffController.text = address;
-
-                                              setState(() {
-                                                _selectedDropOffLocation =
-                                                    userState.currentLocation!;
-                                              });
-                                            }
-                                            // Check if both locations are selected
-                                            _checkAndPopIfBothLocationsSelected();
-                                          }
-                                        },
-                                        child: Padding(
-                                          padding: const EdgeInsets.all(16.0),
-                                          child: Row(
-                                            children: [
-                                              Container(
-                                                decoration: BoxDecoration(
-                                                  shape: BoxShape.circle,
-                                                  color: context.colors.accent
-                                                      .withValues(alpha: 0.1),
-                                                ),
-                                                padding: EdgeInsets.all(4),
-                                                child: Icon(
-                                                  Icons.my_location,
-                                                  size: 24,
-                                                  color: context.colors.accent,
-                                                ),
+                                              color:
+                                                  context.colors.textSecondary,
+                                              size: 18,
+                                            ),
+                                            title: Text(
+                                              location.name ?? 'Unknown',
+                                              style: TextStyles.t2.copyWith(
+                                                fontSize: FontSizes.s15,
+                                                fontWeight: FontWeight.w600,
                                               ),
-                                              Gap(10.0),
-                                              Text(
-                                                'Current location',
-                                                style: TextStyles.t1.copyWith(
-                                                  fontSize: 16.0,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
+                                            ),
+                                            subtitle: Text(
+                                              location.address ?? '',
+                                              style: TextStyles.t2.copyWith(
+                                                fontSize: FontSizes.s13,
                                               ),
-                                            ],
+                                            ),
+                                            onTap: () =>
+                                                _selectRecentLocation(location),
                                           ),
                                         ),
-                                      ),
-                                    ),
+
+                                      // show current location button
+                                      if (_showCurrentLocationBtn)
+                                        Material(
+                                          clipBehavior: Clip.hardEdge,
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              Corners.c8,
+                                            ),
+                                          ),
+                                          color: Colors.transparent,
+                                          child: InkWell(
+                                            onTap: () {
+                                              final userState = ref.read(
+                                                userNotifierProvider,
+                                              );
+                                              if (userState.currentLocation !=
+                                                  null) {
+                                                final address =
+                                                    userState
+                                                        .currentLocation!
+                                                        .name ??
+                                                    'Current Location';
+
+                                                if (focusNode1.hasFocus) {
+                                                  _pickupController.text =
+                                                      address;
+
+                                                  setState(() {
+                                                    _selectedPickupLocation =
+                                                        userState
+                                                            .currentLocation!;
+                                                  });
+                                                } else if (focusNode2
+                                                    .hasFocus) {
+                                                  _dropoffController.text =
+                                                      address;
+
+                                                  setState(() {
+                                                    _selectedDropOffLocation =
+                                                        userState
+                                                            .currentLocation!;
+                                                  });
+                                                }
+                                                // Check if both locations are selected
+                                                _checkAndPopIfBothLocationsSelected();
+                                              }
+                                            },
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(
+                                                16.0,
+                                              ),
+                                              child: Row(
+                                                children: [
+                                                  Container(
+                                                    decoration: BoxDecoration(
+                                                      shape: BoxShape.circle,
+                                                      color: context
+                                                          .colors
+                                                          .accent
+                                                          .withValues(
+                                                            alpha: 0.1,
+                                                          ),
+                                                    ),
+                                                    padding: EdgeInsets.all(4),
+                                                    child: Icon(
+                                                      Icons.my_location,
+                                                      size: 24,
+                                                      color:
+                                                          context.colors.accent,
+                                                    ),
+                                                  ),
+                                                  Gap(10.0),
+                                                  Text(
+                                                    'Current location',
+                                                    style: TextStyles.t1
+                                                        .copyWith(
+                                                          fontSize: 16.0,
+                                                          fontWeight:
+                                                              FontWeight.w500,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ],
                               ),
-                            ],
-                          ),
-                        ),
-                ],
+                            ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// An extra drop's field: the same look as the first drop, with a remove
+  /// button (48px) so a drop added by mistake can go.
+  Widget _extraDropField(int i) {
+    final controller = _extraControllers[i];
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(Corners.c20),
+          color: context.colors.surfaceMuted,
+        ),
+        height: Sizes.tfieldHeight,
+        alignment: Alignment.center,
+        child: TextField(
+          controller: controller,
+          focusNode: _extraFocus[i],
+          autocorrect: false,
+          keyboardType: TextInputType.streetAddress,
+          textInputAction: TextInputAction.done,
+          textCapitalization: TextCapitalization.sentences,
+          onTap: () => setState(() => _activeExtra = i),
+          onChanged: (value) {
+            setState(() {
+              _activeExtra = i;
+              _extraLocations[i] = null;
+            });
+            _onSearchChanged(value);
+          },
+          decoration: InputDecoration(
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(Corners.c20),
+              borderSide: BorderSide(color: context.colors.divider),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(Corners.c20),
+              borderSide: BorderSide(color: context.colors.accent, width: 2),
+            ),
+            contentPadding: const EdgeInsets.symmetric(vertical: 12),
+            hintText: 'Drop off ${i + 2}',
+            hintStyle: TextStyles.t2.copyWith(
+              color: context.colors.textSecondary,
+              fontSize: FontSizes.s16,
+            ),
+            prefixIcon: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Gap(16.0),
+                LocationDotWidget(
+                  bgColor: context.colors.error,
+                  isActive: controller.text.isNotEmpty,
+                ),
+              ],
+            ),
+            suffixIcon: IconButton(
+              tooltip: 'Remove drop off ${i + 2}',
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              icon: Icon(Icons.close, color: context.colors.textSecondary),
+              onPressed: () => _removeDrop(i),
+            ),
+          ),
+          style: TextStyles.t2.copyWith(
+            color: context.colors.textPrimary,
+            fontSize: FontSizes.s16,
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );

@@ -4,6 +4,7 @@ import 'package:drup/core/widgets/permission_explainer_sheet.dart';
 import 'package:drup/di/providers.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
+import 'package:drup/features/passenger/model/delivery_stop.dart';
 import 'package:drup/features/passenger/ui/bottomsheets/delivery_detail_bottomsheet.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_colors.dart';
@@ -11,6 +12,8 @@ import 'package:drup/theme/app_style.dart';
 import 'package:flutter/material.dart';
 import 'package:drup/utils/phone_number.dart';
 import 'package:gap/gap.dart';
+import 'package:go_router/go_router.dart';
+import 'package:drup/router/app_routes.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drup/utils/extension.dart';
 
@@ -29,6 +32,67 @@ class _RegisterDeliveryScreenState
   final _packageDescriptionController = TextEditingController();
   final _commentController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
+
+  /// Multi stop only (spec 0007, AC-7): a contact for every stop and a
+  /// package for every drop, keyed by the stop's place in the list.
+  final Map<int, _StopFields> _stopFields = {};
+
+  _StopFields _fieldsFor(int index, DeliveryStopDraft stop) =>
+      _stopFields.putIfAbsent(index, () {
+        // The pickup contact starts as the sender, who can change it.
+        final user = ref.read(userNotifierProvider).user;
+        final isPickup = stop.kind == DeliveryStopKind.pickup;
+        return _StopFields(
+          name: isPickup
+              ? [user?.firstName, user?.lastName]
+                    .whereType<String>()
+                    .where((p) => p.trim().isNotEmpty)
+                    .join(' ')
+              : '',
+          phone: isPickup ? (user?.phone ?? '') : '',
+        );
+      });
+
+  @override
+  void dispose() {
+    _recipientTextController.dispose();
+    _phoneTextController.dispose();
+    _packageDescriptionController.dispose();
+    _commentController.dispose();
+    for (final f in _stopFields.values) {
+      f.dispose();
+    }
+    super.dispose();
+  }
+
+  /// Book a multi stop delivery with every stop's contact and package.
+  Future<BookedDelivery?> _bookWithStops(List<DeliveryStopDraft> drafts) {
+    String phoneOf(String raw) => normalizeNigerianPhone(raw) ?? raw.trim();
+    final stops = [
+      for (var i = 0; i < drafts.length; i++)
+        drafts[i].withContact(
+          name: _stopFields[i]!.name.text.trim(),
+          phone: phoneOf(_stopFields[i]!.phone.text),
+          packageDescription: drafts[i].kind == DeliveryStopKind.dropoff
+              ? _stopFields[i]!.package.text.trim()
+              : null,
+        ),
+    ];
+    final firstDrop = stops.firstWhere(
+      (s) => s.kind == DeliveryStopKind.dropoff,
+    );
+    return ref
+        .read(rideNotifierProvider.notifier)
+        .bookDelivery(
+          recipientName: firstDrop.contactName,
+          recipientPhone: firstDrop.contactPhone,
+          packageDescription: firstDrop.packageDescription ?? '',
+          comment: _commentController.text.trim(),
+          confirmNearby: (question) =>
+              showNearbyBookingDialog(context, question),
+          stops: stops,
+        );
+  }
 
   // ---------------------------------------------------------------------------
   // Build
@@ -70,23 +134,51 @@ class _RegisterDeliveryScreenState
             isLoading: rideState.isLoading,
             onPressed: () async {
               if (_formKey.currentState?.validate() ?? false) {
-                final bookedDelivery = await ref
-                    .read(rideNotifierProvider.notifier)
-                    .bookDelivery(
-                      recipientName: _recipientTextController.text.trim(),
-                      recipientPhone:
-                          normalizeNigerianPhone(
-                            _phoneTextController.text,
-                          ) ??
-                          _phoneTextController.text.trim(),
-                      packageDescription: _packageDescriptionController.text
-                          .trim(),
-                      comment: _commentController.text.trim(),
-                      confirmNearby: (question) =>
-                          showNearbyBookingDialog(context, question),
-                    );
+                final drafts = rideState.stopDrafts;
+                final bookedDelivery = drafts.isNotEmpty
+                    ? await _bookWithStops(drafts)
+                    : await ref
+                          .read(rideNotifierProvider.notifier)
+                          .bookDelivery(
+                            recipientName: _recipientTextController.text.trim(),
+                            recipientPhone:
+                                normalizeNigerianPhone(
+                                  _phoneTextController.text,
+                                ) ??
+                                _phoneTextController.text.trim(),
+                            packageDescription: _packageDescriptionController
+                                .text
+                                .trim(),
+                            comment: _commentController.text.trim(),
+                            confirmNearby: (question) =>
+                                showNearbyBookingDialog(context, question),
+                          );
 
-                if (bookedDelivery == null || !context.mounted) return;
+                if (!context.mounted) return;
+                if (bookedDelivery == null) {
+                  // Say why in plain words: a changed price, money owed,
+                  // or a route that couldn't be planned (spec 0007).
+                  final failed = ref.read(rideNotifierProvider);
+                  final why = failed.errorMessage;
+                  if (why != null && why.isNotEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text(why),
+                        duration: const Duration(seconds: 8),
+                        // Money owed from a returned delivery: top up to book
+                        // again (spec 0007, AC-8).
+                        action: failed.errorCode == 'wallet_owed'
+                            ? SnackBarAction(
+                                label: 'Top up',
+                                onPressed: () =>
+                                    context.push(AppRoutes.paymentsRoute),
+                              )
+                            : null,
+                      ),
+                    );
+                  }
+                  return;
+                }
 
                 // This screen closes now, so keep what is needed after it.
                 final userRepo = ref.read(userRepositoryProvider);
@@ -117,19 +209,39 @@ class _RegisterDeliveryScreenState
         key: _formKey,
         child: ListView(
           padding: const EdgeInsets.all(16),
-          children: [
-            // ── Route card ─────────────────────────────────────────────
-            _buildRouteCard(pickUpAddress, dropOffAddress),
-            const Gap(12),
+          children: rideState.isMultiStop
+              ? [
+                  // ── One card per stop (spec 0007) ─────────────────────
+                  for (final (i, stop) in rideState.stopDrafts.indexed) ...[
+                    _buildStopCard(i, stop, rideState.stopDrafts),
+                    const Gap(12),
+                  ],
+                  _card(
+                    title: 'Comment (optional)',
+                    icon: Icons.notes,
+                    child: TextFormField(
+                      controller: _commentController,
+                      textCapitalization: TextCapitalization.sentences,
+                      maxLines: null,
+                      decoration: _inputDecoration('Leave a comment'),
+                      style: _inputTextStyle,
+                    ),
+                  ),
+                  const Gap(32),
+                ]
+              : [
+                  // ── Route card ─────────────────────────────────────────────
+                  _buildRouteCard(pickUpAddress, dropOffAddress),
+                  const Gap(12),
 
-            // ── Recipient card ─────────────────────────────────────────
-            _buildRecipientCard(),
-            const Gap(12),
+                  // ── Recipient card ─────────────────────────────────────────
+                  _buildRecipientCard(),
+                  const Gap(12),
 
-            // ── Package card ───────────────────────────────────────────
-            _buildPackageCard(),
-            const Gap(32),
-          ],
+                  // ── Package card ───────────────────────────────────────────
+                  _buildPackageCard(),
+                  const Gap(32),
+                ],
         ),
       ),
     );
@@ -314,6 +426,77 @@ class _RegisterDeliveryScreenState
   }
 
   // ---------------------------------------------------------------------------
+  // Stop card (multi stop, spec 0007): who to meet there, and the parcel
+  // ---------------------------------------------------------------------------
+
+  Widget _buildStopCard(
+    int index,
+    DeliveryStopDraft stop,
+    List<DeliveryStopDraft> all,
+  ) {
+    final fields = _fieldsFor(index, stop);
+    final isPickup = stop.kind == DeliveryStopKind.pickup;
+    final dropNumber = all
+        .take(index + 1)
+        .where((s) => s.kind == DeliveryStopKind.dropoff)
+        .length;
+    final title = isPickup ? 'Pickup' : 'Drop $dropNumber';
+    String? required(String? v, String what) =>
+        (v == null || v.trim().isEmpty) ? '$what is required' : null;
+    return _card(
+      title: '$title · ${stop.name}',
+      icon: isPickup ? Icons.store_outlined : Icons.location_on_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _fieldLabel(isPickup ? 'Contact at pickup' : 'Recipient name'),
+          const Gap(6),
+          TextFormField(
+            controller: fields.name,
+            keyboardType: TextInputType.name,
+            textInputAction: TextInputAction.next,
+            textCapitalization: TextCapitalization.words,
+            validator: (v) => required(v, 'Name'),
+            decoration: _inputDecoration('Enter name'),
+            style: _inputTextStyle,
+          ),
+          const Gap(14),
+          _fieldLabel('Phone Number'),
+          const Gap(6),
+          TextFormField(
+            controller: fields.phone,
+            keyboardType: TextInputType.phone,
+            textInputAction: TextInputAction.next,
+            validator: (v) {
+              if (v == null || v.trim().isEmpty)
+                return 'Phone number is required';
+              if (normalizeNigerianPhone(v) == null) {
+                return 'Enter a Nigerian phone number, like 0803 123 4567';
+              }
+              return null;
+            },
+            decoration: _inputDecoration('Enter phone number'),
+            style: _inputTextStyle,
+          ),
+          if (!isPickup) ...[
+            const Gap(14),
+            _fieldLabel('Package'),
+            const Gap(6),
+            TextFormField(
+              controller: fields.package,
+              textInputAction: TextInputAction.next,
+              textCapitalization: TextCapitalization.sentences,
+              validator: (v) => required(v, 'Package description'),
+              decoration: _inputDecoration('What goes to this drop'),
+              style: _inputTextStyle,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
   // Reusable helpers
   // ---------------------------------------------------------------------------
 
@@ -408,5 +591,22 @@ class _RegisterDeliveryScreenState
       builder: (context) =>
           DeliveryDetailBottomsheet(bookedDelivery: bookedDelivery),
     );
+  }
+}
+
+/// The text fields of one stop's card.
+class _StopFields {
+  _StopFields({required String name, required String phone})
+    : name = TextEditingController(text: name),
+      phone = TextEditingController(text: phone);
+
+  final TextEditingController name;
+  final TextEditingController phone;
+  final TextEditingController package = TextEditingController();
+
+  void dispose() {
+    name.dispose();
+    phone.dispose();
+    package.dispose();
   }
 }

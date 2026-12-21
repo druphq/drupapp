@@ -3,8 +3,9 @@ import 'package:google_maps_flutter/google_maps_flutter.dart';
 import '../../../core/utils/car_motion.dart';
 import '../../../utils/api_time.dart';
 
-/// What kind of stop the driver's route leads to (spec 0006, AC-4).
-enum DriverStopKind { pickup, package, dropoff }
+/// What kind of stop the driver's route leads to (spec 0006, AC-4). A
+/// multi stop delivery's return stop has its own kind (spec 0007, AC-13).
+enum DriverStopKind { pickup, package, dropoff, returning }
 
 /// The one stop the driver's route leads to right now.
 class DriverStop {
@@ -14,6 +15,8 @@ class DriverStop {
     required this.legKey,
     this.placeName,
     this.passengerId,
+    this.stopNumber,
+    this.stopCount,
   });
 
   final LatLng point;
@@ -27,7 +30,15 @@ class DriverStop {
   final String? placeName;
   final String? passengerId;
 
-  bool get isPickupSide => kind != DriverStopKind.dropoff;
+  /// Multi stop deliveries (spec 0007, AC-13): "Stop [stopNumber] of
+  /// [stopCount]", counting return stops.
+  final int? stopNumber;
+  final int? stopCount;
+
+  bool get isMultiStop => stopCount != null;
+
+  bool get isPickupSide =>
+      kind != DriverStopKind.dropoff && kind != DriverStopKind.returning;
 }
 
 /// Pure rules for which job shows a route and which stop it leads to
@@ -100,6 +111,12 @@ class DriverRoutePlanner {
     DriverStop? previous,
   }) {
     if (!inWindow(ride, now)) return null;
+    // A multi stop delivery leads to its current stop, whatever the Ride's
+    // status: `in_progress` can still mean more pickups (spec 0007, AC-13).
+    final deliveryStops = ride['deliveryStops'];
+    if (deliveryStops is List && deliveryStops.isNotEmpty) {
+      return _deliveryStop(ride, deliveryStops);
+    }
     final passengers = ride['passengers'];
     if (passengers is List && passengers.isNotEmpty) {
       return _sharedStop(ride, passengers, driver, previous);
@@ -183,6 +200,42 @@ class DriverRoutePlanner {
     );
     if (aboard.isNotEmpty) return nearest(aboard, DriverStopKind.dropoff);
     return null;
+  }
+
+  /// The current stop of a multi stop delivery: the lowest `order` still
+  /// `pending` or `arrived` (spec 0007, AC-10). Its id joins the leg key, so
+  /// finishing a stop starts a new leg and a fresh route.
+  static DriverStop? _deliveryStop(Map<String, dynamic> ride, List raw) {
+    final stops =
+        raw.whereType<Map>().map((s) => Map<String, dynamic>.from(s)).toList()
+          ..sort(
+            (a, b) => ((a['order'] as num?) ?? 0).compareTo(
+              (b['order'] as num?) ?? 0,
+            ),
+          );
+    final index = stops.indexWhere(
+      (s) => s['status'] == 'pending' || s['status'] == 'arrived',
+    );
+    if (index < 0) return null;
+    final stop = stops[index];
+    final kind = switch (stop['kind']) {
+      'pickup' => DriverStopKind.package,
+      'return' => DriverStopKind.returning,
+      _ => DriverStopKind.dropoff,
+    };
+    final location = stop['location'];
+    if (location is! Map) return null;
+    final point = coordsOf(Map<String, dynamic>.from(location));
+    if (point == null) return null;
+    final stopId = (stop['_id'] ?? stop['id'] ?? '').toString();
+    return DriverStop(
+      point: point,
+      kind: kind,
+      legKey: '${rideId(ride)}|${kind.name}|$stopId',
+      placeName: (location['name'] ?? location['address'])?.toString(),
+      stopNumber: index + 1,
+      stopCount: stops.length,
+    );
   }
 
   static DriverStop? _stopAt(
