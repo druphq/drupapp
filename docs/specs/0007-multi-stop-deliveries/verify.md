@@ -48,7 +48,7 @@ Not built yet (steps 9 to 15)
 - [x] The return fare (₦850) is charged once; with a ₦0 balance all of it goes to owed, wallet entry "Return of parcels from delivery … (₦850 still owed)" → AC-15 (seen in the database; tests for a second failed drop)
 - [x] The wallet card says "You owe ₦850. Your next top up pays it first." → AC-20 (seen)
 - [x] A top up pays owed first (`OWED-<ref>` entry), the rest reaches the balance → AC-20 (tests)
-- [ ] Book anything while owing → "You owe ₦850 …" with a Top up button that opens Payments → AC-8 (tests for the message and code; the Top up button not yet seen on a device)
+- [ ] Book anything while owing → "You owe ₦850 …" with a Top up button that opens Payments → AC-8 (message and Top up button seen on the iOS simulator, 2026-12-22; the button not tapped yet)
 - [x] A return stop can't be failed; Call support is refused before the wait, then records `helpRequestedAt` once, opens one urgent ticket, answers `supportPhone`; the request stays open while the driver keeps sending locations; an admin closes it with a note and the Ride completes → AC-12 (tests)
 - [ ] Call support on a device opens the dialer with `support_phone` (set it first; it has no default) → AC-12
 - [x] A failed pickup with nothing on board cancels the Ride → AC-17 (test)
@@ -56,12 +56,13 @@ Not built yet (steps 9 to 15)
 - [x] Many pickups: one pickup fails, `stopFeeEach` is refunded once to the wallet (`STOPREFUND-<stopId>`), paying owed first; a retried Fail gets 409 and refunds nothing → AC-16, AC-20 (tests, step 10)
 
 Many pickups (step 10)
-- [ ] With the switch on, open Delivery → "Add pickup" under the pickup field and "Add drop" under the drop field → AC-1, AC-2
-- [ ] Tap Add pickup → "Pickup 2" field with a green dot and a 48px remove button; "Add drop" disappears. Remove it → both buttons come back → AC-2
+- [x] With the switch on, open Delivery → "Add pickup" under the pickup field and "Add drop" under the drop field → AC-1, AC-2 (seen on the iOS simulator, 2026-12-22)
+- [ ] Tap Add pickup → "Pickup 2" field with a green dot and a 48px remove button; "Add drop" disappears. Remove it → both buttons come back → AC-2 (seen: Pickup 2 with "Remove pickup 2", Add drop gone; the remove not tried yet)
 - [ ] Add pickups up to four in all → Add pickup disappears → AC-2
 - [ ] Continue with an empty extra pickup → "Pick every pickup place from the suggestions." → AC-2
-- [ ] The price sheet shows stop fees for the extra pickups and the return fare → AC-3
-- [ ] The form shows "Pickup 1", "Pickup 2"… each with name, phone and "What to collect here", and one "Drop" card prefilled with your name and phone and no package field → booking succeeds; the stored Ride is `many_pickups`, the drop last, `plannedReturnOrder` set → AC-7, AC-4
+- [x] The price sheet shows the extra stop and "If parcels go back to the pickups: ₦X more" → AC-3 (seen: Ikeja City Mall and Lekki Phase 1 to Yaba, motorcycle ₦2,440, "1 extra stop · No stop fee", return ₦1,769)
+- [x] The form shows "Pickup 1", "Pickup 2", each with name, phone and "What to collect here", and one "Drop" card prefilled with your name and phone and no package field → AC-7 (seen)
+- [ ] Booking from that form succeeds; the stored Ride is `many_pickups`, the drop last, `plannedReturnOrder` set → AC-7, AC-4 (the server accepts the app's body, drop with no package, in a test; on the simulator the local account still owed ₦850, so the booking was refused)
 - [ ] As the driver, fail one pickup after the wait → the sender's wallet gains the stop fee, the delivery screen shows "Refunded for failed pickups" → AC-16, AC-22
 - [x] Collect two pickups, fail the drop → one return stop per collected pickup, in the planned order, each with its own code and token, the return fare charged once → AC-15 (tests)
 - [ ] On a device: the sender's list reads "Going back to the pickup" for each return stop; the driver's list shows them as Return rows → AC-15, AC-22

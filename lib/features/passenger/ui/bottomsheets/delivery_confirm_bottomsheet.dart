@@ -64,7 +64,11 @@ class DeliveryConfirmationBottomSheet extends ConsumerWidget {
           Gap(20),
 
           if (ride.isMultiStop && estimate != null) ...[
-            _StopCharges(estimate: estimate, stops: ride.stopDrafts.length),
+            _StopCharges(
+              estimate: estimate,
+              stops: ride.stopDrafts.length,
+              manyPickups: ride.isManyPickups,
+            ),
             Gap(16),
           ],
 
@@ -196,10 +200,17 @@ class _PriceRow extends StatelessWidget {
 /// beyond two, and what bringing parcels back would cost if a stop fails
 /// (spec 0007, AC-3, AC-15).
 class _StopCharges extends StatelessWidget {
-  const _StopCharges({required this.estimate, required this.stops});
+  const _StopCharges({
+    required this.estimate,
+    required this.stops,
+    required this.manyPickups,
+  });
 
   final DeliveryEstimate estimate;
   final int stops;
+
+  /// Parcels from several pickups go back to their shops, not the sender.
+  final bool manyPickups;
 
   @override
   Widget build(BuildContext context) {
@@ -230,7 +241,9 @@ class _StopCharges extends StatelessWidget {
           if (estimate.returnFare > 0) ...[
             const Gap(6),
             Text(
-              'If a parcel comes back to you: ₦${formatThousand(estimate.returnFare)} more',
+              manyPickups
+                  ? 'If parcels go back to the pickups: ₦${formatThousand(estimate.returnFare)} more'
+                  : 'If a parcel comes back to you: ₦${formatThousand(estimate.returnFare)} more',
               style: style,
             ),
           ],
