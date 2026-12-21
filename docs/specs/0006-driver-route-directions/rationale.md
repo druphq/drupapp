@@ -56,3 +56,11 @@ You want drivers to see the route and themselves moving, which rules out Option 
 The fetch rule (a new leg, or over 50 m off the line, at most once every 30 seconds) is what keeps Option 2 cheap. Fetching on a timer, or on every location update, buys little: Google Maps handles live rerouting for drivers who need it. The 30 minute window reuses spec 0004's number (when a driver may tap Arrived and when the rider's spot starts sharing), so drivers learn one rule. Routing to the booked pickup rather than the rider's live spot keeps the line stable while the rider walks around, and keeps the rider's movements out of Google calls. The rider's pin still shows beside it.
 
 Traffic aware routing is worth its price in Aba and Lagos traffic, where a route that ignores jams can be badly wrong. The engineer chose it knowing it bills at the Pro rate. Calling Google from the app rather than through drup-api keeps the key and the call where they already are. A proxy would let you cap usage per driver, but it adds a server hop and an endpoint to run for a cost that is still small.
+
+## Off route rule for a driver away from the road (2026-12-21)
+
+Verify on a Samsung S25 Ultra found a driver parked about 175 m from the road refetching the route on GPS wobble (06:12, 06:15, 06:25 UTC), up to once every 30 seconds. Google snaps the route's start to the nearest road, so a driver who is off the road is always "off the line", and any new fix 10 m or more from the last counts again. That costs a Routes call every 30 seconds for as long as a driver waits in a compound or car park.
+
+- **Chosen: count the access leg.** For the off route check only, the line also includes a straight segment from where the driver was when the route was fetched to the route's first point. A parked driver, or one driving out to the road, stays on the line; driving off anywhere else still refetches after two fixes. Time and distance left stay on the route itself, since Google's figures don't include that stretch.
+- **Runner up: ignore a parked driver.** Count a fix as off route only when it is also more than 50 m plus accuracy from where the route was fetched. Simpler, but a driver driving out to the road from far away would still refetch.
+- **Rejected: require GPS speed.** Speed is missing or zero on some devices (the iOS simulator reports 0), so it can't gate the check.

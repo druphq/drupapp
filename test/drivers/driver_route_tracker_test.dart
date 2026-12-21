@@ -132,6 +132,59 @@ void main() {
     expect(calls, hasLength(3));
   });
 
+  group('a driver away from the road (access leg)', () {
+    // Fetched from 0.0016 degrees (about 178 m) north of where Google's route
+    // starts on the road at (0, 0).
+    const parked = LatLng(0.0016, 0);
+    Future<void> startParked() async {
+      tracker.update(
+        ride: ride(),
+        driver: at(parked.latitude, parked.longitude),
+      );
+      await answer(0);
+      expect(tracker.view.fetchedFrom, parked);
+    }
+
+    test('GPS wobble while parked never refetches', () async {
+      await startParked();
+      final wobble = [
+        at(0.0017, 0.0001),
+        at(0.0015, -0.0001),
+        at(0.0017, -0.0001),
+        at(0.0015, 0.0001),
+      ];
+      for (final fix in wobble) {
+        now = now.add(const Duration(minutes: 1));
+        tracker.update(ride: ride(), driver: fix);
+      }
+      expect(calls, hasLength(1));
+    });
+
+    test('driving out to the road never refetches', () async {
+      await startParked();
+      for (final lat in [0.0012, 0.0008, 0.0004, 0.0]) {
+        now = now.add(const Duration(minutes: 1));
+        tracker.update(ride: ride(), driver: at(lat, 0));
+      }
+      expect(calls, hasLength(1));
+    });
+
+    test('driving away elsewhere still refetches after two fixes', () async {
+      await startParked();
+      now = now.add(const Duration(minutes: 1));
+      tracker.update(ride: ride(), driver: at(0.0030, 0));
+      expect(calls, hasLength(1));
+      tracker.update(ride: ride(), driver: at(0.0032, 0));
+      expect(calls, hasLength(2));
+    });
+
+    test('time left still uses the route alone', () async {
+      await startParked();
+      final left = tracker.view.remainingFrom(const LatLng(0, 0))!;
+      expect(left.meters, closeTo(1200, 5));
+    });
+  });
+
   test('a new leg fetches inside the limit and drops the old reply', () async {
     tracker.update(ride: ride(), driver: at(0, 0));
     // The trip starts before the pickup route answered.

@@ -37,6 +37,7 @@ class DriverRouteView {
     this.durationSeconds = 0,
     this.lineLengthAtFetch = 0,
     this.locationOff = false,
+    this.fetchedFrom,
   });
 
   final DriverRouteStatus status;
@@ -49,6 +50,16 @@ class DriverRouteView {
   final int durationSeconds;
   final double lineLengthAtFetch;
   final bool locationOff;
+
+  /// Where the driver was when [points] was fetched (AC-5). Google starts the
+  /// route on the nearest road, so the stretch from here to the route's start
+  /// (the access leg) counts as on the line for the off route check.
+  final LatLng? fetchedFrom;
+
+  /// The line the off route check measures against: the access leg, then
+  /// the route. Time left still uses [points] alone.
+  List<LatLng> get checkedLine =>
+      fetchedFrom == null ? points : [fetchedFrom!, ...points];
 
   bool get hasLine => points.length >= 2;
 
@@ -147,7 +158,10 @@ class DriverRouteTracker {
         if (!identical(driver, _judged) && driver != _judged) {
           _judged = driver;
           final slack = offRouteSlackMeters + (driver.accuracy ?? 0);
-          final off = RouteGeometry.distanceToLine(driver.latLng, _view.points);
+          final off = RouteGeometry.distanceToLine(
+            driver.latLng,
+            _view.checkedLine,
+          );
           _offRouteCount = off > slack ? _offRouteCount + 1 : 0;
         }
         if (_offRouteCount >= 2 && _limitPassed(now)) _fetch();
@@ -219,6 +233,7 @@ class DriverRouteTracker {
         distanceMeters: result.distanceMeters,
         durationSeconds: result.durationSeconds,
         lineLengthAtFetch: RouteGeometry.length(result.points),
+        fetchedFrom: driver.latLng,
       ),
     );
   }
@@ -239,6 +254,7 @@ class DriverRouteTracker {
         distanceMeters: _view.distanceMeters,
         durationSeconds: _view.durationSeconds,
         lineLengthAtFetch: _view.lineLengthAtFetch,
+        fetchedFrom: _view.fetchedFrom,
       );
 
   void _emit(DriverRouteView next) {

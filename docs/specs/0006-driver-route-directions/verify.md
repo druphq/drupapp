@@ -55,6 +55,7 @@ Notes from the Android run (Samsung S25 Ultra, Android 17, local API over `adb r
 - [ ] Nearest passenger: kept for the whole leg even when another rider becomes nearer mid leg → AC-3
 - [ ] Place name: a stop with no `name` shows its `address` → AC-4
 - [ ] Time left: halfway along the line, the card shows about half the first answer's time and distance (rounded up, at least 1 min) → AC-4
+- [x] Parked off the road: a route fetched about 175 m from the road, GPS wobbling 10 to 20 m for 3 minutes → no Routes call; driving away about 200 m in two fixes → one call → AC-5
 - [ ] Off route slack: a fix with poor accuracy (say 40 m) only counts as off the line beyond 90 m → AC-5
 - [ ] Bearing: below 2 m/s the bearing comes from the route's first segment, then holds; above it, from GPS heading → AC-6
 - [ ] Traffic: the Routes request body has `routingPreference: TRAFFIC_AWARE` on the driver side only; the rider's route request has none → AC-5, AC-11
@@ -74,3 +75,4 @@ Notes from the Android run (Samsung S25 Ultra, Android 17, local API over `adb r
 - AC-6 heading: the simulator's route playback reports speed 0, so the app correctly held its bearing; with a real speed the GPS heading turns the camera (unit tested in `followBearing`). The vehicle's nose now follows its real direction of travel (GPS heading when moving, else the direction between fixes): on the simulator's L drive the motorcycle pointed east, then south.
 - Vehicle icons: new top views for motorcycle, sedan, SUV, van and luxury. The driver's map uses the driver's own vehicle, the rider's live driver car the booked vehicle, and nearby cars the new `vehicleType` field on `nearby:car` (drup-api). Seen: the sedan on the phone's driver map, the motorcycle on the simulator.
 - Rider app: the home screen never shows a live trip; the gliding car is on the ride status screen, which opens from a ride push notification and was not reached in this run. The Ride Details map showed no route line.
+- AC-5 access leg (build plan step 10): the off route check now measures against the stretch from where the route was fetched to its start, plus the route. iOS simulator, parked at the off road spot near ABSUTH where the phone kept refetching: 9 wobbling fixes over 3 minutes (12:22 to 12:25 UTC) made no Routes call; driving about 200 m away made exactly one (12:25:55). Unit tests (parked, driving out, driving away, time left) fail on the old rule and pass with the fix.
