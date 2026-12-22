@@ -25,8 +25,22 @@ class RegisterDeliveryScreen extends ConsumerStatefulWidget {
       _RegisterDeliveryScreenState();
 }
 
+/// What the sender typed on this form, kept for the app session so going
+/// back to the price sheet and returning doesn't wipe it. Keyed by the
+/// stop's side and place, so a changed route keeps what still fits. Cleared
+/// once a booking goes through.
+final Map<String, List<String>> _typedDetails = {};
+
+String _placeKey(String side, double latitude, double longitude) =>
+    '$side@${latitude.toStringAsFixed(5)},${longitude.toStringAsFixed(5)}';
+
 class _RegisterDeliveryScreenState
     extends ConsumerState<RegisterDeliveryScreen> {
+  /// Set when the booking went through: nothing is kept for next time.
+  bool _booked = false;
+
+  /// The single delivery's key in [_typedDetails], from its drop.
+  String? _singleKey;
   final _recipientTextController = TextEditingController();
   final _phoneTextController = TextEditingController();
   final _packageDescriptionController = TextEditingController();
@@ -50,24 +64,69 @@ class _RegisterDeliveryScreenState
     DeliveryStopDraft stop,
     List<DeliveryStopDraft> all,
   ) => _stopFields.putIfAbsent(index, () {
+    final key = _placeKey(stop.kind.name, stop.latitude, stop.longitude);
+    final typed = _typedDetails[key];
+    if (typed != null) {
+      return _StopFields(
+        key: key,
+        name: typed[0],
+        phone: typed[1],
+        package: typed[2],
+      );
+    }
     // The sender's own stop starts with their details, which they can
     // change: the one pickup when sending to several places, the one drop
     // when collecting from several places.
     final user = ref.read(userNotifierProvider).user;
     final isSenders = stop.kind != _manySide(all);
     return _StopFields(
+      key: key,
       name: isSenders
-          ? [user?.firstName, user?.lastName]
-                .whereType<String>()
-                .where((p) => p.trim().isNotEmpty)
-                .join(' ')
+          ? [
+              user?.firstName,
+              user?.lastName,
+            ].whereType<String>().where((p) => p.trim().isNotEmpty).join(' ')
           : '',
       phone: isSenders ? (user?.phone ?? '') : '',
     );
   });
 
   @override
+  void initState() {
+    super.initState();
+    final drop = ref.read(rideNotifierProvider).dropoffLocation;
+    if (drop != null) {
+      _singleKey = _placeKey('single', drop.latitude, drop.longitude);
+      final typed = _typedDetails[_singleKey];
+      if (typed != null) {
+        _recipientTextController.text = typed[0];
+        _phoneTextController.text = typed[1];
+        _packageDescriptionController.text = typed[2];
+        _commentController.text = typed[3];
+      }
+    }
+  }
+
+  /// Keep what was typed for the next visit, unless it was booked.
+  void _keepTyped() {
+    if (_booked) return;
+    for (final f in _stopFields.values) {
+      _typedDetails[f.key] = [f.name.text, f.phone.text, f.package.text];
+    }
+    final single = _singleKey;
+    if (single != null && _stopFields.isEmpty) {
+      _typedDetails[single] = [
+        _recipientTextController.text,
+        _phoneTextController.text,
+        _packageDescriptionController.text,
+        _commentController.text,
+      ];
+    }
+  }
+
+  @override
   void dispose() {
+    _keepTyped();
     _recipientTextController.dispose();
     _phoneTextController.dispose();
     _packageDescriptionController.dispose();
@@ -194,6 +253,9 @@ class _RegisterDeliveryScreenState
                   return;
                 }
 
+                // Booked: nothing typed here is needed next time.
+                _booked = true;
+                _typedDetails.clear();
                 // This screen closes now, so keep what is needed after it.
                 final userRepo = ref.read(userRepositoryProvider);
                 final authRepo = ref.read(authRepositoryProvider);
@@ -283,14 +345,16 @@ class _RegisterDeliveryScreenState
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
+                  child: Icon(
+                    Icons.circle,
+                    color: context.colors.onAccent,
+                    size: 8,
+                  ),
                 ),
-                Expanded(child: Container(width: 2, color: context.colors.divider)),
-                Icon(
-                  Icons.location_on,
-                  size: 22,
-                  color: context.colors.error,
+                Expanded(
+                  child: Container(width: 2, color: context.colors.divider),
                 ),
+                Icon(Icons.location_on, size: 22, color: context.colors.error),
               ],
             ),
             const Gap(12),
@@ -613,13 +677,20 @@ class _RegisterDeliveryScreenState
 
 /// The text fields of one stop's card.
 class _StopFields {
-  _StopFields({required String name, required String phone})
-    : name = TextEditingController(text: name),
-      phone = TextEditingController(text: phone);
+  _StopFields({
+    required this.key,
+    required String name,
+    required String phone,
+    String package = '',
+  }) : name = TextEditingController(text: name),
+       phone = TextEditingController(text: phone),
+       package = TextEditingController(text: package);
 
+  /// Where what was typed is kept between visits.
+  final String key;
   final TextEditingController name;
   final TextEditingController phone;
-  final TextEditingController package = TextEditingController();
+  final TextEditingController package;
 
   void dispose() {
     name.dispose();

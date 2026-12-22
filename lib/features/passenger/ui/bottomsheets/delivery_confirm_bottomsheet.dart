@@ -61,7 +61,29 @@ class DeliveryConfirmationBottomSheet extends ConsumerWidget {
             pickoffAddress: pickupLocation,
             dropoffAddress: destinationLocation,
           ),
-          Gap(20),
+          // Back to the route form with every stop kept, to add, remove or
+          // change one (spec 0007, AC-2).
+          if (onEditRide != null)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: onEditRide,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  foregroundColor: onPanel,
+                ),
+                icon: const Icon(Icons.edit_location_alt_outlined, size: 20),
+                label: Text(
+                  ride.isMultiStop ? 'Change stops' : 'Change route',
+                  style: TextStyles.t2.copyWith(
+                    fontSize: FontSizes.s16,
+                    fontWeight: FontWeight.w600,
+                    color: onPanel,
+                  ),
+                ),
+              ),
+            ),
+          Gap(12),
 
           if (ride.isMultiStop && estimate != null) ...[
             _StopCharges(

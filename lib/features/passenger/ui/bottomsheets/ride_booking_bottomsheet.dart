@@ -14,6 +14,7 @@ import 'package:drup/features/passenger/ui/widgets/home_content_widget.dart';
 import 'package:drup/features/passenger/ui/widgets/ride_card_widget.dart';
 import 'package:drup/features/passenger/ui/widgets/search_ride_widget.dart';
 import 'package:drup/features/passenger/ui/widgets/vehicle_type_chips.dart';
+import 'package:drup/features/passenger/ui/screens/pick_delivery_location_screen.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:drup/theme/app_style.dart';
@@ -56,11 +57,17 @@ class _RideBookingBottomsheetState
   Widget _buildContent() {
     final rideState = ref.watch(rideNotifierProvider);
 
-    if (rideState.errorMessage != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => showErrorSnackbar(rideState.errorMessage!),
-      );
-    }
+    // Say each new error once, and only while this sheet is on screen: the
+    // screen in front (the stop details form, say) shows its own. Showing it
+    // on every rebuild brought old errors back on later screens.
+    ref.listen<String?>(rideNotifierProvider.select((s) => s.errorMessage), (
+      before,
+      now,
+    ) {
+      if (now == null || now == before) return;
+      if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      showErrorSnackbar(now);
+    });
 
     switch (rideState.rideScheduleState) {
       case RideScheduleState.idle:
@@ -92,9 +99,7 @@ class _RideBookingBottomsheetState
           pickupLocation: rideState.pickupLocation?.name ?? '',
           destinationLocation: rideState.dropoffLocation?.name ?? '',
           onScheduleRide: widget.onScheduleRide,
-          onEditRide: () {
-            widget.onEditRide?.call();
-          },
+          onEditRide: () => openDeliveryRouteToEdit(context),
         );
 
       case RideScheduleState.showSearchingRide:

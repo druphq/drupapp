@@ -243,7 +243,8 @@ class AppScreens {
     path: AppRoutes.pickDeliveryLocationRoute,
     pageBuilder: (context, state) => slideUpTransitionPage(
       key: state.pageKey,
-      child: const PickDeliveryLocationScreen(),
+      // `extra: true` opens it on the stops already chosen, to edit them.
+      child: PickDeliveryLocationScreen(editing: state.extra == true),
     ),
   );
 

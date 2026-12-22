@@ -1,6 +1,8 @@
+import 'package:drup/utils/fare_rows.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
+import 'package:drup/features/passenger/ui/widgets/sender_stops_card.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/features/passenger/ui/widgets/booking_result_dialog.dart';
 import 'package:drup/router/app_routes.dart';
@@ -105,12 +107,28 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                 children: [
                   _buildHeaderCard(context, delivery),
                   const Gap(12),
-                  _buildRouteCard(context, delivery),
-                  const Gap(12),
-                  _buildRecipientCard(context, delivery),
-                  const Gap(12),
-                  _buildPackageCard(context, delivery),
-                  const Gap(12),
+                  // Several stops: each with its own contact, parcel and
+                  // code, not the summary's one recipient and the largest
+                  // parcel, which belong to different stops (spec 0007).
+                  if (delivery.isMultiStop) ...[
+                    SenderStopsCard(
+                      stops: delivery.deliveryStops,
+                      driverOnTheWay: const {
+                        'matched',
+                        'driver_arriving',
+                        'in_progress',
+                      }.contains(delivery.status.toLowerCase()),
+                      beingChecked: delivery.isBeingChecked,
+                    ),
+                    const Gap(12),
+                  ] else ...[
+                    _buildRouteCard(context, delivery),
+                    const Gap(12),
+                    _buildRecipientCard(context, delivery),
+                    const Gap(12),
+                    _buildPackageCard(context, delivery),
+                    const Gap(12),
+                  ],
                   _buildFareCard(context, delivery),
                   const Gap(24),
                 ],
@@ -234,7 +252,11 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                 ),
               ),
               const Spacer(),
-              Icon(Icons.two_wheeler, size: 20, color: context.colors.textSecondary),
+              Icon(
+                Icons.two_wheeler,
+                size: 20,
+                color: context.colors.textSecondary,
+              ),
               const Gap(4),
               Text(
                 delivery.vehicleType.capitalizeFirstChar(),
@@ -302,7 +324,8 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
   // ---------------------------------------------------------------------------
 
   Widget _buildRouteCard(BuildContext context, BookedDelivery delivery) {
-    return _card(context,
+    return _card(
+      context,
       title: 'Route',
       child: IntrinsicHeight(
         child: Row(
@@ -317,14 +340,16 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
+                  child: Icon(
+                    Icons.circle,
+                    color: context.colors.onAccent,
+                    size: 8,
+                  ),
                 ),
-                Expanded(child: Container(width: 2, color: context.colors.divider)),
-                Icon(
-                  Icons.location_on,
-                  size: 22,
-                  color: context.colors.error,
+                Expanded(
+                  child: Container(width: 2, color: context.colors.divider),
                 ),
+                Icon(Icons.location_on, size: 22, color: context.colors.error),
               ],
             ),
             const Gap(12),
@@ -380,7 +405,8 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
 
   Widget _buildRecipientCard(BuildContext context, BookedDelivery delivery) {
     final r = delivery.recipient;
-    return _card(context,
+    return _card(
+      context,
       title: 'Recipient',
       child: Column(
         children: [
@@ -389,7 +415,8 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
           _infoRow(context, Icons.phone_outlined, 'Phone', r.phone),
           if (r.alternatePhone != null && r.alternatePhone!.isNotEmpty) ...[
             const Gap(10),
-            _infoRow(context,
+            _infoRow(
+              context,
               Icons.phone_forwarded_outlined,
               'Alt. Phone',
               r.alternatePhone!,
@@ -406,14 +433,21 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
 
   Widget _buildPackageCard(BuildContext context, BookedDelivery delivery) {
     final p = delivery.package;
-    return _card(context,
+    return _card(
+      context,
       title: 'Package',
       child: Column(
         children: [
-          _infoRow(context, Icons.inventory_2_outlined, 'Description', p.description),
+          _infoRow(
+            context,
+            Icons.inventory_2_outlined,
+            'Description',
+            p.description,
+          ),
           if (p.size != null && p.size!.isNotEmpty) ...[
             const Gap(10),
-            _infoRow(context,
+            _infoRow(
+              context,
               Icons.straighten_outlined,
               'Size',
               p.size!.capitalizeFirstChar(),
@@ -421,7 +455,8 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
           ],
           if (p.weight != null) ...[
             const Gap(10),
-            _infoRow(context,
+            _infoRow(
+              context,
               Icons.fitness_center_outlined,
               'Weight',
               '${p.weight!.toStringAsFixed(1)} kg',
@@ -433,7 +468,12 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
           ],
           if (delivery.userNotes != null && delivery.userNotes!.isNotEmpty) ...[
             const Gap(10),
-            _infoRow(context, Icons.comment_outlined, 'Comment', delivery.userNotes!),
+            _infoRow(
+              context,
+              Icons.comment_outlined,
+              'Comment',
+              delivery.userNotes!,
+            ),
           ],
         ],
       ),
@@ -446,21 +486,32 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
 
   Widget _buildFareCard(BuildContext context, BookedDelivery delivery) {
     final fare = delivery.fare;
-    return _card(context,
+    return _card(
+      context,
       title: 'Fare Breakdown',
       child: Column(
         children: [
-          _fareRow(context, 'Base fare', fare.baseFare),
-          _fareRow(context, 'Distance fare', fare.distanceFare),
-          _fareRow(context, 'Time fare', fare.timeFare),
-          if (fare.packageSurcharge > 0)
-            _fareRow(context, 'Package surcharge', fare.packageSurcharge),
-          if (fare.surgePricing > 0)
-            _fareRow(context, 'Surge pricing', fare.surgePricing),
-          _fareRow(context, 'Service fee', fare.serviceFee),
-          if (fare.tax > 0) _fareRow(context, 'Tax', fare.tax),
-          if (fare.discount > 0)
-            _fareRow(context, 'Discount', -fare.discount, isDiscount: true),
+          // Every part, stop fees and what the rate rule adds after them,
+          // so the rows add up to the total (spec 0007).
+          for (final row in fareBreakdownRows(
+            baseFare: fare.baseFare,
+            distanceFare: fare.distanceFare,
+            timeFare: fare.timeFare,
+            surgePricing: fare.surgePricing,
+            packageSurcharge: fare.packageSurcharge,
+            serviceFee: fare.serviceFee,
+            tax: fare.tax,
+            discount: fare.discount,
+            stopFees: fare.stopFees,
+            stopFeeEach: fare.stopFeeEach,
+            totalFare: fare.totalFare,
+          ))
+            _fareRow(
+              context,
+              row.label,
+              row.amount,
+              isDiscount: row.amount < 0,
+            ),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -513,7 +564,11 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
   // Reusable widgets
   // ---------------------------------------------------------------------------
 
-  Widget _card(BuildContext context, {required String title, required Widget child}) {
+  Widget _card(
+    BuildContext context, {
+    required String title,
+    required Widget child,
+  }) {
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
@@ -538,7 +593,12 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
     );
   }
 
-  Widget _infoRow(BuildContext context, IconData icon, String label, String value) {
+  Widget _infoRow(
+    BuildContext context,
+    IconData icon,
+    String label,
+    String value,
+  ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -561,7 +621,12 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
     );
   }
 
-  Widget _fareRow(BuildContext context, String label, double amount, {bool isDiscount = false}) {
+  Widget _fareRow(
+    BuildContext context,
+    String label,
+    double amount, {
+    bool isDiscount = false,
+  }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
       child: Row(
@@ -578,7 +643,9 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
             '${isDiscount ? "- " : ""}₦${formatThousand(amount.abs())}',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: isDiscount ? context.colors.successText : context.colors.textPrimary,
+              color: isDiscount
+                  ? context.colors.successText
+                  : context.colors.textPrimary,
             ),
           ),
         ],

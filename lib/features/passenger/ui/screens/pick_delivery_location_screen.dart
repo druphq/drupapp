@@ -16,8 +16,17 @@ import '../../../../di/providers.dart';
 import '../../model/location_model.dart';
 import 'package:drup/utils/extension.dart';
 
+/// Open the route form on the stops already chosen, from the price sheet
+/// (spec 0007, AC-2).
+void openDeliveryRouteToEdit(BuildContext context) =>
+    context.push(AppRoutes.pickDeliveryLocationRoute, extra: true);
+
 class PickDeliveryLocationScreen extends ConsumerStatefulWidget {
-  const PickDeliveryLocationScreen({super.key});
+  const PickDeliveryLocationScreen({super.key, this.editing = false});
+
+  /// Start from the pickup, drops and pickups already chosen instead of the
+  /// sender's current place.
+  final bool editing;
 
   @override
   ConsumerState<PickDeliveryLocationScreen> createState() =>
@@ -60,7 +69,11 @@ class _PickDeliveryLocationScreenState
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _setCurrentLocationBtnVisiblity();
-      _setCurrentLocation();
+      if (widget.editing) {
+        _prefillFromBooking();
+      } else {
+        _setCurrentLocation();
+      }
       _loadRecentLocations();
       _loadMultiStopSwitch();
     });
@@ -215,6 +228,35 @@ class _PickDeliveryLocationScreenState
         _recentLocations.insert(0, location);
       });
     }
+  }
+
+  /// Put back every stop the price sheet was for, so the sender changes
+  /// only what they mean to.
+  void _prefillFromBooking() {
+    final ride = ref.read(rideNotifierProvider);
+    final pickup = ride.pickupLocation;
+    final dropoff = ride.dropoffLocation;
+    final extras = ride.isManyPickups ? ride.extraPickups : ride.extraDrops;
+    setState(() {
+      if (pickup != null) {
+        _pickupController.text = pickup.name ?? '';
+        _selectedPickupLocation = pickup;
+      }
+      if (dropoff != null) {
+        _dropoffController.text = dropoff.name ?? '';
+        _selectedDropOffLocation = dropoff;
+      }
+      if (extras.isNotEmpty) {
+        _extraKind = ride.isManyPickups
+            ? DeliveryStopKind.pickup
+            : DeliveryStopKind.dropoff;
+        for (final stop in extras) {
+          _extraControllers.add(TextEditingController(text: stop.name ?? ''));
+          _extraFocus.add(FocusNode());
+          _extraLocations.add(stop);
+        }
+      }
+    });
   }
 
   void _setCurrentLocation() {
@@ -491,11 +533,17 @@ class _PickDeliveryLocationScreenState
                     ),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(Corners.c20),
-                      borderSide: BorderSide(color: context.colors.accent, width: 2),
+                      borderSide: BorderSide(
+                        color: context.colors.accent,
+                        width: 2,
+                      ),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(Corners.c20),
-                      borderSide: BorderSide(color: context.colors.accent, width: 2),
+                      borderSide: BorderSide(
+                        color: context.colors.accent,
+                        width: 2,
+                      ),
                     ),
                     prefixIcon: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -608,7 +656,10 @@ class _PickDeliveryLocationScreenState
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(Corners.c20),
-                      borderSide: BorderSide(color: context.colors.accent, width: 2),
+                      borderSide: BorderSide(
+                        color: context.colors.accent,
+                        width: 2,
+                      ),
                     ),
                     contentPadding: const EdgeInsets.symmetric(vertical: 12),
                     hintText: 'Drop off',

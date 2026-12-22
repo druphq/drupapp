@@ -1,3 +1,4 @@
+import 'package:drup/utils/fare_rows.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/di/providers.dart';
@@ -124,12 +125,18 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(Icons.error_outline, size: 80, color: context.colors.textHint),
+                Icon(
+                  Icons.error_outline,
+                  size: 80,
+                  color: context.colors.textHint,
+                ),
                 const Gap(16),
                 Text(
                   _error ?? 'Something went wrong',
                   textAlign: TextAlign.center,
-                  style: TextStyles.t2.copyWith(color: context.colors.textSecondary),
+                  style: TextStyles.t2.copyWith(
+                    color: context.colors.textSecondary,
+                  ),
                 ),
                 const Gap(12),
                 TextButton(
@@ -250,7 +257,11 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
               ),
               const Spacer(),
               // Vehicle type
-              Icon(Icons.two_wheeler, size: 20, color: context.colors.textSecondary),
+              Icon(
+                Icons.two_wheeler,
+                size: 20,
+                color: context.colors.textSecondary,
+              ),
               const Gap(4),
               Text(
                 delivery.vehicleType.capitalizeFirstChar(),
@@ -373,7 +384,11 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.call_split, size: 18, color: context.colors.accent),
+                    Icon(
+                      Icons.call_split,
+                      size: 18,
+                      color: context.colors.accent,
+                    ),
                     const Gap(4),
                     Text(
                       '${formatDistance(delivery.estimatedDistance.toDouble())}, ${formatDuration(delivery.estimatedDuration)}',
@@ -413,14 +428,16 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
+                  child: Icon(
+                    Icons.circle,
+                    color: context.colors.onAccent,
+                    size: 8,
+                  ),
                 ),
-                Expanded(child: Container(width: 2, color: context.colors.divider)),
-                Icon(
-                  Icons.location_on,
-                  size: 22,
-                  color: context.colors.error,
+                Expanded(
+                  child: Container(width: 2, color: context.colors.divider),
                 ),
+                Icon(Icons.location_on, size: 22, color: context.colors.error),
               ],
             ),
             const Gap(12),
@@ -550,6 +567,20 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
   // Fare card
   // ---------------------------------------------------------------------------
 
+  List<FareRow> _fareRows(DeliveryFareDetails fare) => fareBreakdownRows(
+    baseFare: fare.baseFare,
+    distanceFare: fare.distanceFare,
+    timeFare: fare.timeFare,
+    surgePricing: fare.surgePricing,
+    packageSurcharge: fare.packageSurcharge,
+    serviceFee: fare.serviceFee,
+    tax: fare.tax,
+    discount: fare.discount,
+    stopFees: fare.stopFees,
+    stopFeeEach: fare.stopFeeEach,
+    totalFare: fare.totalFare,
+  );
+
   Widget _buildFareCard(BookedDelivery delivery) {
     final fare = delivery.fare;
     // What the sender paid in all: the fare, less failed pickup refunds, plus
@@ -560,22 +591,16 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
       title: 'Fare Breakdown',
       child: Column(
         children: [
-          _fareRow('Base fare', fare.baseFare),
-          _fareRow('Distance fare', fare.distanceFare),
-          _fareRow('Time fare', fare.timeFare),
-          if (fare.packageSurcharge > 0)
-            _fareRow('Package surcharge', fare.packageSurcharge),
-          if (fare.surgePricing > 0)
-            _fareRow('Surge pricing', fare.surgePricing),
-          _fareRow('Service fee', fare.serviceFee),
-          if (fare.tax > 0) _fareRow('Tax', fare.tax),
-          if (fare.discount > 0)
-            _fareRow('Discount', -fare.discount, isDiscount: true),
-          // Multi stop deliveries (spec 0007, AC-22): what the stops added,
-          // what came back, and what the return cost.
-          if (fare.stopFees > 0) _fareRow('Stop fees', fare.stopFees),
+          // Every part, stop fees and what the rate rule adds after them,
+          // so the rows add up to the fare (spec 0007).
+          for (final row in _fareRows(fare))
+            _fareRow(row.label, row.amount, isDiscount: row.amount < 0),
           if (fare.refunds > 0)
-            _fareRow('Refunded for failed pickups', -fare.refunds, isDiscount: true),
+            _fareRow(
+              'Refunded for failed pickups',
+              -fare.refunds,
+              isDiscount: true,
+            ),
           if (fare.returnCharged > 0)
             _fareRow('Return of parcels', fare.returnCharged),
           const Divider(height: 20),
@@ -864,7 +889,9 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
             '${isDiscount ? "- " : ""}₦${formatThousand(amount.abs())}',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: isDiscount ? context.colors.successText : context.colors.textPrimary,
+              color: isDiscount
+                  ? context.colors.successText
+                  : context.colors.textPrimary,
             ),
           ),
         ],
