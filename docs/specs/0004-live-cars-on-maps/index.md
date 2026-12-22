@@ -1,6 +1,6 @@
 # 0004. Live cars and riders on the maps
 
-**Date**: 2026-12-20 (updated 2026-12-20: when a ride counts as happening now)
+**Date**: 2026-12-20 (updated 2026-12-20: when a ride counts as happening now; updated 2026-12-22: the pickup point chip is tappable)
 **Status**: In Progress
 
 ## Summary
@@ -19,7 +19,7 @@ Riders will see nearby free drivers as small cars on the home map, and their own
 - **AC-2**: A nearby car moves on the rider home map within 3 seconds of that driver's location update, turned to the driver's heading. A driver who goes offline, starts a trip, or sends no update for 2 minutes disappears from every rider map within 3 seconds of that event (or of the 2 minute mark). So does a driver with an accepted ride due within 1 hour (status `matched`, pickup time no more than 1 hour away, the server's existing `CURRENT_RIDE_WINDOW_MS`): within 3 seconds of accepting it if it is already that close, or on their first location update once it comes within the hour. A ride accepted for later than that keeps the car showing.
 - **AC-3**: The rider's own assigned driver shows as the same top view car (not the blue pin) on the tracking and ride status screens, moving and turning with each `driver:location` event.
 - **AC-4**: From 30 minutes before the pickup time (ride `matched` with pickup no more than 30 minutes away, or `driver_arriving` at any time) until the trip starts, the rider app sends its location every 10 seconds while the app is open, and the driver's map shows the rider as a person icon at that spot. Sharing starts by itself when the 30 minute mark passes, and picks up again after the rider closes and reopens the app. It stops the moment the ride is `in_progress`, `completed`, or `cancelled`, or the app goes to the background. A ride matched for later than 30 minutes from now shares nothing.
-- **AC-5**: If the rider has location off or denied, or no rider update has arrived for 60 seconds, the driver's map shows the booked pickup point with the person icon and the line "Showing pickup point" instead.
+- **AC-5**: If the rider has location off or denied, or no rider update has arrived for 60 seconds, the driver's map shows the booked pickup point with the person icon and the line "Showing pickup point" instead. Tapping that line moves the driver's map to the pickup point (spec 0006, AC-7 covers how this pauses the follow camera).
 - **AC-6**: The server forwards a rider's live location only to the driver of that ride, and only while the ride is `driver_arriving`, or `matched` with pickup no more than 30 minutes away. Anything else is dropped. Rider live locations are never stored.
 - **AC-7**: On a shared trip, the driver sees one person icon per passenger who is sharing location, each labelled with the passenger's first name.
 - **AC-8**: When the rider leaves the home map or the app goes to the background, it stops listening for nearby cars, and the server stops sending them.
@@ -89,7 +89,7 @@ Each driver location update (the REST call the driver app already makes) is also
 - Person icon: a round avatar style pin in the accent colour with a white outline, same size class.
 - Assets: you add `assets/icons/car_top.png` and `assets/icons/rider_pin.png` at 1x, 2x and 3x. Until they exist, the build uses the default markers so nothing breaks.
 - Rider home: cars show under the "Where to?" sheet area; no list or count text.
-- Driver map: when showing the fallback, a small chip "Showing pickup point" above the bottom sheet.
+- Driver map: when showing the fallback, a small chip "Showing pickup point" above the bottom sheet. It is a button: a minimum height of 48 enforced in the layout, a ripple and a slight shrink (to 97%, under 100 ms, none with Reduce Motion) on press, and a screen reader hint "Moves the map to the pickup point".
 
 **Critical test scenarios**:
 - Happy path: a driver goes online 2 km from a rider on the home map; the rider sees a car appear, move, and turn as the driver sends updates, verifies **AC-1**, **AC-2**.
@@ -97,7 +97,7 @@ Each driver location update (the REST call the driver app already makes) is also
 - Privacy: a rider app's socket never gets a payload with `driverId`, name, or plate for a nearby car, verifies **AC-1**.
 - Rider sharing: a rider sends `user:location:update` for a ride that is `in_progress`, or for someone else's ride; nothing reaches the driver, verifies **AC-6**.
 - Shared trip privacy: one passenger shares location; only the driver's room gets `user:location`, the other passenger's socket gets nothing, verifies **AC-6**.
-- Fallback: a rider with location denied; the driver sees the pickup point and the "Showing pickup point" chip, verifies **AC-5**.
+- Fallback: a rider with location denied; the driver sees the pickup point and the "Showing pickup point" chip; tapping the chip moves the map to the pickup point, verifies **AC-5**.
 - Shared trip: two passengers sharing; the driver sees two labelled person icons, verifies **AC-7**.
 - Accepted soon: a driver accepts a ride due in 10 minutes; their car leaves rider maps within 3 seconds. A ride due in 5 hours keeps the car, verifies **AC-2**.
 - Matched for later: a ride matched for 3 hours from now; the rider app sends nothing and the server drops a forced `user:location:update`. At 30 minutes before pickup sharing starts on its own, verifies **AC-4**, **AC-6**.

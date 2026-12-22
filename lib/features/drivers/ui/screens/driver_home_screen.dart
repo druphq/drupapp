@@ -34,6 +34,7 @@ import '../../../../core/utils/map_helper.dart';
 import '../../../../data/services/location_service.dart';
 import '../../../../di/providers.dart';
 import 'package:drup/theme/map_style.dart';
+import '../../../../core/animation/fade_rise.dart';
 import '../../../../core/animation/reduce_motion.dart';
 import '../../../../core/utils/car_motion.dart';
 import '../../model/driver_route_planner.dart';
@@ -109,8 +110,10 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   );
   LiveMapIcon? _carIcon;
 
-
   GoogleMapController? _mapController;
+
+  /// The camera's latest position, so a chip tap keeps its tilt and heading.
+  CameraPosition? _camera;
   bool _hasCenteredOnDriver = false;
   BitmapDescriptor? _myLocationIcon;
   // The same pin with a light outline, so it stands out on the dark map.
@@ -854,6 +857,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                 style: ref.mapStyle(context),
                 mapType: MapType.normal,
                 onMapCreated: _onMapCreated,
+                onCameraMove: (position) => _camera = position,
                 onCameraMoveStarted: () {
                   if (_followGate.cameraMoveStarted(routing: routing)) {
                     setState(() {});
@@ -900,7 +904,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
             // them (spec 0004, AC-5).
             _withIdentityBanner(
               above: _buildAboveCard(
-                showPickupChip: riders.showingPickupPoint,
+                riders: riders,
                 fabs: [
                   // Queued rides for later (only while waiting).
                   if (isOnline &&
@@ -924,11 +928,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
                   : !isOnline
                   ? _buildOfflineBanner()
                   : activeRide != null
-                  ? _buildActiveRideCard(
-                      activeRide,
-                      route: route,
-                      driver: loc,
-                    )
+                  ? _buildActiveRideCard(activeRide, route: route, driver: loc)
                   : _buildWaitingIndicator(
                       nearbyRides.length,
                       showAd: showWaitingAd,
@@ -1140,9 +1140,10 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
   /// The row that sits just above the banner and card: the "Showing pickup
   /// point" chip on the left, the map buttons stacked on the right.
   Widget? _buildAboveCard({
-    required bool showPickupChip,
+    required RiderPinsView riders,
     required List<Widget> fabs,
   }) {
+    final showPickupChip = riders.showingPickupPoint;
     if (!showPickupChip && fabs.isEmpty) return null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -1152,7 +1153,11 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
           Expanded(
             child: Align(
               alignment: Alignment.centerLeft,
-              child: showPickupChip ? const _PickupPointChip() : null,
+              child: showPickupChip
+                  ? _PickupPointChip(
+                      onTap: () => _showPickupPoint(riders.pins.first.position),
+                    )
+                  : null,
             ),
           ),
           Column(
@@ -1848,6 +1853,28 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     }
   }
 
+  /// The "Showing pickup point" chip was tapped: stop following so the
+  /// camera stays on the pickup, and Recenter brings the driver back.
+  void _showPickupPoint(LatLng pickup) {
+    final controller = _mapController;
+    if (controller == null) return; // The map hasn't loaded yet.
+    final routing = _routeActive(ref.read(driverRouteProvider));
+    if (_followGate.pause(routing: routing)) setState(() {});
+    final update = CameraUpdate.newCameraPosition(
+      CameraPosition(
+        target: pickup,
+        zoom: 17,
+        tilt: _camera?.tilt ?? 0,
+        bearing: _camera?.bearing ?? 0,
+      ),
+    );
+    if (prefersLessMotion(context)) {
+      controller.moveCamera(update);
+    } else {
+      controller.animateCamera(update);
+    }
+  }
+
   /// Back to following after the driver moved the map (AC-7).
   void _recenter() {
     setState(_followGate.resume);
@@ -1877,31 +1904,54 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
 
 /// "Showing pickup point": the rider's live spot isn't coming in, so the
 /// person pin marks the booked pickup instead (spec 0004, AC-5).
+/// A tap moves the map to that pin.
 class _PickupPointChip extends StatelessWidget {
-  const _PickupPointChip();
+  const _PickupPointChip({required this.onTap});
+
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surface,
-      elevation: 3,
-      shadowColor: scheme.shadow.withValues(alpha: 0.3),
-      shape: const StadiumBorder(),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.person_pin_circle, size: 20, color: scheme.primary),
-            const SizedBox(width: 8),
-            Text(
-              'Showing pickup point',
-              style: Theme.of(
-                context,
-              ).textTheme.bodyLarge?.copyWith(color: scheme.onSurface),
+    return PressScale(
+      child: Material(
+        color: scheme.surface,
+        elevation: 3,
+        shadowColor: scheme.shadow.withValues(alpha: 0.3),
+        shape: const StadiumBorder(),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Semantics(
+            button: true,
+            hint: 'Moves the map to the pickup point',
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.person_pin_circle,
+                      size: 20,
+                      color: scheme.primary,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Showing pickup point',
+                      style: Theme.of(
+                        context,
+                      ).textTheme.bodyLarge?.copyWith(color: scheme.onSurface),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ],
+          ),
         ),
       ),
     );

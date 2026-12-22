@@ -33,6 +33,18 @@ void main() {
     expect(gate.cameraMoveStarted(routing: true), isFalse);
   });
 
+  test('tapping the pickup point chip stops following, Recenter resumes', () {
+    expect(gate.pause(routing: true), isTrue);
+    expect(gate.following, isFalse);
+    expect(gate.pause(routing: true), isFalse);
+    expect(gate.resume(), isTrue);
+  });
+
+  test('without a route, tapping the pickup point chip changes nothing', () {
+    expect(gate.pause(routing: false), isFalse);
+    expect(gate.following, isTrue);
+  });
+
   test('without a route, touching the map changes nothing', () {
     gate.pointerDown();
     expect(gate.cameraMoveStarted(routing: false), isFalse);

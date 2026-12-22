@@ -22,6 +22,16 @@ class FollowCameraGate {
     return false;
   }
 
+  /// The driver asked to look somewhere else, such as the pickup point, so
+  /// the camera stops following and Recenter shows. Without a route there is
+  /// nothing to follow, so nothing changes. Returns true when this
+  /// turned following off.
+  bool pause({required bool routing}) {
+    if (!routing || !_following) return false;
+    _following = false;
+    return true;
+  }
+
   /// Recenter was tapped, or a new leg started. Returns true when this turned
   /// following back on.
   bool resume() {
