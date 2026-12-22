@@ -179,25 +179,24 @@ class LocationService {
       distanceFilter: 10, // Update every 10 meters
     );
 
-    _positionSubscription = Geolocator.getPositionStream(
-      locationSettings: locationSettings,
-    ).listen(
-      (Position position) {
-        // Heading, speed and accuracy feed the driver's follow camera and
-        // off route check (spec 0006). Geolocator reports -1 or 0 when unknown.
-        final location = LocationModel(
-          latitude: position.latitude,
-          longitude: position.longitude,
-          heading: position.heading >= 0 ? position.heading : null,
-          speed: position.speed >= 0 ? position.speed : null,
-          accuracy: position.accuracy > 0 ? position.accuracy : null,
+    _positionSubscription =
+        Geolocator.getPositionStream(locationSettings: locationSettings).listen(
+          (Position position) {
+            // Heading, speed and accuracy feed the driver's follow camera and
+            // off route check (spec 0006). Geolocator reports -1 or 0 when unknown.
+            final location = LocationModel(
+              latitude: position.latitude,
+              longitude: position.longitude,
+              heading: position.heading >= 0 ? position.heading : null,
+              speed: position.speed >= 0 ? position.speed : null,
+              accuracy: position.accuracy > 0 ? position.accuracy : null,
+            );
+            _locationController?.add(location);
+          },
+          onError: (error) {
+            print('Location tracking error: $error');
+          },
         );
-        _locationController?.add(location);
-      },
-      onError: (error) {
-        print('Location tracking error: $error');
-      },
-    );
 
     return _locationController!.stream;
   }
@@ -245,18 +244,7 @@ class LocationService {
       if (placemarks.isNotEmpty) {
         final place = placemarks.first;
 
-        // Name: Use the most specific available
-        String? name = place.name ?? place.street ?? place.subLocality;
-
-        // Address: Build formatted address
-        String? address = [
-          place.street,
-          place.subLocality,
-          place.locality,
-          place.country,
-        ].where((e) => e != null && e.isNotEmpty).join(', ');
-
-        return {'name': name, 'address': address.isNotEmpty ? address : null};
+        return placeLabelFromPlacemark(place);
       }
       return {'name': null, 'address': null};
     } catch (e) {
@@ -268,4 +256,29 @@ class LocationService {
   void dispose() {
     stopLocationTracking();
   }
+}
+
+/// A plus code such as `C47F+26X`: a grid reference, not a name people know.
+bool _isPlusCode(String? value) =>
+    value != null &&
+    RegExp(
+      r'^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{0,3}$',
+    ).hasMatch(value.trim());
+
+/// The name and address for the phone's own geocoder answer. On Android
+/// `name` and `street` are often a plus code while `thoroughfare` holds the
+/// real street, so the street comes first and plus codes are skipped.
+Map<String, String?> placeLabelFromPlacemark(Placemark place) {
+  String? usable(String? v) =>
+      (v == null || v.trim().isEmpty || _isPlusCode(v)) ? null : v.trim();
+
+  final street = usable(place.thoroughfare) ?? usable(place.street);
+  final name = street ?? usable(place.name) ?? usable(place.subLocality);
+  final address = [
+    street,
+    usable(place.subLocality),
+    usable(place.locality),
+    usable(place.country),
+  ].whereType<String>().toSet().join(', ');
+  return {'name': name, 'address': address.isNotEmpty ? address : null};
 }

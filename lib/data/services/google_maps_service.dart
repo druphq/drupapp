@@ -144,31 +144,7 @@ class GoogleMapsService {
         final data = json.decode(response.body);
 
         if (data['status'] == 'OK' && data['results'].isNotEmpty) {
-          final result = data['results'][0];
-
-          // Get a meaningful name by finding the first non-numeric
-          String? name;
-          if (result['address_components'] != null &&
-              result['address_components'].isNotEmpty) {
-            for (final component in result['address_components']) {
-              final types = List<String>.from(component['types'] ?? []);
-              // Skip street_number and postal_code
-              if (types.contains('street_number') ||
-                  types.contains('postal_code') ||
-                  types.contains('plus_code')) {
-                continue;
-              }
-              name = component['long_name'];
-              break;
-            }
-            // Fallback to first component if all were skipped
-            name ??= result['address_components'][0]['long_name'];
-          }
-
-          // Get formatted address
-          String? address = result['formatted_address'];
-
-          return {'name': name, 'address': address};
+          return placeNameFromGeocode(data['results'] as List);
         }
       }
       return {'name': null, 'address': null};
@@ -412,3 +388,51 @@ class GoogleMapsService {
     }
   }
 }
+
+/// The name and address for a reverse geocode reply. Google's first result is
+/// often a building with no street in it (only a plus code and an area), so
+/// the street comes from the first result that names a `route`. With none,
+/// the first result's first part that isn't a number or code is used.
+Map<String, String?> placeNameFromGeocode(List results) {
+  List components(dynamic result) =>
+      (result is Map ? result['address_components'] : null) as List? ?? [];
+  List<String> typesOf(dynamic c) =>
+      List<String>.from((c is Map ? c['types'] : null) ?? []);
+
+  for (final result in results) {
+    for (final c in components(result)) {
+      if (typesOf(c).contains('route')) {
+        return {
+          'name': c['long_name'] as String?,
+          'address': _withoutPlusCode(result['formatted_address'] as String?),
+        };
+      }
+    }
+  }
+
+  if (results.isEmpty) return {'name': null, 'address': null};
+  final first = results.first;
+  String? name;
+  for (final c in components(first)) {
+    final types = typesOf(c);
+    if (types.contains('street_number') ||
+        types.contains('postal_code') ||
+        types.contains('plus_code')) {
+      continue;
+    }
+    name = c['long_name'] as String?;
+    break;
+  }
+  final all = components(first);
+  name ??= all.isNotEmpty ? all.first['long_name'] as String? : null;
+  return {
+    'name': name,
+    'address': _withoutPlusCode(first['formatted_address'] as String?),
+  };
+}
+
+/// Drops a leading plus code ("49M9+V59, ") from a Google address.
+String? _withoutPlusCode(String? address) => address?.replaceFirst(
+  RegExp(r'^[23456789CFGHJMPQRVWX]{4,8}\+[23456789CFGHJMPQRVWX]{0,3},\s*'),
+  '',
+);
