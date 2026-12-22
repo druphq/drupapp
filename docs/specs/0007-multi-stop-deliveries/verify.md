@@ -67,7 +67,7 @@ Many pickups (step 10)
 - [x] Collect two pickups, fail the drop → one return stop per collected pickup, in the planned order, each with its own code and token, the return fare charged once → AC-15 (tests)
 - [ ] On a device: the sender's list reads "Going back to the pickup" for each return stop; the driver's list shows them as Return rows → AC-15, AC-22
 - [x] Deliver each return with its code → Ride completed, driver paid 80% of (fare − refunds + return fare) → AC-19 (test)
-- [x] Every pickup fails → the Ride is cancelled; the cancel refund holds back the fee and the stop fees already refunded, so the sender gets back exactly the fare less the ₦200 fee → AC-16, AC-17 (test; the hold back is the engineer's ruling of 2026-12-22, not yet written into the spec)
+- [x] Every pickup fails → the Ride is cancelled; the cancel refund holds back the fee and the stop fees already refunded, so the sender gets back exactly the fare less the ₦200 fee → AC-16, AC-17 (test; the hold back is recorded in AC-16 and AC-17, 2026-12-22)
 - [ ] Pickup fails on many drops → the Ride is cancelled with the cancellation fee kept → AC-17 (Phase 1 built `cancelNothingCollected` and tested it directly: refund less ₦200, `CANCELFEE-` credited once, nothing done once a pickup is collected. Fail, which calls it, comes in Phase 2.)
 - [x] The server refuses a driver cancel once a stop has moved ("Contact support to hand this delivery back.") and allows it while every stop is pending; a cancel and an Arrive sent together never leave a half state → AC-14 (tests, Phase 1)
 - [x] The sender can cancel while the driver waits at the pickup, and is refused after the first Collect with the AC-18 message → AC-18 (tests, Phase 1)
