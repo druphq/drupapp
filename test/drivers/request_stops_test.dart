@@ -129,7 +129,7 @@ void main() {
     final listed = requestStopPackages({
       'deliveryShape': 'many_drops',
       'deliveryStops': [
-        {'kind': 'pickup'},
+        {'kind': 'pickup', 'package': <String, dynamic>{}},
         {
           'kind': 'dropoff',
           'package': {'size': 'small', 'description': 'Shoes'},

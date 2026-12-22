@@ -22,15 +22,25 @@ String? requestStopsLabel(Map<String, dynamic> ride) {
 /// delivery, which keeps its one Package card.
 List<Map<String, dynamic>> requestStopPackages(Map<String, dynamic> ride) {
   if (requestStopsLabel(ride) == null) return const [];
+  bool hasParcel(Map p) =>
+      (p['size'] ?? '').toString().isNotEmpty ||
+      (p['description'] ?? '').toString().isNotEmpty;
   final sent = ride['stopPackages'];
   if (sent is List) {
-    return [for (final p in sent) if (p is Map) Map<String, dynamic>.from(p)];
+    return [
+      for (final p in sent)
+        if (p is Map && hasParcel(p)) Map<String, dynamic>.from(p),
+    ];
   }
   final stops = ride['deliveryStops'];
   if (stops is! List) return const [];
+  // A pickup on a many drops trip stores an empty package: skip it.
   return [
     for (final s in stops)
-      if (s is Map && s['kind'] != 'return' && s['package'] is Map)
+      if (s is Map &&
+          s['kind'] != 'return' &&
+          s['package'] is Map &&
+          hasParcel(s['package'] as Map))
         {'kind': s['kind'], ...Map<String, dynamic>.from(s['package'] as Map)},
   ];
 }
