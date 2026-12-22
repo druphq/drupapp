@@ -9,6 +9,9 @@ import '../../router/app_routes.dart';
 /// Ride requests ring and vibrate hard. The server sends these on this channel.
 const rideRequestChannelId = 'drup_ride_requests';
 
+/// A driver accepted the passenger's ride: rings and vibrates, once.
+const driverFoundChannelId = 'drup_driver_found';
+
 /// Every other ride update: the phone's normal sound and vibration.
 const defaultChannelId = 'drup_default';
 
@@ -20,10 +23,29 @@ const rideRequestSound = 'ride_request';
 const _ringingTypes = {'ride_new', 'scheduled_ride_urgent'};
 
 /// The channel a push belongs on, from the `type` the server puts in its data.
-String channelIdFor(Map<String, dynamic> data) =>
-    _ringingTypes.contains(data['type'])
-    ? rideRequestChannelId
-    : defaultChannelId;
+String channelIdFor(Map<String, dynamic> data) => switch (data['type']) {
+  final String type when _ringingTypes.contains(type) => rideRequestChannelId,
+  'ride_matched' => driverFoundChannelId,
+  _ => defaultChannelId,
+};
+
+/// Rings for "driver found" once per ride, whether the push or the live
+/// socket update gets there first.
+class DriverFoundRing {
+  DriverFoundRing._();
+
+  static final _rung = <String>{};
+
+  /// True the first time for [rideId], false after that.
+  static bool firstFor(String? rideId) {
+    if (rideId == null || rideId.isEmpty) return true;
+    return _rung.add(rideId);
+  }
+
+  /// For tests.
+  @visibleForTesting
+  static void reset() => _rung.clear();
+}
 
 /// Whether a push that arrives while the app is open is shown as a
 /// notification. Ride requests are not: their popup card rings instead.
@@ -130,6 +152,16 @@ class PushNotifications {
     vibrationPattern: _ringVibration,
   );
 
+  static final _driverFoundChannel = AndroidNotificationChannel(
+    driverFoundChannelId,
+    'Driver found',
+    description: 'Rings when a driver accepts your ride.',
+    importance: Importance.max,
+    sound: const RawResourceAndroidNotificationSound(rideRequestSound),
+    audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+    vibrationPattern: _ringVibration,
+  );
+
   static const _defaultChannel = AndroidNotificationChannel(
     defaultChannelId,
     'Ride updates',
@@ -159,6 +191,7 @@ class PushNotifications {
             AndroidFlutterLocalNotificationsPlugin
           >();
       await android?.createNotificationChannel(_rideRequestChannel);
+      await android?.createNotificationChannel(_driverFoundChannel);
       await android?.createNotificationChannel(_defaultChannel);
 
       final messaging = FirebaseMessaging.instance;
@@ -188,6 +221,16 @@ class PushNotifications {
     // The app is in front: a ride request shows as a popup card, which rings
     // itself ([ringNewRide]), so the push would only ring a second time.
     if (!shownWhileOpen(message.data)) return;
+
+    if (channelIdFor(message.data) == driverFoundChannelId) {
+      await ringDriverFound(
+        rideId: message.data['rideId']?.toString(),
+        title: notification.title ?? 'Driver found',
+        body: notification.body ?? 'Your driver is on the way.',
+        payload: jsonEncode(message.data),
+      );
+      return;
+    }
 
     final rings = channelIdFor(message.data) == rideRequestChannelId;
     final channel = rings ? _rideRequestChannel : _defaultChannel;
@@ -257,6 +300,54 @@ class PushNotifications {
       );
     } catch (e) {
       debugPrint('Could not ring for a new ride: $e');
+    }
+  }
+
+  /// The "driver found" notification; one at a time.
+  static const _driverFoundId = 7002;
+
+  /// Ring and vibrate on the passenger's phone when a driver accepts their
+  /// ride, with the app open. Called by the push and by the live socket
+  /// update; it rings once per ride ([DriverFoundRing]). The phone's silent
+  /// and vibrate modes apply, through the channel.
+  static Future<void> ringDriverFound({
+    required String? rideId,
+    String title = 'Driver found',
+    required String body,
+    String? payload,
+  }) async {
+    if (!DriverFoundRing.firstFor(rideId)) return;
+    try {
+      await _local.show(
+        id: _driverFoundId,
+        title: title,
+        body: body,
+        payload:
+            payload ??
+            (rideId == null
+                ? null
+                : jsonEncode({'type': 'ride_matched', 'rideId': rideId})),
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            _driverFoundChannel.id,
+            _driverFoundChannel.name,
+            channelDescription: _driverFoundChannel.description,
+            importance: _driverFoundChannel.importance,
+            priority: Priority.max,
+            sound: _driverFoundChannel.sound,
+            audioAttributesUsage: _driverFoundChannel.audioAttributesUsage,
+            vibrationPattern: _ringVibration,
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentBanner: true,
+            presentSound: true,
+            sound: '$rideRequestSound.wav',
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Could not ring for a found driver: $e');
     }
   }
 

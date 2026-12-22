@@ -11,11 +11,14 @@ void main() {
       expect(channelIdFor({'type': 'scheduled_ride_urgent'}), rideRequestChannelId);
     });
 
+    test('a driver accepting the passenger\'s ride rings on its own channel', () {
+      expect(channelIdFor({'type': 'ride_matched'}), driverFoundChannelId);
+    });
+
     test('every other update uses the normal channel', () {
       for (final type in [
         'scheduled_ride_broadcast',
         'ride_scheduled',
-        'ride_matched',
         'driver_arrived',
         'ride_started',
         'ride_completed',
@@ -31,6 +34,22 @@ void main() {
     test('matches the channel ids the server names', () {
       expect(rideRequestChannelId, 'drup_ride_requests');
       expect(defaultChannelId, 'drup_default');
+      expect(driverFoundChannelId, 'drup_driver_found');
+    });
+  });
+
+  group('DriverFoundRing', () {
+    setUp(DriverFoundRing.reset);
+
+    test('rings once per ride, whether the push or the socket comes first', () {
+      expect(DriverFoundRing.firstFor('r1'), isTrue);
+      expect(DriverFoundRing.firstFor('r1'), isFalse);
+      expect(DriverFoundRing.firstFor('r2'), isTrue);
+    });
+
+    test('a push with no ride id still rings', () {
+      expect(DriverFoundRing.firstFor(null), isTrue);
+      expect(DriverFoundRing.firstFor(null), isTrue);
     });
   });
 

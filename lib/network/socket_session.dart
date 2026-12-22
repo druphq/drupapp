@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants/constants.dart';
+import '../core/notifications/push_notifications.dart';
 import '../di/providers.dart';
 import '../features/auth/provider/auth_notifier.dart';
 import '../features/drivers/provider/driver_notifier.dart';
@@ -59,6 +60,21 @@ final socketSessionProvider = Provider<void>((ref) {
     final updates = socket.onRideUpdated.listen((rideId) {
       ref.read(rideNotifierProvider.notifier).refreshBookedRide(rideId);
     });
+    // A driver accepted: ring and vibrate with the app open. In the
+    // background the push rings instead, on the driver found channel.
+    final matched = socket.onRideMatched.listen((event) {
+      if (WidgetsBinding.instance.lifecycleState !=
+          AppLifecycleState.resumed) {
+        return;
+      }
+      final name = event.driver.firstName.trim();
+      PushNotifications.ringDriverFound(
+        rideId: event.rideId,
+        body: name.isEmpty
+            ? 'Your driver is on the way.'
+            : '$name is on the way to pick you up.',
+      );
+    });
     // Follow the driver live while a ride has one (A46).
     final locations = socket.onDriverLocation.listen((p) {
       ref
@@ -101,6 +117,7 @@ final socketSessionProvider = Provider<void>((ref) {
     unawaited(ref.read(rideNotifierProvider.notifier).restoreActiveRide());
     ref.onDispose(() {
       updates.cancel();
+      matched.cancel();
       locations.cancel();
       booked.close();
       lifecycle.dispose();
