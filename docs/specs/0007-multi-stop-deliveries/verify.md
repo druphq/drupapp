@@ -17,13 +17,13 @@ Price sheet
 - [x] Sedan with a ₦300 rule `stopFee` and 4 stops → "2 extra stops · ₦600 included" and "If a parcel comes back to you: ₦3,188 more"; the total includes the ₦600 → AC-3 (seen)
 - [x] Motorcycle with no rule → "No stop fee" (`default_delivery_stop_fee` is 0) → AC-3 (seen)
 - [x] The size chips read "Largest package" with several drops → AC-6 (seen)
-- [ ] Pick "Large" → Motorcycle disappears → AC-6
-- [ ] Block the Routes API (or point the server key at a bad one) → the sheet says "We couldn't plan this route right now. Try again." with a 48px Try again, and Continue stays off → AC-5
+- [x] Pick "Large" → Motorcycle disappears → AC-6 (/check verify 2026-12-22: the server drops motorcycle when the largest drop is large; on the simulator, Large removes Motorcycle)
+- [x] Block the Routes API (or point the server key at a bad one) → the sheet says "We couldn't plan this route right now. Try again." with a 48px Try again, and Continue stays off → AC-5 (/check verify 2026-12-22: Google's daily Routes quota was used up, and the simulator showed exactly this)
 
 Booking
 - [x] Fill the form: the pickup card is prefilled with your name and phone, each drop has name, phone and package → booking succeeds; the stored Ride has `many_drops`, the stops in Google's order, a 6 digit code on each drop, a token on every stop, and top level fields mirrored → AC-7 (seen: DRP-MXXBC7YR-GKCL)
 - [ ] Change a pricing rule between the sheet and Continue → snackbar "The price changed to ₦X. Check it and book again." and the sheet shows the new price → AC-7
-- [ ] Set `wallet.owed` to 1500 on your user and book anything → "You owe ₦1,500 from a returned delivery. Top up your wallet to book again." → AC-8
+- [x] Set `wallet.owed` to 1500 on your user and book anything → "You owe ₦1,500 from a returned delivery. Top up your wallet to book again." → AC-8 (/check verify 2026-12-22, API)
 - [ ] Book again after the address fix → each stop's address starts with the place name ("Ikeja City Mall, Ojodu, Nigeria") → AC-10
 
 Matching
@@ -48,7 +48,7 @@ Not built yet (steps 9 to 15)
 - [x] The return fare (₦850) is charged once; with a ₦0 balance all of it goes to owed, wallet entry "Return of parcels from delivery … (₦850 still owed)" → AC-15 (seen in the database; tests for a second failed drop)
 - [x] The wallet card says "You owe ₦850. Your next top up pays it first." → AC-20 (seen)
 - [x] A top up pays owed first (`OWED-<ref>` entry), the rest reaches the balance → AC-20 (tests)
-- [ ] Book anything while owing → "You owe ₦850 …" with a Top up button that opens Payments → AC-8 (message and Top up button seen on the iOS simulator, 2026-12-22; the button not tapped yet)
+- [x] Book anything while owing → "You owe ₦850 …" with a Top up button that opens Payments → AC-8 (/check verify 2026-12-22: Top up opened Payments with "You owe ₦850. Your next top up pays it first.")
 - [x] A return stop can't be failed; Call support is refused before the wait, then records `helpRequestedAt` once, opens one urgent ticket, answers `supportPhone`; the request stays open while the driver keeps sending locations; an admin closes it with a note and the Ride completes → AC-12 (tests)
 - [ ] Call support on a device opens the dialer with `support_phone` (set it first; it has no default) → AC-12
 - [x] A failed pickup with nothing on board cancels the Ride → AC-17 (test)
@@ -57,9 +57,9 @@ Not built yet (steps 9 to 15)
 
 Many pickups (step 10)
 - [x] With the switch on, open Delivery → "Add pickup" under the pickup field and "Add drop" under the drop field → AC-1, AC-2 (seen on the iOS simulator, 2026-12-22)
-- [ ] Tap Add pickup → "Pickup 2" field with a green dot and a 48px remove button; "Add drop" disappears. Remove it → both buttons come back → AC-2 (seen: Pickup 2 with "Remove pickup 2", Add drop gone; the remove not tried yet)
-- [ ] Add pickups up to four in all → Add pickup disappears → AC-2
-- [ ] Continue with an empty extra pickup → "Pick every pickup place from the suggestions." → AC-2
+- [x] Tap Add pickup → "Pickup 2" field with a green dot and a 48px remove button; "Add drop" disappears. Remove it → both buttons come back → AC-2 (/check verify 2026-12-22)
+- [x] Add pickups up to four in all → Add pickup disappears → AC-2 (/check verify 2026-12-22)
+- [x] Continue with an empty extra pickup → "Pick every pickup place from the suggestions." → AC-2 (/check verify 2026-12-22)
 - [x] The price sheet shows the extra stop and "If parcels go back to the pickups: ₦X more" → AC-3 (seen: Ikeja City Mall and Lekki Phase 1 to Yaba, motorcycle ₦2,440, "1 extra stop · No stop fee", return ₦1,769)
 - [x] The form shows "Pickup 1", "Pickup 2", each with name, phone and "What to collect here", and one "Drop" card prefilled with your name and phone and no package field → AC-7 (seen)
 - [ ] Booking from that form succeeds; the stored Ride is `many_pickups`, the drop last, `plannedReturnOrder` set → AC-7, AC-4 (the server accepts the app's body, drop with no package, in a test; on the simulator the local account still owed ₦850, so the booking was refused)
@@ -68,12 +68,12 @@ Many pickups (step 10)
 - [ ] On a device: the sender's list reads "Going back to the pickup" for each return stop; the driver's list shows them as Return rows → AC-15, AC-22
 - [x] Deliver each return with its code → Ride completed, driver paid 80% of (fare − refunds + return fare) → AC-19 (test)
 - [x] Every pickup fails → the Ride is cancelled; the cancel refund holds back the fee and the stop fees already refunded, so the sender gets back exactly the fare less the ₦200 fee → AC-16, AC-17 (test; the hold back is recorded in AC-16 and AC-17, 2026-12-22)
-- [ ] Pickup fails on many drops → the Ride is cancelled with the cancellation fee kept → AC-17 (Phase 1 built `cancelNothingCollected` and tested it directly: refund less ₦200, `CANCELFEE-` credited once, nothing done once a pickup is collected. Fail, which calls it, comes in Phase 2.)
+- [x] Pickup fails on many drops → the Ride is cancelled with the cancellation fee kept → AC-17 (/check verify 2026-12-22 on the local API: DRP-MXY9RZI7-J655 cancelled, ₦1,439 of ₦1,639 refunded to the wallet, `CANCELFEE-` credited once)
 - [x] The server refuses a driver cancel once a stop has moved ("Contact support to hand this delivery back.") and allows it while every stop is pending; a cancel and an Arrive sent together never leave a half state → AC-14 (tests, Phase 1)
 - [x] The sender can cancel while the driver waits at the pickup, and is refused after the first Collect with the AC-18 message → AC-18 (tests, Phase 1)
 - [ ] In the app, a refused cancel shows the server's reason, not "Failed to cancel delivery" → AC-18 (the sender's Cancel shows only before payment, so this needs an API cancel to see)
 - [x] At the first Collect every drop gets its own code and its own link, and no other stop's; the next stop gets "Your Drup driver is heading to you now." once; a scheduled trip's first stop is texted at 30 minutes, not 31, and only once; a return contact gets its code when the return stop is added; a failing text never blocks a stop → AC-21 (tests)
-- [ ] An instant trip's first stop is texted when a driver accepts → AC-21 (code path built; the app books every delivery 2 hours ahead, so it needs an API booking with no `scheduledTime` to see)
+- [x] An instant trip's first stop is texted when a driver accepts → AC-21 (/check verify 2026-12-22: an instant API booking, the text logged at accept with `SMS_LOG_ONLY`)
 - [ ] With a real SMS provider (not `SMS_LOG_ONLY`), a drop's phone receives its code and a link that opens → AC-21
 - [x] The tracking page shows only its stop with `Cache-Control: no-store`, `Referrer-Policy: no-referrer`, `X-Robots-Tag: noindex`, refreshes every 15 s while active, walks "Your driver is coming to collect" → "Your driver is here" → "Collected", shows the driver's distance and a Maps link only while its stop is next, escapes HTML, says "This delivery was cancelled", and 404s 8 days after completion → AC-25 (tests)
 - [x] On the local API, a delivered drop's page reads "Delivered" with its address, at phone size → AC-25 (seen)
