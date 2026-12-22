@@ -927,6 +927,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
         if (event.user != null) 'user': event.user,
         if (event.deliveryShape != null) 'deliveryShape': event.deliveryShape,
         if (event.stopCount != null) 'stopCount': event.stopCount,
+        if (event.stopPackages != null) 'stopPackages': event.stopPackages,
       };
 
       // Avoid duplicates by rideId

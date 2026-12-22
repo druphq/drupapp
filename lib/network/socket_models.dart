@@ -111,6 +111,9 @@ class RideNewEvent {
   final String? deliveryShape;
   final int? stopCount;
 
+  /// Each parcel's kind, size and contents on a multi stop offer.
+  final List<Map<String, dynamic>>? stopPackages;
+
   const RideNewEvent({
     required this.rideId,
     required this.rideNumber,
@@ -129,6 +132,7 @@ class RideNewEvent {
     this.user,
     this.deliveryShape,
     this.stopCount,
+    this.stopPackages,
   });
 
   bool get isDelivery => rideType == 'delivery';
@@ -164,6 +168,12 @@ class RideNewEvent {
           : null,
       deliveryShape: json['deliveryShape']?.toString(),
       stopCount: (json['stopCount'] as num?)?.toInt(),
+      stopPackages: json['stopPackages'] is List
+          ? [
+              for (final p in json['stopPackages'] as List)
+                if (p is Map) Map<String, dynamic>.from(p),
+            ]
+          : null,
     );
   }
 

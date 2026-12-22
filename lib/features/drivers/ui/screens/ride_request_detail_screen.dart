@@ -124,7 +124,10 @@ class _RideRequestDetailScreenState
           ],
           // The package size, so a driver knows it fits before accepting
           // (spec 0002, AC-21).
-          if (_isDelivery && _ride['package'] is Map) ...[
+          if (requestStopPackages(_ride).isNotEmpty) ...[
+            _buildStopPackagesCard(requestStopPackages(_ride)),
+            const Gap(12),
+          ] else if (_isDelivery && _ride['package'] is Map) ...[
             _buildPackageCard(_ride['package'] as Map),
             const Gap(12),
           ],
@@ -546,21 +549,8 @@ class _RideRequestDetailScreenState
       title: 'Fare Breakdown',
       child: Column(
         children: [
-          _fareRow('Base fare', _num(f['baseFare'] ?? f['base_fare'])),
-          _fareRow(
-            'Distance fare',
-            _num(f['distanceFare'] ?? f['distance_fare']),
-          ),
-          _fareRow('Time fare', _num(f['timeFare'] ?? f['time_fare'])),
-          if (_num(f['surgePricing'] ?? f['surge_pricing']) > 0)
-            _fareRow(
-              'Surge pricing',
-              _num(f['surgePricing'] ?? f['surge_pricing']),
-            ),
-          _fareRow('Service fee', _num(f['serviceFee'] ?? f['service_fee'])),
-          if (_num(f['tax']) > 0) _fareRow('Tax', _num(f['tax'])),
-          if (_num(f['discount']) > 0)
-            _fareRow('Discount', -_num(f['discount']), isDiscount: true),
+          for (final row in requestFareRows(f))
+            _fareRow(row.label, row.amount, isDiscount: row.amount < 0),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -589,6 +579,35 @@ class _RideRequestDetailScreenState
   // ---------------------------------------------------------------------------
   // Package card (delivery)
   // ---------------------------------------------------------------------------
+
+  /// Every parcel on a multi stop offer, so the driver knows each one fits
+  /// before accepting (spec 0007, with spec 0002's AC-21).
+  Widget _buildStopPackagesCard(List<Map<String, dynamic>> packages) {
+    final pickups = _ride['deliveryShape'] == 'many_pickups';
+    return _card(
+      title: '${packages.length} packages',
+      child: Column(
+        children: [
+          for (final (i, p) in packages.indexed) ...[
+            if (i > 0) const Gap(10),
+            _infoRow(
+              p['fragile'] == true
+                  ? Icons.warning_amber_rounded
+                  : Icons.inventory_2_outlined,
+              '${pickups ? 'Pickup' : 'Drop'} ${i + 1}',
+              [
+                if ((p['size'] ?? '').toString().isNotEmpty)
+                  packageSizeLabel(p['size'].toString()),
+                if ((p['description'] ?? '').toString().isNotEmpty)
+                  p['description'].toString(),
+                if (p['fragile'] == true) 'Fragile',
+              ].join(' · '),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 
   Widget _buildPackageCard(Map package) {
     final size = package['size']?.toString();
