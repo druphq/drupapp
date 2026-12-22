@@ -282,7 +282,7 @@ Before the app steps (8 onward): spec 0006 (driver route directions) is built an
 
 ## Follow-up
 
-- [ ] Update the partner API spec (spec 0003 in `../drup logistic/docs/specs/`) and its changelog for `stops`, `delivery.stop_updated` and the new problems.
+- [x] Update the partner API spec (spec 0003 in `../drup logistic/docs/specs/`) for `stops`, `delivery.stop_updated` and the new problems (done 2026-12-22, the contract's **Several stops** section; that repo's CHANGELOG records only its own platform, which sends no stops yet, so it has no line).
 - [ ] Admin panel: edit `stopFee` on delivery pricing rules, the new config values, and a list of stalled trips (the admin app is outside these repos).
 - [ ] Check the Google Maps billing budget for the extra Routes calls before switching the feature on.
 - [ ] Ship the driver app release that sends `multi_stop_v1` before setting `multi_stop_deliveries_enabled` to true.

@@ -2,7 +2,7 @@
 
 _Steps derived from spec 0007's acceptance criteria. `/check verify` runs these; `/test` locks the durable ones._
 
-_Build state: build plan steps 1 to 8 are built (`many_drops` end to end), step 11 (cancel rules, Phase 1), step 9 (Fail, return stops, help, admin close, owed, Phase 2), step 12 (texts and the tracking page, Phase 3), step 13 (the sender's stop screen, Phase 4), step 10 (`many_pickups` in the app, failed pickup refunds, per pickup returns), step 14 (the stall check in the every minute cron, `checkStalledDeliveries` in drup-api) and step 15 (the partner API with stops, `delivery.stop_updated`, `partnerFare.adjustments` and `finalAmount`). Every build plan step is built. The partner API spec and changelog in `../drup logistic` are not updated yet (Follow-up)._
+_Build state: build plan steps 1 to 8 are built (`many_drops` end to end), step 11 (cancel rules, Phase 1), step 9 (Fail, return stops, help, admin close, owed, Phase 2), step 12 (texts and the tracking page, Phase 3), step 13 (the sender's stop screen, Phase 4), step 10 (`many_pickups` in the app, failed pickup refunds, per pickup returns), step 14 (the stall check in the every minute cron, `checkStalledDeliveries` in drup-api) and step 15 (the partner API with stops, `delivery.stop_updated`, `partnerFare.adjustments` and `finalAmount`). Every build plan step is built. The partner contract in `../drup logistic` spec 0003 is updated._
 
 ## UI / manual
 
