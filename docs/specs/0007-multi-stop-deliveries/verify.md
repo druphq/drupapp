@@ -2,7 +2,7 @@
 
 _Steps derived from spec 0007's acceptance criteria. `/check verify` runs these; `/test` locks the durable ones._
 
-_Build state: build plan steps 1 to 8 are built (`many_drops` end to end), step 11 (cancel rules, Phase 1), step 9 (Fail, return stops, help, admin close, owed, Phase 2), step 12 (texts and the tracking page, Phase 3), step 13 (the sender's stop screen, Phase 4), step 10 (`many_pickups` in the app, failed pickup refunds, per pickup returns; the partner's refund and return adjustments wait for step 15) and step 14 (the stall check in the every minute cron, `checkStalledDeliveries` in drup-api). Step 15 is not built yet: the partner API (AC-24). Its steps are listed below, unticked._
+_Build state: build plan steps 1 to 8 are built (`many_drops` end to end), step 11 (cancel rules, Phase 1), step 9 (Fail, return stops, help, admin close, owed, Phase 2), step 12 (texts and the tracking page, Phase 3), step 13 (the sender's stop screen, Phase 4), step 10 (`many_pickups` in the app, failed pickup refunds, per pickup returns), step 14 (the stall check in the every minute cron, `checkStalledDeliveries` in drup-api) and step 15 (the partner API with stops, `delivery.stop_updated`, `partnerFare.adjustments` and `finalAmount`). Every build plan step is built. The partner API spec and changelog in `../drup logistic` are not updated yet (Follow-up)._
 
 ## UI / manual
 
@@ -83,11 +83,11 @@ Many pickups (step 10)
 - [ ] With the sender's screen open, a driver's Arrive or Deliver updates it within a second, from `delivery:stop_updated` → AC-22 (needs two devices at once)
 - [ ] An admin closing a return stop updates the driver's job list from `delivery:stop_updated` → AC-10
 - [x] A loaded trip whose driver goes silent 20 minutes alerts admins once and shows "We're checking on your delivery." → AC-23 (tests: `the stall check (AC-23)` in `tests/regression/multiStop.test.js`; not yet run live)
-- [ ] Partner quotes and deliveries with `stops` → AC-24
+- [x] Partner quotes and deliveries with `stops` → AC-24 (tests: `tests/partner/multiStop.test.js` in drup-api; not yet run against a live partner)
 
 ## Commands
 - [x] `npm run test:regression` (drup-api) → all pass, including `tests/regression/multiStop.test.js` (31 tests) → AC-1 to AC-12, AC-14, AC-19
-- [x] `npm run test:partner` (drup-api) → all pass (partners untouched)
+- [x] `npm run test:partner` (drup-api) → all pass, including `tests/partner/multiStop.test.js` (13 tests) → AC-24
 - [x] `flutter test` → all pass, including `test/drivers/multi_stop_test.dart` and `test/passenger/multi_stop_booking_test.dart` → AC-3, AC-5, AC-7, AC-10, AC-11, AC-13
 
 ## Value sourcing
