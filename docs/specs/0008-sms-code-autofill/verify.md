@@ -5,7 +5,7 @@ Before you start: run a debug build on a real Android phone once and copy the ha
 
 ## UI / manual
 - [x] Android, hash listed: enter your number, tap Continue → the six boxes fill with no tap, the Verify spinner shows, you're signed in → AC-1
-- [ ] Android, hash removed from the env (restart the API) → Android's "Allow Drup to read this message?" sheet appears → tap Allow → the code fills and verifies → AC-2, AC-4
+- [x] Android, hash removed from the env (restart the API) → Android's "Allow Drup to read this message?" sheet appears → tap Allow → the code fills and verifies → AC-2, AC-4
 - [ ] Same, but tap Deny → the boxes stay empty, typing the code still signs in, no error shows → AC-2, AC-8
 - [ ] iPhone (real device): request a code → it appears above the keyboard → tap it → the boxes fill and verify → AC-3
 - [ ] Android: wait, then tap Resend → "We sent you a new code." → the new code fills itself in → AC-6
@@ -19,7 +19,7 @@ Before you start: run a debug build on a real Android phone once and copy the ha
 - [x] `appHash` comes from `SmartAuth.getAppSignature()`: compare the request body in the API log with the hash the build logs → AC-4
 - [x] Allowlist from `ANDROID_SMS_APP_HASHES`: a listed hash → `smsAutofill: true`; an unlisted one → `false` and no hash line → AC-4
 - [x] The add rule: shape, allowlist, 140 bytes → covered by `tests/regression/smsAutofill.test.js` → AC-4
-- [ ] `smsAutofill` picks the listener: `true` → no consent sheet; `false` → consent sheet → AC-1, AC-2
+- [x] `smsAutofill` picks the listener: `true` → no consent sheet; `false` → consent sheet → AC-1, AC-2
 - [ ] An older server with no `smsAutofill` field → the app uses the consent sheet → AC-2
 - [x] The code is the first six digit run in the text (the hash on line 2 never wins) → AC-1
 - [x] Validity minutes still come from `OTP_EXPIRY_MINUTES` in the text → AC-4
