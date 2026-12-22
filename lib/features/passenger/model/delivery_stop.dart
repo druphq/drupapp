@@ -77,7 +77,12 @@ class DeliveryStop extends Equatable {
   final DateTime? helpRequestedAt;
   final DateTime? helpClosedAt;
 
-  bool get hasOpenHelpRequest => helpRequestedAt != null && helpClosedAt == null;
+  /// A finished stop has no open request, even if no one closed it.
+  bool get hasOpenHelpRequest =>
+      helpRequestedAt != null &&
+      helpClosedAt == null &&
+      (status == DeliveryStopStatus.pending ||
+          status == DeliveryStopStatus.arrived);
 
   bool get isOpen =>
       status == DeliveryStopStatus.pending ||

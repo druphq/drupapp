@@ -161,6 +161,20 @@ void main() {
     );
   });
 
+  test('a handed back return stop shows no notice, even with help never closed', () {
+    final handedBack = delivery({
+      'deliveryStops': [
+        stop(
+          'return',
+          'done',
+          extra: {'helpRequestedAt': '2026-12-21T10:00:00.000Z'},
+        ),
+      ],
+    });
+    expect(handedBack.deliveryStops.single.hasOpenHelpRequest, isFalse);
+    expect(handedBack.isBeingChecked, isFalse);
+  });
+
   test('the final charges are read', () {
     final d = delivery({});
     expect(d.fare.refunds, 300);

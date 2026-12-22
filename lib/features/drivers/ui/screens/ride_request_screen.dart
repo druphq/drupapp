@@ -1,4 +1,6 @@
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
+import 'package:drup/features/drivers/model/request_stops.dart';
+import 'package:drup/features/drivers/ui/widgets/request_stops_chip.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:drup/theme/app_colors.dart';
@@ -295,6 +297,12 @@ class _DriverRideRequestScreenState
                 ),
 
                 const Gap(12),
+
+                // ── How many stops, on a multi stop delivery (spec 0007) ──
+                if (requestStopsLabel(ride) != null) ...[
+                  RequestStopsChip(ride: ride),
+                  const Gap(12),
+                ],
 
                 // ── Distance / duration row ──
                 Row(

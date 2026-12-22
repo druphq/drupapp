@@ -4,6 +4,8 @@ import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart'
     show packageSizeLabel;
 import 'package:drup/features/drivers/ui/widgets/identity_widgets.dart';
+import 'package:drup/features/drivers/model/request_stops.dart';
+import 'package:drup/features/drivers/ui/widgets/request_stops_chip.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
@@ -116,6 +118,10 @@ class _RideRequestDetailScreenState
           const Gap(12),
           _buildRouteCard(),
           const Gap(12),
+          if (requestStopsLabel(_ride) != null) ...[
+            RequestStopsChip(ride: _ride, explain: true),
+            const Gap(12),
+          ],
           // The package size, so a driver knows it fits before accepting
           // (spec 0002, AC-21).
           if (_isDelivery && _ride['package'] is Map) ...[
