@@ -87,7 +87,7 @@ Many pickups (step 10)
 
 ## Commands
 - [x] `npm run test:regression` (drup-api) → all pass, including `tests/regression/multiStop.test.js` (31 tests) → AC-1 to AC-12, AC-14, AC-19
-- [x] `npm run test:partner` (drup-api) → all pass, including `tests/partner/multiStop.test.js` (13 tests) → AC-24
+- [x] `npm run test:partner` (drup-api) → all pass, including `tests/partner/multiStop.test.js` (17 tests) → AC-24
 - [x] `flutter test` → all pass, including `test/drivers/multi_stop_test.dart` and `test/passenger/multi_stop_booking_test.dart` → AC-3, AC-5, AC-7, AC-10, AC-11, AC-13
 
 ## Value sourcing
