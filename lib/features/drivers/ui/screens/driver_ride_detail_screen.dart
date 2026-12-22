@@ -94,8 +94,7 @@ class _DriverRideDetailScreenState
   bool get _isShared =>
       isSharedRideType(_ride['rideType'] ?? _ride['ride_type']);
 
-  Map<String, dynamic>? get _recipient =>
-      _ride['recipient'] is Map
+  Map<String, dynamic>? get _recipient => _ride['recipient'] is Map
       ? Map<String, dynamic>.from(_ride['recipient'] as Map)
       : null;
 
@@ -104,7 +103,8 @@ class _DriverRideDetailScreenState
   String get _recipientPhone => (_recipient?['phone'] ?? '').toString().trim();
 
   /// A multi stop delivery's stops, in order; empty otherwise (spec 0007).
-  List<DeliveryStop> get _stops => DeliveryStop.listFrom(_ride['deliveryStops']);
+  List<DeliveryStop> get _stops =>
+      DeliveryStop.listFrom(_ride['deliveryStops']);
 
   bool get _isMultiStop => _stops.isNotEmpty;
 
@@ -128,8 +128,7 @@ class _DriverRideDetailScreenState
   double _num(dynamic v) => (v is num ? v.toDouble() : 0.0);
 
   DateTime get _createdAt =>
-      parseApiTime(_ride['createdAt'] ?? _ride['created_at']) ??
-      DateTime.now();
+      parseApiTime(_ride['createdAt'] ?? _ride['created_at']) ?? DateTime.now();
 
   String get _vehicleType =>
       (_ride['vehicleType'] ?? _ride['vehicle_type'] ?? '').toString();
@@ -227,8 +226,39 @@ class _DriverRideDetailScreenState
   // Build
   // ---------------------------------------------------------------------------
 
+  /// Follow the active job while this screen is open, so a stop changed
+  /// elsewhere (an admin closing a return stop, the same job on a second
+  /// phone) shows here too, and a job that ended elsewhere closes the screen
+  /// instead of offering stops that are gone (spec 0007, AC-10).
+  void _followActiveJob(
+    Map<String, dynamic>? before,
+    Map<String, dynamic>? now,
+  ) {
+    String? idOf(Map<String, dynamic>? r) =>
+        (r?['_id'] ?? r?['id'])?.toString();
+    if (!_isMultiStop || !mounted) return;
+    if (idOf(now) == _rideId) {
+      if (now!['deliveryStops'] is List) setState(() => _takeStopAnswer(now));
+      return;
+    }
+    // The driver's own last stop also clears the job: that answer shows
+    // "All stops finished" here, so only a job ended elsewhere closes it.
+    final finishedHere =
+        _isActioning || {'completed', 'cancelled'}.contains(_ride['status']);
+    if (now == null && idOf(before) == _rideId && !finishedHere) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('This job has ended.')));
+      Navigator.of(context).maybePop();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    ref.listen<Map<String, dynamic>?>(
+      driverNotifierProvider.select((s) => s.activeRide),
+      _followActiveJob,
+    );
     return Scaffold(
       backgroundColor: context.colors.background,
       appBar: _buildAppBar(),
@@ -355,7 +385,11 @@ class _DriverRideDetailScreenState
                     ),
                   ),
                   const Gap(4),
-                  Icon(Icons.copy, size: 14, color: context.colors.textSecondary),
+                  Icon(
+                    Icons.copy,
+                    size: 14,
+                    color: context.colors.textSecondary,
+                  ),
                 ],
               ),
             ),
@@ -379,7 +413,11 @@ class _DriverRideDetailScreenState
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.directions_car, size: 18, color: context.colors.accent),
+                Icon(
+                  Icons.directions_car,
+                  size: 18,
+                  color: context.colors.accent,
+                ),
                 const Gap(6),
                 Text(
                   'Ride Type: ${_rideType.capitalizeFirstChar()}',
@@ -458,7 +496,11 @@ class _DriverRideDetailScreenState
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.call_split, size: 18, color: context.colors.accent),
+                    Icon(
+                      Icons.call_split,
+                      size: 18,
+                      color: context.colors.accent,
+                    ),
                     const Gap(4),
                     Text(
                       '${formatDistance(_num(_ride['estimatedDistance'] ?? _ride['estimated_distance'] ?? 0))}, ${formatDuration((_ride['estimatedDuration'] ?? _ride['estimated_duration'] ?? 0) as int)}',
@@ -502,14 +544,16 @@ class _DriverRideDetailScreenState
                     color: AppColors.pickupMarker,
                     shape: BoxShape.circle,
                   ),
-                  child: Icon(Icons.circle, color: context.colors.onAccent, size: 8),
+                  child: Icon(
+                    Icons.circle,
+                    color: context.colors.onAccent,
+                    size: 8,
+                  ),
                 ),
-                Expanded(child: Container(width: 2, color: context.colors.divider)),
-                Icon(
-                  Icons.location_on,
-                  size: 22,
-                  color: context.colors.error,
+                Expanded(
+                  child: Container(width: 2, color: context.colors.divider),
                 ),
+                Icon(Icons.location_on, size: 22, color: context.colors.error),
               ],
             ),
             const Gap(12),
@@ -1054,10 +1098,7 @@ class _DriverRideDetailScreenState
                 context.colors.onAccent,
                 () => _handleStopAction(action),
               ),
-            if (_waitAction() case final wait?) ...[
-              const Gap(10),
-              wait,
-            ],
+            if (_waitAction() case final wait?) ...[const Gap(10), wait],
             if (_canArrive)
               _actionButton(
                 'Arrived at Pickup',
@@ -1174,7 +1215,10 @@ class _DriverRideDetailScreenState
     if (stop == null) return;
     ({String code, String receivedBy})? proof;
     if (action == DeliveryStopAction.deliver) {
-      proof = await _showDeliveryDialog();
+      // This stop's own contact receives it, not the trip's final drop.
+      proof = await _showDeliveryDialog(
+        recipientName: (stop.contactName ?? '').trim(),
+      );
       if (proof == null) return;
     }
     setState(() => _isActioning = true);
@@ -1273,7 +1317,8 @@ class _DriverRideDetailScreenState
       context: context,
       isScrollControlled: true,
       backgroundColor: context.colors.surface,
-      builder: (_) => _FailStopSheet(isPickup: stop.kind == DeliveryStopKind.pickup),
+      builder: (_) =>
+          _FailStopSheet(isPickup: stop.kind == DeliveryStopKind.pickup),
     );
     if (picked == null || !mounted) return;
     setState(() => _isActioning = true);
@@ -1350,7 +1395,11 @@ class _DriverRideDetailScreenState
       _failWith(ref.read(driverNotifierProvider).errorMessage);
       return;
     }
-    _handleResult(true, 'in_progress', message: 'Package picked up. Head to the recipient.');
+    _handleResult(
+      true,
+      'in_progress',
+      message: 'Package picked up. Head to the recipient.',
+    );
   }
 
   Future<void> _handleDeliverPackage() async {
@@ -1451,12 +1500,15 @@ class _DriverRideDetailScreenState
     if (success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(message ?? switch (newStatus) {
-            'driver_arriving' => 'You are marked as arrived at pickup.',
-            'in_progress' => 'The ride has started.',
-            'completed' => 'The ride is complete.',
-            _ => 'Done.',
-          }),
+          content: Text(
+            message ??
+                switch (newStatus) {
+                  'driver_arriving' => 'You are marked as arrived at pickup.',
+                  'in_progress' => 'The ride has started.',
+                  'completed' => 'The ride is complete.',
+                  _ => 'Done.',
+                },
+          ),
         ),
       );
     } else {
@@ -1524,10 +1576,13 @@ class _DriverRideDetailScreenState
   // Delivery dialog: the recipient's code and who received the package
   // ---------------------------------------------------------------------------
 
-  Future<({String code, String receivedBy})?> _showDeliveryDialog() {
+  Future<({String code, String receivedBy})?> _showDeliveryDialog({
+    String? recipientName,
+  }) {
     return showDialog<({String code, String receivedBy})>(
       context: context,
-      builder: (_) => _DeliveryCodeDialog(recipientName: _recipientName),
+      builder: (_) =>
+          _DeliveryCodeDialog(recipientName: recipientName ?? _recipientName),
     );
   }
 
@@ -1570,8 +1625,7 @@ class _DriverRideDetailScreenState
               tooltip: 'Call recipient',
               constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
               icon: Icon(Icons.call, color: context.colors.accent),
-              onPressed: () =>
-                  launchUrl(Uri(scheme: 'tel', path: phone)),
+              onPressed: () => launchUrl(Uri(scheme: 'tel', path: phone)),
             ),
         ],
       ),
@@ -1624,7 +1678,9 @@ class _DriverRideDetailScreenState
             '${isDiscount ? "- " : ""}₦${formatThousand(amount.abs())}',
             style: TextStyles.t2.copyWith(
               fontSize: 14,
-              color: isDiscount ? context.colors.successText : context.colors.textPrimary,
+              color: isDiscount
+                  ? context.colors.successText
+                  : context.colors.textPrimary,
             ),
           ),
         ],
@@ -1786,7 +1842,9 @@ class _FailStopSheetState extends State<_FailStopSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              widget.isPickup ? "Why couldn't you collect?" : "Why couldn't you deliver?",
+              widget.isPickup
+                  ? "Why couldn't you collect?"
+                  : "Why couldn't you deliver?",
               style: TextStyles.t1.copyWith(
                 fontSize: FontSizes.s18,
                 fontWeight: FontWeight.w700,
@@ -1858,4 +1916,3 @@ class _FailStopSheetState extends State<_FailStopSheet> {
     );
   }
 }
-

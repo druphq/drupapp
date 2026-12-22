@@ -152,6 +152,7 @@ List<Map<String, dynamic>> withoutDeclinedRides(
 class DriverNotifier extends StateNotifier<DriverState> {
   final Ref ref;
   StreamSubscription? _locationSubscription;
+  Timer? _locationHeartbeat;
   StreamSubscription<RideNewEvent>? _rideNewSubscription;
   StreamSubscription<RideCancelledEvent>? _rideCancelledSubscription;
   StreamSubscription<String>? _passengerCancelledSubscription;
@@ -167,6 +168,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
   @override
   void dispose() {
     _locationSubscription?.cancel();
+    _locationHeartbeat?.cancel();
     _rideNewSubscription?.cancel();
     _rideCancelledSubscription?.cancel();
     _passengerCancelledSubscription?.cancel();
@@ -227,7 +229,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -283,7 +288,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -393,7 +401,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         isLoading: false,
       );
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -432,7 +443,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -462,7 +476,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -521,7 +538,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       }
       state = state.copyWith(isLoading: false);
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -566,7 +586,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -652,7 +675,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -690,7 +716,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -705,7 +734,11 @@ class DriverNotifier extends StateNotifier<DriverState> {
     } catch (_) {
       // Leaving matters more than this call.
     }
-    state = state.copyWith(isOnline: false, nearbyRides: [], clearActiveRide: true);
+    state = state.copyWith(
+      isOnline: false,
+      nearbyRides: [],
+      clearActiveRide: true,
+    );
     _syncOnlineWork();
   }
 
@@ -765,11 +798,33 @@ class DriverNotifier extends StateNotifier<DriverState> {
     _locationSubscription = stream.listen((location) {
       updateLocation(location);
     });
+    // The stream only reports a move of 10 m or more, so a driver standing at
+    // a stop would go quiet. The server needs a fix under 2 minutes old to
+    // accept Arrive and treats 20 silent minutes as a stall (spec 0007,
+    // AC-12, AC-23), so send one at least every minute while online.
+    _locationHeartbeat?.cancel();
+    _locationHeartbeat = Timer.periodic(
+      locationHeartbeatInterval,
+      (_) => unawaited(sendFreshLocation()),
+    );
   }
 
   void _stopLocationTracking() {
     _locationSubscription?.cancel();
     _locationSubscription = null;
+    _locationHeartbeat?.cancel();
+    _locationHeartbeat = null;
+  }
+
+  /// How often a still driver's position is sent anyway (spec 0007, AC-12).
+  static const locationHeartbeatInterval = Duration(minutes: 1);
+
+  /// Read the phone's position now and send it. A missing fix changes nothing.
+  Future<void> sendFreshLocation() async {
+    final location = await ref
+        .read(locationServiceProvider)
+        .currentCoordinates();
+    if (location != null) await updateLocation(location);
   }
 
   // ===========================================================================
@@ -944,7 +999,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       }
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -986,7 +1044,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1015,7 +1076,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1040,7 +1104,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1062,7 +1129,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1091,7 +1161,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1125,7 +1198,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1167,6 +1243,9 @@ class DriverNotifier extends StateNotifier<DriverState> {
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
+      // Arrive is checked against where the server last saw the driver, so
+      // send where the phone is now, even if it hasn't moved (AC-12).
+      if (action == 'arrive') await sendFreshLocation();
       final repo = ref.read(driverRepositoryProvider);
       final response = await repo.workDeliveryStop(
         rideId,
@@ -1248,7 +1327,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1273,7 +1355,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1298,7 +1383,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1329,7 +1417,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1354,7 +1445,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1380,7 +1474,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       );
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1404,6 +1501,13 @@ class DriverNotifier extends StateNotifier<DriverState> {
           idOf(ride) == rideId &&
           idOf(state.activeRide) == rideId) {
         state = state.copyWith(activeRide: ride);
+      } else if (response.success &&
+          ride == null &&
+          idOf(state.activeRide) == rideId) {
+        // The server has no job for this driver any more: it was finished or
+        // cancelled elsewhere (an admin closed its last stop, say), so stop
+        // showing it (spec 0007, AC-10, AC-11).
+        state = state.copyWith(clearActiveRide: true);
       }
     } catch (_) {
       // Keep what is shown; the next refresh tries again.
@@ -1429,7 +1533,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         state = state.copyWith(isLoading: false);
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -1458,10 +1565,7 @@ class DriverNotifier extends StateNotifier<DriverState> {
       String? idOf(Map<String, dynamic>? r) =>
           (r?['_id'] ?? r?['id'])?.toString();
       final activeId = idOf(state.activeRide);
-      final known = {
-        for (final r in state.acceptedRides) idOf(r),
-        activeId,
-      };
+      final known = {for (final r in state.acceptedRides) idOf(r), activeId};
       final restored = [
         ...state.acceptedRides,
         for (final r in rides)
@@ -1498,7 +1602,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         state = state.copyWith(isLoading: false);
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -1535,7 +1642,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         state = state.copyWith(isLoading: false);
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -1562,7 +1672,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         );
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
     }
   }
 
@@ -1592,7 +1705,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
       state = state.copyWith(isLoading: false);
       return false;
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1625,7 +1741,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
@@ -1701,7 +1820,10 @@ class DriverNotifier extends StateNotifier<DriverState> {
         return false;
       }
     } catch (e) {
-      state = state.copyWith(errorMessage: plainErrorMessage(e), isLoading: false);
+      state = state.copyWith(
+        errorMessage: plainErrorMessage(e),
+        isLoading: false,
+      );
       return false;
     }
   }
