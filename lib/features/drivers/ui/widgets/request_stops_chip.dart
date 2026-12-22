@@ -28,7 +28,7 @@ class RequestStopsChip extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.alt_route, size: 20, color: context.colors.accent),
+          Icon(Icons.pin_drop_outlined, size: 20, color: context.colors.accent),
           const Gap(8),
           Expanded(
             child: Column(
