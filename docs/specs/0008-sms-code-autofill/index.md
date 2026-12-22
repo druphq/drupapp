@@ -1,7 +1,7 @@
 # 0008. Sign in code fills itself from the SMS
 
 **Date**: 2026-12-22
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

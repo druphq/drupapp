@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:drup/core/cache/cache_manager.dart';
 import 'package:drup/data/api/api_routes.dart';
 import 'package:drup/features/auth/model/auth.dart';
+import 'package:drup/features/auth/services/sms_code_reader.dart';
 import 'package:drup/features/passenger/model/user.dart';
 import 'package:drup/data/api/api_service.dart';
 import 'package:flutter/foundation.dart';
@@ -9,6 +12,7 @@ import 'package:flutter/foundation.dart';
 class AuthRepository {
   final ApiService _apiService;
   final CacheManager _cacheManager;
+  final SmsCodeReader _smsReader;
 
   /// Storage keys
   static const String accessTokenKey = 'access_token';
@@ -19,28 +23,42 @@ class AuthRepository {
   /// so it goes with the rest of the signed in data.
   static const String applicationDraftKey = 'driver_application_draft';
 
-  AuthRepository({ApiService? apiService, CacheManager? cacheManager})
-    : _apiService = apiService ?? ApiService(),
-      _cacheManager = cacheManager ?? CacheManager.instance;
+  AuthRepository({
+    ApiService? apiService,
+    CacheManager? cacheManager,
+    SmsCodeReader? smsReader,
+  }) : _apiService = apiService ?? ApiService(),
+       _cacheManager = cacheManager ?? CacheManager.instance,
+       _smsReader = smsReader ?? SmsCodeReader.instance;
 
-  /// Request OTP for phone sign-in
+  /// Request a sign in code by SMS. Every caller (sign in, Resend) comes
+  /// through here, so this also starts reading the code from the text on
+  /// Android (spec 0008): zero tap when the server adds our hash, else the
+  /// one tap prompt.
   Future<ApiResponse<SignInResponse>> signIn(SignInRequest request) async {
+    final hash = await _smsReader.appHash();
+    if (hash != null) _smsReader.startZeroTap();
+
     final response = await _apiService.post<Map<String, dynamic>>(
       ApiRoutes.signIn,
-      data: request.toJson(),
+      data: request.withAppHash(hash).toJson(),
     );
 
     if (response.success && response.data != null) {
       final data = response.data!['data'] as Map<String, dynamic>?;
       if (data != null) {
+        final signIn = SignInResponse.fromJson(data);
+        if (!signIn.smsAutofill) _smsReader.useOneTap();
         return ApiResponse.success(
-          data: SignInResponse.fromJson(data),
+          data: signIn,
           message: response.message,
           statusCode: response.statusCode,
         );
       }
     }
 
+    // No code was sent, so there's nothing to read.
+    unawaited(_smsReader.stop());
     return ApiResponse.failure(
       message: response.message ?? 'Failed to send OTP',
       statusCode: response.statusCode,

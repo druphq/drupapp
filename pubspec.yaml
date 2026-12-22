@@ -56,6 +56,7 @@ dependencies:
   flutter_local_notifications: ^23.2.0
   cached_network_image: ^3.4.1
   url_launcher: ^6.3.3
+  smart_auth: ^4.0.1
 
 dev_dependencies:
   flutter_test:

@@ -8,17 +8,26 @@ class SignInResponse extends Equatable {
   final String message;
   final String phone;
 
-  const SignInResponse({required this.message, required this.phone});
+  /// Whether the text ends with this app's hash, so Android can read it with
+  /// no tap (spec 0008). False from older servers.
+  final bool smsAutofill;
+
+  const SignInResponse({
+    required this.message,
+    required this.phone,
+    this.smsAutofill = false,
+  });
 
   factory SignInResponse.fromJson(Map<String, dynamic> json) {
     return SignInResponse(
       message: json['message'] as String? ?? 'OTP sent successfully',
       phone: json['phone'] as String,
+      smsAutofill: json['smsAutofill'] == true,
     );
   }
 
   @override
-  List<Object?> get props => [message, phone];
+  List<Object?> get props => [message, phone, smsAutofill];
 }
 
 /// Response model for OTP verification

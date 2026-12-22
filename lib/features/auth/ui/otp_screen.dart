@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io' show Platform;
+
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/di/providers.dart';
@@ -15,6 +18,7 @@ import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
 import 'package:otp_pin_field/otp_pin_field.dart';
 import '../repository/auth_repository.dart';
+import '../services/sms_code_reader.dart';
 import '../model/auth.dart';
 import '../provider/auth_notifier.dart';
 import 'package:drup/utils/extension.dart';
@@ -24,11 +28,15 @@ class OTPScreen extends ConsumerStatefulWidget {
   final GoogleData? googleData;
   final bool isGoogleSignIn;
 
+  /// Reads the code from the text message on Android (spec 0008).
+  final SmsCodeReader? smsReader;
+
   const OTPScreen({
     super.key,
     required this.phoneNumber,
     this.googleData,
     this.isGoogleSignIn = false,
+    this.smsReader,
   });
 
   @override
@@ -40,10 +48,41 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
   String _otp = '';
   bool _isLoading = false;
   bool _isResending = false;
+  late final SmsCodeReader _smsReader;
+  StreamSubscription<String>? _smsCodes;
+
+  @override
+  void initState() {
+    super.initState();
+    _smsReader = widget.smsReader ?? SmsCodeReader.instance;
+    _smsCodes = _smsReader.codes.listen(_onSmsCode);
+    // The text may have landed while this screen was opening.
+    final early = _smsReader.takePendingCode();
+    if (early != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onSmsCode(early));
+    }
+  }
 
   @override
   void dispose() {
+    _smsCodes?.cancel();
+    // No consent prompt after the person has left this screen.
+    unawaited(_smsReader.stop());
     super.dispose();
+  }
+
+  /// A code read from the SMS: put it in the boxes (replacing anything half
+  /// typed) and check it, as if the sixth digit had just been typed. Ignored
+  /// while a check is already running.
+  void _onSmsCode(String code) {
+    if (!mounted || _isLoading || code.length != 6) return;
+    final field = _otpPinFieldController.currentState;
+    if (field != null) {
+      field.code = code;
+      field.codeUpdated();
+    }
+    setState(() => _otp = code);
+    _verifyOTP(code);
   }
 
   Future<void> _verifyOTP([String? otpCode]) async {
@@ -168,14 +207,14 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
     setState(() => _isResending = true);
 
     try {
-      final authRepo = AuthRepository();
+      final authRepo = AuthRepository(smsReader: _smsReader);
       final result = await authRepo.signIn(
         SignInRequest(phoneNumber: widget.phoneNumber),
       );
 
       if (mounted) {
         if (result.success) {
-          _showSuccess('OTP resent successfully');
+          _showSuccess('We sent you a new code.');
           // Clear OTP field
           _otpPinFieldController.currentState?.clearOtp();
           setState(() {
@@ -265,7 +304,10 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
               // OTP Input Field
               OtpPinField(
                 key: _otpPinFieldController,
-                autoFillEnable: false,
+                // iOS: the one time code hint, so iOS offers the code from
+                // Messages above the keyboard. Android stays off: the
+                // package's own reader is replaced by SmsCodeReader.
+                autoFillEnable: Platform.isIOS,
                 textInputAction: TextInputAction.done,
                 onSubmit: (text) {
                   _otp = text;

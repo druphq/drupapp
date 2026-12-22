@@ -4,12 +4,21 @@ import 'package:equatable/equatable.dart';
 class SignInRequest extends Equatable {
   final String phoneNumber;
 
-  const SignInRequest({required this.phoneNumber});
+  /// Android's SMS Retriever hash, so the code can fill itself in (spec 0008).
+  final String? appHash;
 
-  Map<String, dynamic> toJson() => {'phoneNumber': phoneNumber};
+  const SignInRequest({required this.phoneNumber, this.appHash});
+
+  SignInRequest withAppHash(String? hash) =>
+      SignInRequest(phoneNumber: phoneNumber, appHash: hash);
+
+  Map<String, dynamic> toJson() => {
+    'phoneNumber': phoneNumber,
+    if (appHash != null) 'appHash': appHash,
+  };
 
   @override
-  List<Object?> get props => [phoneNumber];
+  List<Object?> get props => [phoneNumber, appHash];
 }
 
 /// Request model for OTP verification
