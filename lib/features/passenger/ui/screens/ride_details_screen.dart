@@ -542,18 +542,10 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
       title: 'Fare Breakdown',
       child: Column(
         children: [
-          _fareRow('Base fare', fare.baseFare),
-          _fareRow('Distance fare', fare.distanceFare),
-          _fareRow('Time fare', fare.timeFare),
-          if (fare.surgePricing > 0)
-            _fareRow('Surge pricing', fare.surgePricing),
-          _fareRow('Service fee', fare.serviceFee),
-          if (fare.tax > 0) _fareRow('Tax', fare.tax),
-          if (fare.tip > 0) _fareRow('Tip', fare.tip),
-          if (fare.waitingFare != null && fare.waitingFare! > 0)
-            _fareRow('Waiting fare', fare.waitingFare!),
-          if (fare.discount > 0)
-            _fareRow('Discount', -fare.discount, isDiscount: true),
+          // Every part and what the rate rule adds after them (rounding
+          // up to ₦50, the minimum fare), so the rows add up to the total.
+          for (final row in fare.rows)
+            _fareRow(row.label, row.amount, isDiscount: row.amount < 0),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

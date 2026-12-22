@@ -1,3 +1,4 @@
+import 'package:drup/utils/fare_rows.dart';
 import 'package:equatable/equatable.dart';
 import 'delivery_stop.dart';
 import 'ride_api_models.dart';
@@ -66,6 +67,11 @@ class DeliveryFareDetails extends Equatable {
   final double refunds;
   final double returnCharged;
 
+  /// What a pricing rule adds before surge and the service fee.
+  final double bookingFee;
+  final double airportSurcharge;
+  final double nightSurcharge;
+
   const DeliveryFareDetails({
     required this.baseFare,
     required this.distanceFare,
@@ -82,6 +88,9 @@ class DeliveryFareDetails extends Equatable {
     this.stopFees = 0,
     this.refunds = 0,
     this.returnCharged = 0,
+    this.bookingFee = 0,
+    this.airportSurcharge = 0,
+    this.nightSurcharge = 0,
   });
 
   factory DeliveryFareDetails.fromJson(Map<String, dynamic> json) {
@@ -101,11 +110,35 @@ class DeliveryFareDetails extends Equatable {
       stopFees: (json['stopFees'] as num?)?.toDouble() ?? 0,
       refunds: (json['refunds'] as num?)?.toDouble() ?? 0,
       returnCharged: (json['returnCharged'] as num?)?.toDouble() ?? 0,
+      bookingFee: (json['bookingFee'] as num?)?.toDouble() ?? 0,
+      airportSurcharge: (json['airportSurcharge'] as num?)?.toDouble() ?? 0,
+      nightSurcharge: (json['nightSurcharge'] as num?)?.toDouble() ?? 0,
     );
   }
 
+  /// The breakdown's rows, adding up to [totalFare] (stop fees included).
+  List<FareRow> get rows => fareBreakdownRows(
+    baseFare: baseFare,
+    distanceFare: distanceFare,
+    timeFare: timeFare,
+    bookingFee: bookingFee,
+    airportSurcharge: airportSurcharge,
+    nightSurcharge: nightSurcharge,
+    surgePricing: surgePricing,
+    packageSurcharge: packageSurcharge,
+    serviceFee: serviceFee,
+    tax: tax,
+    discount: discount,
+    stopFees: stopFees,
+    stopFeeEach: stopFeeEach,
+    totalFare: totalFare,
+  );
+
   @override
   List<Object?> get props => [
+    bookingFee,
+    airportSurcharge,
+    nightSurcharge,
     stopFeeEach,
     stopFees,
     refunds,

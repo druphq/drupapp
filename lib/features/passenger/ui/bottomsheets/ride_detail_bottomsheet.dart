@@ -455,15 +455,10 @@ class RideDetailBottomsheet extends ConsumerWidget {
       title: 'Fare Breakdown',
       child: Column(
         children: [
-          _fareRow(context, 'Base fare', fare.baseFare),
-          _fareRow(context, 'Distance fare', fare.distanceFare),
-          _fareRow(context, 'Time fare', fare.timeFare),
-          if (fare.surgePricing > 0)
-            _fareRow(context, 'Surge pricing', fare.surgePricing),
-          _fareRow(context, 'Service fee', fare.serviceFee),
-          if (fare.tax > 0) _fareRow(context, 'Tax', fare.tax),
-          if (fare.discount > 0)
-            _fareRow(context, 'Discount', -fare.discount, isDiscount: true),
+          // Every part and what the rate rule adds after them (rounding
+          // up to ₦50, the minimum fare), so the rows add up to the total.
+          for (final row in fare.rows)
+            _fareRow(context, row.label, row.amount, isDiscount: row.amount < 0),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

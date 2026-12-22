@@ -1,4 +1,3 @@
-import 'package:drup/utils/fare_rows.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
@@ -493,19 +492,7 @@ class DeliveryDetailBottomsheet extends ConsumerWidget {
         children: [
           // Every part, stop fees and what the rate rule adds after them,
           // so the rows add up to the total (spec 0007).
-          for (final row in fareBreakdownRows(
-            baseFare: fare.baseFare,
-            distanceFare: fare.distanceFare,
-            timeFare: fare.timeFare,
-            surgePricing: fare.surgePricing,
-            packageSurcharge: fare.packageSurcharge,
-            serviceFee: fare.serviceFee,
-            tax: fare.tax,
-            discount: fare.discount,
-            stopFees: fare.stopFees,
-            stopFeeEach: fare.stopFeeEach,
-            totalFare: fare.totalFare,
-          ))
+          for (final row in fare.rows)
             _fareRow(
               context,
               row.label,

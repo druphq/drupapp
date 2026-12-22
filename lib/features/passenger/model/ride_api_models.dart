@@ -1,3 +1,4 @@
+import 'package:drup/utils/fare_rows.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
 import 'package:equatable/equatable.dart';
 
@@ -130,6 +131,11 @@ class FareDetails extends Equatable {
   final double totalFare;
   final double? waitingFare;
 
+  /// What a pricing rule adds before surge and the service fee.
+  final double bookingFee;
+  final double airportSurcharge;
+  final double nightSurcharge;
+
   const FareDetails({
     required this.baseFare,
     required this.distanceFare,
@@ -142,6 +148,9 @@ class FareDetails extends Equatable {
     required this.tip,
     required this.totalFare,
     this.waitingFare,
+    this.bookingFee = 0,
+    this.airportSurcharge = 0,
+    this.nightSurcharge = 0,
   });
 
   factory FareDetails.fromJson(Map<String, dynamic> json) {
@@ -157,8 +166,28 @@ class FareDetails extends Equatable {
       tip: (json['tip'] as num?)?.toDouble() ?? 0,
       totalFare: (json['totalFare'] as num?)?.toDouble() ?? 0,
       waitingFare: (json['waitingFare'] as num?)?.toDouble(),
+      bookingFee: (json['bookingFee'] as num?)?.toDouble() ?? 0,
+      airportSurcharge: (json['airportSurcharge'] as num?)?.toDouble() ?? 0,
+      nightSurcharge: (json['nightSurcharge'] as num?)?.toDouble() ?? 0,
     );
   }
+
+  /// The breakdown's rows, adding up to [totalFare].
+  List<FareRow> get rows => fareBreakdownRows(
+    baseFare: baseFare,
+    distanceFare: distanceFare,
+    timeFare: timeFare,
+    bookingFee: bookingFee,
+    airportSurcharge: airportSurcharge,
+    nightSurcharge: nightSurcharge,
+    surgePricing: surgePricing,
+    serviceFee: serviceFee,
+    tax: tax,
+    tip: tip,
+    waitingFare: waitingFare ?? 0,
+    discount: discount,
+    totalFare: totalFare,
+  );
 
   double get totalBeforeDiscount =>
       baseFare + distanceFare + timeFare + surgePricing;
@@ -176,6 +205,9 @@ class FareDetails extends Equatable {
     tip,
     totalFare,
     waitingFare,
+    bookingFee,
+    airportSurcharge,
+    nightSurcharge,
   ];
 }
 

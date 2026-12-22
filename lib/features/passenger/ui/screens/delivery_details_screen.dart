@@ -1,4 +1,3 @@
-import 'package:drup/utils/fare_rows.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/di/providers.dart';
@@ -567,20 +566,6 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
   // Fare card
   // ---------------------------------------------------------------------------
 
-  List<FareRow> _fareRows(DeliveryFareDetails fare) => fareBreakdownRows(
-    baseFare: fare.baseFare,
-    distanceFare: fare.distanceFare,
-    timeFare: fare.timeFare,
-    surgePricing: fare.surgePricing,
-    packageSurcharge: fare.packageSurcharge,
-    serviceFee: fare.serviceFee,
-    tax: fare.tax,
-    discount: fare.discount,
-    stopFees: fare.stopFees,
-    stopFeeEach: fare.stopFeeEach,
-    totalFare: fare.totalFare,
-  );
-
   Widget _buildFareCard(BookedDelivery delivery) {
     final fare = delivery.fare;
     // What the sender paid in all: the fare, less failed pickup refunds, plus
@@ -593,7 +578,7 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
         children: [
           // Every part, stop fees and what the rate rule adds after them,
           // so the rows add up to the fare (spec 0007).
-          for (final row in _fareRows(fare))
+          for (final row in fare.rows)
             _fareRow(row.label, row.amount, isDiscount: row.amount < 0),
           if (fare.refunds > 0)
             _fareRow(

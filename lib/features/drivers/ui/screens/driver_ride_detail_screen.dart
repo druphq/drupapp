@@ -980,34 +980,10 @@ class _DriverRideDetailScreenState
       title: 'Fare Breakdown',
       child: Column(
         children: [
-          // A delivery's rows add up to its total, stop fees included
-          // (spec 0007); a ride keeps its own rows.
-          if (_isDelivery)
-            for (final row in requestFareRows(f))
-              _fareRow(row.label, row.amount, isDiscount: row.amount < 0)
-          else ...[
-            _fareRow('Base fare', _num(f['baseFare'] ?? f['base_fare'])),
-            _fareRow(
-              'Distance fare',
-              _num(f['distanceFare'] ?? f['distance_fare']),
-            ),
-            _fareRow('Time fare', _num(f['timeFare'] ?? f['time_fare'])),
-            if (_num(f['surgePricing'] ?? f['surge_pricing']) > 0)
-              _fareRow(
-                'Surge pricing',
-                _num(f['surgePricing'] ?? f['surge_pricing']),
-              ),
-            _fareRow('Service fee', _num(f['serviceFee'] ?? f['service_fee'])),
-            if (_num(f['tax']) > 0) _fareRow('Tax', _num(f['tax'])),
-            if (_num(f['tip']) > 0) _fareRow('Tip', _num(f['tip'])),
-            if (_num(f['waitingFare'] ?? f['waiting_fare']) > 0)
-              _fareRow(
-                'Waiting fare',
-                _num(f['waitingFare'] ?? f['waiting_fare']),
-              ),
-            if (_num(f['discount']) > 0)
-              _fareRow('Discount', -_num(f['discount']), isDiscount: true),
-          ],
+          // Every part, stop fees and what the rate rule adds after them,
+          // so the rows add up to the total.
+          for (final row in requestFareRows(f))
+            _fareRow(row.label, row.amount, isDiscount: row.amount < 0),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

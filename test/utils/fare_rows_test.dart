@@ -1,3 +1,4 @@
+import 'package:drup/features/passenger/model/ride_api_models.dart';
 import 'package:drup/utils/fare_rows.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -48,5 +49,37 @@ void main() {
     );
     expect(rows.last, (label: 'Adjustment', amount: -800.0));
     expect(sum(rows), 8000);
+  });
+
+  test('a ride lists its booking fee and adds up, rounding on its own line', () {
+    final fare = FareDetails.fromJson({
+      'baseFare': 500,
+      'distanceFare': 1230,
+      'timeFare': 88,
+      'bookingFee': 200,
+      'surgePricing': 0,
+      'serviceFee': 202,
+      'totalFare': 2250,
+    });
+    final rows = fare.rows;
+    expect(rows.singleWhere((r) => r.label == 'Booking fee').amount, 200);
+    expect(
+      rows.singleWhere((r) => r.label == 'Rounding and minimum fare').amount,
+      30,
+    );
+    expect(sum(rows), 2250);
+  });
+
+  test('a shared ride keeps its discount and still adds up', () {
+    final fare = FareDetails.fromJson({
+      'baseFare': 500,
+      'distanceFare': 700,
+      'timeFare': 0,
+      'discount': 300,
+      'serviceFee': 90,
+      'totalFare': 1000,
+    });
+    expect(fare.rows.singleWhere((r) => r.label == 'Discount').amount, -300);
+    expect(sum(fare.rows), 1000);
   });
 }
