@@ -8,10 +8,10 @@ _Build state: build plan steps 1 to 8 are built (`many_drops` end to end), step 
 
 Switch and shape
 - [x] With `multi_stop_deliveries_enabled` on, open Delivery → "Add drop" shows under the drop field → AC-1 (seen on the iOS simulator, 2026-12-21)
-- [ ] With the switch off, and with `GET /config/app` failing (API down), open Delivery → no "Add drop" → AC-1
+- [x] With the switch off, and with `GET /config/app` failing (API down), open Delivery → no "Add drop" → AC-1 (/check verify 2026-12-22, Android phone: the app pointed at a dead port and restarted, `/config/app` failed, Delivery showed no Add pickup or Add drop)
 - [x] Add two drops → "Drop off 2" and "Drop off 3" fields, each with a 48px remove button, and a Continue button; the screen no longer closes by itself → AC-2, AC-1 (seen)
-- [ ] Add a drop, then remove it → Continue still shows and books a single delivery → AC-2
-- [ ] Enter three drops, Continue, go back, then pick a single drop → it is priced and booked as a single delivery with no hidden drops → AC-2
+- [x] Add a drop, then remove it → Continue still shows and books a single delivery → AC-2 (/check verify 2026-12-22, Android phone: removing the drop put the form back to a single delivery; booked as `single` with no stops)
+- [x] Enter three drops, Continue, go back, then pick a single drop → it is priced and booked as a single delivery with no hidden drops → AC-2 (/check verify 2026-12-22, Android phone: the price sheet has no way back to the route form, only the close X that clears the route; after it, one drop priced as a single delivery with no stop rows)
 
 Price sheet
 - [x] Sedan with a ₦300 rule `stopFee` and 4 stops → "2 extra stops · ₦600 included" and "If a parcel comes back to you: ₦3,188 more"; the total includes the ₦600 → AC-3 (seen)
@@ -22,9 +22,9 @@ Price sheet
 
 Booking
 - [x] Fill the form: the pickup card is prefilled with your name and phone, each drop has name, phone and package → booking succeeds; the stored Ride has `many_drops`, the stops in Google's order, a 6 digit code on each drop, a token on every stop, and top level fields mirrored → AC-7 (seen: DRP-MXXBC7YR-GKCL)
-- [ ] Change a pricing rule between the sheet and Continue → snackbar "The price changed to ₦X. Check it and book again." and the sheet shows the new price → AC-7
+- [x] Change a pricing rule between the sheet and Continue → snackbar "The price changed to ₦X. Check it and book again." and the sheet shows the new price → AC-7 (/check verify 2026-12-22, Android phone: stop fee ₦300 → ₦500, "The price changed to ₦2,250", the sheet showed ₦2,250 and "₦500 included")
 - [x] Set `wallet.owed` to 1500 on your user and book anything → "You owe ₦1,500 from a returned delivery. Top up your wallet to book again." → AC-8 (/check verify 2026-12-22, API)
-- [ ] Book again after the address fix → each stop's address starts with the place name ("Ikeja City Mall, Ojodu, Nigeria") → AC-10
+- [x] Book again after the address fix → each stop's address starts with the place name ("Ikeja City Mall, Ojodu, Nigeria") → AC-10 (/check verify 2026-12-22, Android phone: "Oluaka Institute of Technology, Obinze, Nigeria", "Mater Dei Clinic, Obinze, Nigeria")
 
 Matching
 - [x] A driver app restored as online sends `appFeatures: ["multi_stop_v1"]` → AC-9 (seen in the database)
@@ -62,8 +62,8 @@ Many pickups (step 10)
 - [x] Continue with an empty extra pickup → "Pick every pickup place from the suggestions." → AC-2 (/check verify 2026-12-22)
 - [x] The price sheet shows the extra stop and "If parcels go back to the pickups: ₦X more" → AC-3 (seen: Ikeja City Mall and Lekki Phase 1 to Yaba, motorcycle ₦2,440, "1 extra stop · No stop fee", return ₦1,769)
 - [x] The form shows "Pickup 1", "Pickup 2", each with name, phone and "What to collect here", and one "Drop" card prefilled with your name and phone and no package field → AC-7 (seen)
-- [ ] Booking from that form succeeds; the stored Ride is `many_pickups`, the drop last, `plannedReturnOrder` set → AC-7, AC-4 (the server accepts the app's body, drop with no package, in a test; on the simulator the local account still owed ₦850, so the booking was refused)
-- [ ] As the driver, fail one pickup after the wait → the sender's wallet gains the stop fee, the delivery screen shows "Refunded for failed pickups" → AC-16, AC-22
+- [x] Booking from that form succeeds; the stored Ride is `many_pickups`, the drop last, `plannedReturnOrder` set → AC-7, AC-4 (/check verify 2026-12-22, Android phone, real Google: DRP-MXYLYJ7V-1Z6A, 2 pickups then the drop, return order and ₦886 return fare stored) (the server accepts the app's body, drop with no package, in a test; on the simulator the local account still owed ₦850, so the booking was refused)
+- [x] As the driver, fail one pickup after the wait → the sender's wallet gains the stop fee, the delivery screen shows "Refunded for failed pickups" → AC-16, AC-22 (/check verify 2026-12-22, Android phone: within 2 s, "Couldn't collect: nobody answered", "Refunded for failed pickups − ₦300", "Total charged ₦1,900"; wallet `STOPREFUND` ₦300)
 - [x] Collect two pickups, fail the drop → one return stop per collected pickup, in the planned order, each with its own code and token, the return fare charged once → AC-15 (tests)
 - [x] On a device: the sender's list reads "Going back to the pickup" for each return stop; the driver's list shows them as Return rows → AC-15, AC-22 (/check verify 2026-12-22, Android phone: the driver saw "Stop 4, return"; the sender saw "Return · Driver on the way", the wording for a return stop that is next)
 - [x] Deliver each return with its code → Ride completed, driver paid 80% of (fare − refunds + return fare) → AC-19 (test)
@@ -71,7 +71,7 @@ Many pickups (step 10)
 - [x] Pickup fails on many drops → the Ride is cancelled with the cancellation fee kept → AC-17 (/check verify 2026-12-22 on the local API: DRP-MXY9RZI7-J655 cancelled, ₦1,439 of ₦1,639 refunded to the wallet, `CANCELFEE-` credited once)
 - [x] The server refuses a driver cancel once a stop has moved ("Contact support to hand this delivery back.") and allows it while every stop is pending; a cancel and an Arrive sent together never leave a half state → AC-14 (tests, Phase 1)
 - [x] The sender can cancel while the driver waits at the pickup, and is refused after the first Collect with the AC-18 message → AC-18 (tests, Phase 1)
-- [ ] In the app, a refused cancel shows the server's reason, not "Failed to cancel delivery" → AC-18 (the sender's Cancel shows only before payment, so this needs an API cancel to see)
+- [ ] In the app, a refused cancel shows the server's reason, not "Failed to cancel delivery" → AC-18 (the sender's Cancel shows only before payment, so this needs an API cancel to see; on the phone a paid and collected trip hid Cancel live, so the refusal can't be reached in normal use; the code shows the server's message)
 - [x] At the first Collect every drop gets its own code and its own link, and no other stop's; the next stop gets "Your Drup driver is heading to you now." once; a scheduled trip's first stop is texted at 30 minutes, not 31, and only once; a return contact gets its code when the return stop is added; a failing text never blocks a stop → AC-21 (tests)
 - [x] An instant trip's first stop is texted when a driver accepts → AC-21 (/check verify 2026-12-22: an instant API booking, the text logged at accept with `SMS_LOG_ONLY`)
 - [ ] With a real SMS provider (not `SMS_LOG_ONLY`), a drop's phone receives its code and a link that opens → AC-21
@@ -82,7 +82,7 @@ Many pickups (step 10)
 - [x] "We're checking on your delivery." shows while the trip is stalled or a return stop's help request is open, and goes when it's closed → AC-22, AC-23 (tests)
 - [x] With the sender's screen open, a driver's Arrive or Deliver updates it within a second, from `delivery:stop_updated` → AC-22 (/check verify 2026-12-22, Android phone: a screen recording shows the stop change within about half a second of the server's answer)
 - [x] An admin closing a return stop updates the driver's job list from `delivery:stop_updated` → AC-10 (failed on an Android phone on 2026-12-22, fixed the same day: the driver now joins its job's room, the details screen follows the job, and a job the server no longer has is cleared. Rechecked on the phone with stop changes sent from a second client, the API: the open details screen showed the Arrive within 2 s, and a completion made elsewhere closed it and cleared the home card. The admin close itself sends the same `delivery:stop_updated` event and was not rerun.)
-- [x] A loaded trip whose driver goes silent 20 minutes alerts admins once and shows "We're checking on your delivery." → AC-23 (tests: `the stall check (AC-23)` in `tests/regression/multiStop.test.js`; not yet run live)
+- [x] A loaded trip whose driver goes silent 20 minutes alerts admins once and shows "We're checking on your delivery." → AC-23 (tests: `the stall check (AC-23)` in `tests/regression/multiStop.test.js`; /check verify 2026-12-22, live: a driver silent from 10:47:24 stalled the trip at 11:08:00 with one urgent ticket, and the next location cleared it)
 - [x] Partner quotes and deliveries with `stops` → AC-24 (tests: `tests/partner/multiStop.test.js` in drup-api; not yet run against a live partner)
 
 ## Commands
@@ -100,7 +100,7 @@ Many pickups (step 10)
 - [x] Codes are 6 digits from `crypto.randomInt`; tokens 128 bits from `crypto.randomBytes` → AC-7, AC-25
 - [x] Owed block reads `User.wallet.owed` in `assertCanBook` → AC-8
 - [x] Eligible driver: `appFeatures` contains `multi_stop_v1`, checked in the instant offer, the nearby list and accept → AC-9
-- [ ] Scheduled broadcast skips drivers without `multi_stop_v1` (code changed, not tested) → AC-9
+- [x] Scheduled broadcast skips drivers without `multi_stop_v1` → AC-9 (test `broadcasts a scheduled job only to drivers with the feature`; fails with the filter removed)
 - [x] Current stop = lowest `order` still pending or arrived, on the server and in the app → AC-10
 - [x] Arrive needs a location under 2 minutes old within `delivery_arrive_radius_meters` → AC-12
 - [x] `waitEndsAt` is fixed at Arrive; changing `delivery_stop_wait_minutes` later doesn't move it → AC-12
