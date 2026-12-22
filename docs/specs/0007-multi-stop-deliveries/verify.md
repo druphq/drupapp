@@ -28,7 +28,7 @@ Booking
 
 Matching
 - [x] A driver app restored as online sends `appFeatures: ["multi_stop_v1"]` → AC-9 (seen in the database)
-- [ ] Pay for a multi stop delivery → only drivers with `multi_stop_v1` get the offer; an older app (Dan's phone build from before this change) gets none and its accept is refused with "Update the Drup app to take deliveries with several stops." → AC-9
+- [x] Pay for a multi stop delivery → only drivers with `multi_stop_v1` get the offer; an older app (Dan's phone build from before this change) gets none and its accept is refused with "Update the Drup app to take deliveries with several stops." → AC-9 (/check verify 2026-12-22, Android phone: the old build stored `appFeatures: []`; the multi stop trip notified no driver while a single trip at the same spot notified Dan; Dan's nearby list held only the single trip; accept refused with that message)
 
 Working the stops (driver)
 - [x] Ride Details shows "Stop 1 of 4" and every stop in order with contact, parcel and a call button, and no code anywhere → AC-10 (seen)
@@ -38,8 +38,8 @@ Working the stops (driver)
 - [x] Deliver with a wrong code → "That code doesn't match. Ask the recipient to check their text." → AC-11 (seen)
 - [x] Deliver every drop with its code → "All stops finished", the Ride is completed, `EARN-<rideNumber>` credited once (₦2,477 = 80% of ₦3,096) → AC-11, AC-19 (seen)
 - [x] After Collect, the home card reads "Stop 2 of 4 · 33 min · 22.6 km to drop off · Ikeja City Mall, Ojodu" and the route line leads there → AC-13 (seen)
-- [ ] After the last stop, the home screen leaves the job (no stale card) → AC-11
-- [ ] Two phones on the same job tap Deliver at once → one succeeds, the driver is paid once → AC-19
+- [x] After the last stop, the home screen leaves the job (no stale card) → AC-11 (/check verify 2026-12-22, Android phone: "Completed · All stops finished", then the home screen shows no job. A trip completed by someone else, such as an admin close, still leaves a stale card: see the AC-10 step below)
+- [x] Two phones on the same job tap Deliver at once → one succeeds, the driver is paid once → AC-19 (/check verify 2026-12-22, Android phone Confirm and an API Deliver sent together: one 200, one 409, one `EARN-` credit)
 
 Not built yet (steps 9 to 15)
 - [x] After Arrive, "Couldn't deliver in 0:57" counts down from `waitSecondsLeft` and stays disabled; at zero it opens the reasons sheet → AC-12 (seen with a 1 minute wait, 2026-12-21)
@@ -50,7 +50,7 @@ Not built yet (steps 9 to 15)
 - [x] A top up pays owed first (`OWED-<ref>` entry), the rest reaches the balance → AC-20 (tests)
 - [x] Book anything while owing → "You owe ₦850 …" with a Top up button that opens Payments → AC-8 (/check verify 2026-12-22: Top up opened Payments with "You owe ₦850. Your next top up pays it first.")
 - [x] A return stop can't be failed; Call support is refused before the wait, then records `helpRequestedAt` once, opens one urgent ticket, answers `supportPhone`; the request stays open while the driver keeps sending locations; an admin closes it with a note and the Ride completes → AC-12 (tests)
-- [ ] Call support on a device opens the dialer with `support_phone` (set it first; it has no default) → AC-12
+- [x] Call support on a device opens the dialer with `support_phone` (set it first; it has no default) → AC-12 (/check verify 2026-12-22, Android phone: the Samsung dialer opened with the test number; the sender's screen showed "We're checking on your delivery." live)
 - [x] A failed pickup with nothing on board cancels the Ride → AC-17 (test)
 - [x] Return delivered with its code → Ride completed, driver paid 80% of (fare + return fare) once → AC-19 (test)
 - [x] Many pickups: one pickup fails, `stopFeeEach` is refunded once to the wallet (`STOPREFUND-<stopId>`), paying owed first; a retried Fail gets 409 and refunds nothing → AC-16, AC-20 (tests, step 10)
@@ -65,7 +65,7 @@ Many pickups (step 10)
 - [ ] Booking from that form succeeds; the stored Ride is `many_pickups`, the drop last, `plannedReturnOrder` set → AC-7, AC-4 (the server accepts the app's body, drop with no package, in a test; on the simulator the local account still owed ₦850, so the booking was refused)
 - [ ] As the driver, fail one pickup after the wait → the sender's wallet gains the stop fee, the delivery screen shows "Refunded for failed pickups" → AC-16, AC-22
 - [x] Collect two pickups, fail the drop → one return stop per collected pickup, in the planned order, each with its own code and token, the return fare charged once → AC-15 (tests)
-- [ ] On a device: the sender's list reads "Going back to the pickup" for each return stop; the driver's list shows them as Return rows → AC-15, AC-22
+- [x] On a device: the sender's list reads "Going back to the pickup" for each return stop; the driver's list shows them as Return rows → AC-15, AC-22 (/check verify 2026-12-22, Android phone: the driver saw "Stop 4, return"; the sender saw "Return · Driver on the way", the wording for a return stop that is next)
 - [x] Deliver each return with its code → Ride completed, driver paid 80% of (fare − refunds + return fare) → AC-19 (test)
 - [x] Every pickup fails → the Ride is cancelled; the cancel refund holds back the fee and the stop fees already refunded, so the sender gets back exactly the fare less the ₦200 fee → AC-16, AC-17 (test; the hold back is recorded in AC-16 and AC-17, 2026-12-22)
 - [x] Pickup fails on many drops → the Ride is cancelled with the cancellation fee kept → AC-17 (/check verify 2026-12-22 on the local API: DRP-MXY9RZI7-J655 cancelled, ₦1,439 of ₦1,639 refunded to the wallet, `CANCELFEE-` credited once)
@@ -80,8 +80,8 @@ Many pickups (step 10)
 - [x] The sender's Delivery Details lists every stop in order: "Collected", "Delivered to Ada", "Couldn't deliver: nobody answered", the return stop; open stops show their code (tap to copy); a cancelled delivery shows its open stops as "Cancelled" with no codes → AC-22 (seen)
 - [x] The fare card adds "Stop fees", "Refunded for failed pickups" and "Return of parcels", and "Total charged" adds them up (₦3,096 + ₦850 = ₦3,946) → AC-22 (seen)
 - [x] "We're checking on your delivery." shows while the trip is stalled or a return stop's help request is open, and goes when it's closed → AC-22, AC-23 (tests)
-- [ ] With the sender's screen open, a driver's Arrive or Deliver updates it within a second, from `delivery:stop_updated` → AC-22 (needs two devices at once)
-- [ ] An admin closing a return stop updates the driver's job list from `delivery:stop_updated` → AC-10
+- [x] With the sender's screen open, a driver's Arrive or Deliver updates it within a second, from `delivery:stop_updated` → AC-22 (/check verify 2026-12-22, Android phone: a screen recording shows the stop change within about half a second of the server's answer)
+- [ ] An admin closing a return stop updates the driver's job list from `delivery:stop_updated` → AC-10 (FAILED, /check verify 2026-12-22 on an Android phone: the driver app never joins the `ride:<id>` room, so it gets no `delivery:stop_updated`. Also `refreshActiveRide` keeps the old job when the server answers `ride: null`, so the card stays until the app restarts. Run /debug.)
 - [x] A loaded trip whose driver goes silent 20 minutes alerts admins once and shows "We're checking on your delivery." → AC-23 (tests: `the stall check (AC-23)` in `tests/regression/multiStop.test.js`; not yet run live)
 - [x] Partner quotes and deliveries with `stops` → AC-24 (tests: `tests/partner/multiStop.test.js` in drup-api; not yet run against a live partner)
 
