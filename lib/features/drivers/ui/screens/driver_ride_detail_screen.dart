@@ -230,16 +230,20 @@ class _DriverRideDetailScreenState
   /// Follow the active job while this screen is open, so a stop changed
   /// elsewhere (an admin closing a return stop, the same job on a second
   /// phone) shows here too, and a job that ended elsewhere closes the screen
-  /// instead of offering stops that are gone (spec 0007, AC-10).
+  /// instead of offering stops that are gone (spec 0007, AC-10). Any ride,
+  /// not only a multi stop job: a ride the rider cancelled used to stay open
+  /// with buttons the server refuses.
   void _followActiveJob(
     Map<String, dynamic>? before,
     Map<String, dynamic>? now,
   ) {
     String? idOf(Map<String, dynamic>? r) =>
         (r?['_id'] ?? r?['id'])?.toString();
-    if (!_isMultiStop || !mounted) return;
+    if (!mounted) return;
     if (idOf(now) == _rideId) {
-      if (now!['deliveryStops'] is List) setState(() => _takeStopAnswer(now));
+      if (_isMultiStop && now!['deliveryStops'] is List) {
+        setState(() => _takeStopAnswer(now));
+      }
       return;
     }
     // The driver's own last stop also clears the job: that answer shows
@@ -247,9 +251,9 @@ class _DriverRideDetailScreenState
     final finishedHere =
         _isActioning || {'completed', 'cancelled'}.contains(_ride['status']);
     if (now == null && idOf(before) == _rideId && !finishedHere) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('This job has ended.')));
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(content: Text('This job has ended.')));
       Navigator.of(context).maybePop();
     }
   }
@@ -1471,6 +1475,7 @@ class _DriverRideDetailScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Failed to cancel. Try again.')),
         );
+        _checkRideStillActive();
       }
     }
   }
@@ -1499,7 +1504,15 @@ class _DriverRideDetailScreenState
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Action failed. Please try again.')),
       );
+      _checkRideStillActive();
     }
+  }
+
+  /// After the server refuses an action, ask it for the active ride again.
+  /// A ride that already ended elsewhere then closes this screen (see
+  /// [_followActiveJob]) instead of leaving buttons that can never work.
+  void _checkRideStillActive() {
+    unawaited(ref.read(driverNotifierProvider.notifier).fetchActiveRide());
   }
 
   // ---------------------------------------------------------------------------
