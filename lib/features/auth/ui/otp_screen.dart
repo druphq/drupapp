@@ -155,6 +155,9 @@ class _OTPScreenState extends ConsumerState<OTPScreen> {
       await driverNotifier.loadDriverProfile();
       await Future.delayed(const Duration(milliseconds: 500));
       if (!mounted) return;
+      // Already approved, so going straight to the map counts as seeing the
+      // approval. Without this the next cold start showed the approval page.
+      userRepo.storeDriverApprovalSeen(true);
       context.go(AppRoutes.driverHomeRoute);
     } else {
       if (mounted) context.go(AppRoutes.verifyDriverRoute);
