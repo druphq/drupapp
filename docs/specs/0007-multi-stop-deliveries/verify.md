@@ -2,7 +2,7 @@
 
 _Steps derived from spec 0007's acceptance criteria. `/check verify` runs these; `/test` locks the durable ones._
 
-_Build state: build plan steps 1 to 8 are built (`many_drops` end to end), step 11 (cancel rules, Phase 1), step 9 (Fail, return stops, help, admin close, owed, Phase 2) step 12 (texts and the tracking page, Phase 3), step 13 (the sender's stop screen, Phase 4) and step 10 (`many_pickups` in the app, failed pickup refunds, per pickup returns; the partner's refund and return adjustments wait for step 15). Steps 14 and 15 are not built yet: the stall check (AC-23); the partner API (AC-24). Their steps are listed below, unticked._
+_Build state: build plan steps 1 to 8 are built (`many_drops` end to end), step 11 (cancel rules, Phase 1), step 9 (Fail, return stops, help, admin close, owed, Phase 2), step 12 (texts and the tracking page, Phase 3), step 13 (the sender's stop screen, Phase 4), step 10 (`many_pickups` in the app, failed pickup refunds, per pickup returns; the partner's refund and return adjustments wait for step 15) and step 14 (the stall check in the every minute cron, `checkStalledDeliveries` in drup-api). Step 15 is not built yet: the partner API (AC-24). Its steps are listed below, unticked._
 
 ## UI / manual
 
@@ -82,7 +82,7 @@ Many pickups (step 10)
 - [x] "We're checking on your delivery." shows while the trip is stalled or a return stop's help request is open, and goes when it's closed → AC-22, AC-23 (tests)
 - [ ] With the sender's screen open, a driver's Arrive or Deliver updates it within a second, from `delivery:stop_updated` → AC-22 (needs two devices at once)
 - [ ] An admin closing a return stop updates the driver's job list from `delivery:stop_updated` → AC-10
-- [ ] A loaded trip whose driver goes silent 20 minutes alerts admins once and shows "We're checking on your delivery." → AC-23
+- [x] A loaded trip whose driver goes silent 20 minutes alerts admins once and shows "We're checking on your delivery." → AC-23 (tests: `the stall check (AC-23)` in `tests/regression/multiStop.test.js`; not yet run live)
 - [ ] Partner quotes and deliveries with `stops` → AC-24
 
 ## Commands
