@@ -29,7 +29,8 @@ String callStatusText(CallState state, {DateTime? now}) {
     case CallPhase.outgoing:
       return state.ringConfirmed ? 'Ringing…' : 'Calling…';
     case CallPhase.incoming:
-      return 'Incoming call';
+      // The screen opens once Accept is tapped on the phone's ring (AC-7).
+      return state.answering ? 'Answering…' : 'Incoming call';
     case CallPhase.connecting:
       return 'Connecting…';
     case CallPhase.inCall:
@@ -196,7 +197,6 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                 const Spacer(flex: 3),
                 _Controls(
                   state: state,
-                  onAccept: () => _accept(state),
                   onDecline: notifier.decline,
                   onHangUp: notifier.hangUp,
                   onClose: notifier.dismiss,
@@ -250,7 +250,6 @@ class _Avatar extends StatelessWidget {
 class _Controls extends StatelessWidget {
   const _Controls({
     required this.state,
-    required this.onAccept,
     required this.onDecline,
     required this.onHangUp,
     required this.onClose,
@@ -259,7 +258,6 @@ class _Controls extends StatelessWidget {
   });
 
   final CallState state;
-  final VoidCallback onAccept;
   final VoidCallback onDecline;
   final VoidCallback onHangUp;
   final VoidCallback onClose;
@@ -273,22 +271,13 @@ class _Controls extends StatelessWidget {
       case CallPhase.idle:
         return const SizedBox(height: 96);
       case CallPhase.incoming:
-        return Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            _RoundButton(
-              icon: Icons.call_end,
-              label: 'Decline',
-              color: colors.error,
-              onPressed: onDecline,
-            ),
-            _RoundButton(
-              icon: Icons.call,
-              label: 'Accept',
-              color: colors.success,
-              onPressed: onAccept,
-            ),
-          ],
+        // Accept happened on the phone's ring; this screen only answers it
+        // (after the microphone check) or lets the person back out.
+        return _RoundButton(
+          icon: Icons.call_end,
+          label: 'Decline',
+          color: colors.error,
+          onPressed: onDecline,
         );
       case CallPhase.ended:
         if (state.outcome == CallOutcome.ended) {

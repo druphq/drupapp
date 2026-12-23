@@ -254,6 +254,59 @@ void main() {
     },
   );
 
+  test(
+    'a call still listed after a swipe away is ended as dropped, not shown as missed',
+    () async {
+      // The plugin keeps an accepted call listed; the server still has it active.
+      ringer.accepted = 'c9';
+      ringer.showing.add('c9');
+      repo.onGet = (id) async =>
+          ApiResponse.success(data: _session(id, status: 'active'));
+      await notifier.recoverOnLaunch();
+      expect(repo.ended, [('c9', 'dropped')]);
+      expect(notifier.state.isIdle, isTrue);
+      expect(await store.read(), isNull);
+    },
+  );
+
+  test(
+    'both calling: the echo of their stopped ring does not hang up the joined call',
+    () async {
+      ringer.showing.add(
+        'theirs',
+      ); // their ring was up when this start went out
+      final joined = _session('theirs', status: 'active');
+      repo.onStart = () async => ApiResponse.success(
+        data: CallSession(
+          call: joined.call,
+          peer: joined.peer,
+          iceServers: joined.iceServers,
+          joined: true,
+        ),
+      );
+      await notifier.startCall(rideId: 'r1', peer: _driverPeer);
+      // Stopping a ring nobody accepted comes back as a decline.
+      await ringEvent(RingAction.decline, 'theirs');
+      expect(repo.declined, isEmpty);
+      expect(repo.ended, isEmpty);
+      expect(notifier.state.phase, CallPhase.connecting);
+    },
+  );
+
+  test(
+    'after answering on the call screen, a real Hang up on the notification still works',
+    () async {
+      await event('call:incoming', incomingEvent('c1'));
+      await notifier.accept();
+      // The stopped ring echoes back as a decline, and is ignored...
+      await ringEvent(RingAction.decline, 'c1');
+      expect(repo.declined, isEmpty);
+      // ...but Hang up on the ongoing notification ends the call.
+      await ringEvent(RingAction.ended, 'c1');
+      expect(repo.ended, [('c1', 'hangup')]);
+    },
+  );
+
   test('reads an incoming_call push and refuses a late or wrong one', () {
     final ring = IncomingRing.fromPush({
       'type': 'incoming_call',
@@ -312,17 +365,29 @@ class _FakeRinger implements CallRinger {
   final rung = <String>[];
   final stopped = <String>[];
   final ongoing = <String>[];
+  final showing = <String>{};
   String? accepted;
 
   @override
   Stream<RingEvent> get events => controller.stream;
   @override
-  Future<void> ring(IncomingRing ring) async => rung.add(ring.callId);
+  Future<void> ring(IncomingRing ring) async {
+    rung.add(ring.callId);
+    showing.add(ring.callId);
+  }
+
   @override
-  Future<void> stop(String callId) async => stopped.add(callId);
+  Future<bool> stop(String callId) async {
+    stopped.add(callId);
+    return showing.remove(callId);
+  }
+
   @override
-  Future<void> showOngoing(String callId, CallPeer peer) async =>
-      ongoing.add(callId);
+  Future<void> showOngoing(String callId, CallPeer peer) async {
+    ongoing.add(callId);
+    showing.add(callId);
+  }
+
   @override
   Future<String?> acceptedCallId() async => accepted;
   @override

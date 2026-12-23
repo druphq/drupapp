@@ -133,8 +133,10 @@ abstract class CallRinger {
   /// Ring once for this call; a second ring for the same call is ignored.
   Future<void> ring(IncomingRing ring);
 
-  /// Stop the ring, or the ongoing call notification, for this call.
-  Future<void> stop(String callId);
+  /// Stop the ring, or the ongoing call notification, for this call. True
+  /// when one was showing (the plugin then reports it back as declined or
+  /// ended; nothing comes back for a call that wasn't showing).
+  Future<bool> stop(String callId);
 
   /// The caller's ongoing call notification, once the call screen shows
   /// (AC-19). The callee's starts when they tap Accept.
@@ -158,7 +160,7 @@ class SilentRinger implements CallRinger {
   @override
   Future<void> ring(IncomingRing ring) async {}
   @override
-  Future<void> stop(String callId) async {}
+  Future<bool> stop(String callId) async => false;
   @override
   Future<void> showOngoing(String callId, CallPeer peer) async {}
   @override
@@ -190,11 +192,14 @@ class CallkitBridge implements CallRinger {
   }
 
   @override
-  Future<void> stop(String callId) async {
+  Future<bool> stop(String callId) async {
     try {
+      if (!await _isShowing(callId)) return false;
       await FlutterCallkitIncoming.endCall(callId);
+      return true;
     } catch (e) {
       debugPrint('CallkitBridge: stop failed: $e');
+      return false;
     }
   }
 
@@ -315,6 +320,18 @@ Future<void> handleCallPushInBackground(Map<String, dynamic> data) async {
   final bridge = CallkitBridge();
   final ring = IncomingRing.fromPush(data);
   if (ring != null) {
+    // The plugin only hands ring actions to Dart once a handler is registered
+    // in this process; after the app was killed that is this isolate, so
+    // Decline still reaches the server.
+    if (defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        await FlutterCallkitIncoming.onBackgroundMessage(
+          onCallkitEventInBackground,
+        );
+      } catch (e) {
+        debugPrint('Call ring background handler failed: $e');
+      }
+    }
     await bridge.ring(ring);
   } else if (data['type'] == callCancelledPush) {
     final callId = data['callId']?.toString() ?? '';

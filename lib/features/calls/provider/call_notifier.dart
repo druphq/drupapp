@@ -294,7 +294,8 @@ class CallNotifier extends StateNotifier<CallState> {
     if (_acceptedOnRing != callId) {
       // Answered on the call screen, not the ring: swap the ring for the
       // ongoing call notification.
-      _stopRing(callId);
+      await _stopRing(callId);
+      if (!mounted || state.callId != callId) return;
       unawaited(_ringer.showOngoing(callId, session.peer));
     }
     _startConnectTimer();
@@ -376,7 +377,7 @@ class CallNotifier extends StateNotifier<CallState> {
       if (state.phase == CallPhase.incoming && state.callId == callId) {
         _toIdle();
       } else {
-        _stopRing(callId);
+        unawaited(_stopRing(callId));
       }
     }
   }
@@ -391,11 +392,14 @@ class CallNotifier extends StateNotifier<CallState> {
       return;
     }
     final stale = await _liveStore.read();
-    if (stale != null && state.isIdle) {
-      unawaited(_repository.end(stale, reason: 'dropped'));
-      _stopRing(stale);
-      await _liveStore.save(null);
-    }
+    if (stale != null && state.isIdle) await _endDropped(stale);
+  }
+
+  /// End on the server, as dropped, a call this phone is no longer in.
+  Future<void> _endDropped(String callId) async {
+    unawaited(_repository.end(callId, reason: 'dropped'));
+    await _stopRing(callId);
+    await _liveStore.save(null);
   }
 
   // ── The phone's ring ────────────────────────────────────────
@@ -420,10 +424,14 @@ class CallNotifier extends StateNotifier<CallState> {
     }
   }
 
-  void _stopRing(String callId) {
-    _stoppedHere.add(callId);
+  /// Stop this call's ring or ongoing notification. The plugin reports a
+  /// stop back (as declined or ended) only when something was showing, so
+  /// only then is the echo expected and ignored.
+  Future<void> _stopRing(String callId) async {
     _rung.remove(callId);
-    unawaited(_ringer.stop(callId));
+    _stoppedHere.add(callId); // before the echo can arrive
+    final wasShowing = await _ringer.stop(callId);
+    if (!wasShowing) _stoppedHere.remove(callId);
   }
 
   void _onRingEvent(RingEvent event) {
@@ -440,9 +448,9 @@ class CallNotifier extends StateNotifier<CallState> {
         }
       case RingAction.decline:
         if (current && state.phase == CallPhase.incoming) {
-          _stoppedHere.add(callId);
           decline();
-        } else if (!_stoppedHere.contains(callId)) {
+        } else if (!_stoppedHere.remove(callId)) {
+          // Declined on a ring this app wasn't following yet.
           unawaited(_repository.decline(callId));
         }
       case RingAction.timedOut:
@@ -476,7 +484,14 @@ class CallNotifier extends StateNotifier<CallState> {
     if (!mounted) return;
     final session = response.data;
     if (session == null) {
-      _stopRing(callId);
+      await _stopRing(callId);
+      return;
+    }
+    if (session.call.isActive) {
+      // The plugin still lists a call this phone was in when the app was
+      // swiped away: it is over here, so end it (AC-19).
+      _acceptedOnRing = null;
+      await _endDropped(callId);
       return;
     }
     if (session.call.isRinging) {
@@ -492,7 +507,7 @@ class CallNotifier extends StateNotifier<CallState> {
       return;
     }
     // The ring ran out (or the caller gave up) while they were deciding.
-    _stopRing(callId);
+    await _stopRing(callId);
     state = CallState(
       phase: CallPhase.ended,
       callId: callId,
@@ -568,7 +583,8 @@ class CallNotifier extends StateNotifier<CallState> {
   /// call (AC-14): their ring is already ignored here, and this phone answers,
   /// so it sends `ready` and the other phone makes the offer.
   Future<void> _onJoined(CallSession session) async {
-    _stopRing(session.call.id);
+    await _stopRing(session.call.id);
+    if (!mounted || state.phase != CallPhase.outgoing) return;
     state = state.copyWith(
       callId: session.call.id,
       peer: session.peer,
@@ -579,7 +595,6 @@ class CallNotifier extends StateNotifier<CallState> {
     _replayHeld();
     if (state.phase != CallPhase.connecting) return;
     _goLive(session.call.id);
-    _stoppedHere.remove(session.call.id);
     unawaited(_ringer.showOngoing(session.call.id, session.peer));
     _startConnectTimer();
     if (!await _openMedia()) return;
@@ -776,7 +791,9 @@ class CallNotifier extends StateNotifier<CallState> {
   /// The call is over on this phone: stop its ring or ongoing notification.
   void _endHere() {
     final callId = state.callId;
-    if (callId != null && state.phase != CallPhase.ended) _stopRing(callId);
+    if (callId != null && state.phase != CallPhase.ended) {
+      unawaited(_stopRing(callId));
+    }
     unawaited(_liveStore.save(null));
     _onLiveChanged?.call(false);
     _acceptedOnRing = null;

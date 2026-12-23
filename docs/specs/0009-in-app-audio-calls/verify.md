@@ -102,7 +102,7 @@ _Steps for Slice 3: the call pushes, the phone's own ring through `flutter_callk
 
 ## Commands
 - [ ] drup-api: `NODE_OPTIONS='--experimental-vm-modules' NODE_ENV=test npx jest tests/regression/callPush.test.js --forceExit` → 10 pass → AC-6, AC-7, AC-8, AC-11, AC-13
-- [ ] drupapp: `flutter test test/calls` → 38 pass → AC-5, AC-7, AC-8, AC-10, AC-11, AC-14, AC-19
+- [ ] drupapp: `flutter test test/calls` → 41 pass → AC-5, AC-7, AC-8, AC-10, AC-11, AC-14, AC-19
 - [ ] drupapp: `flutter build apk --debug` succeeds
 
 ## Acceptance-criteria coverage (Slice 3)
