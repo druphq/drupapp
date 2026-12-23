@@ -29,12 +29,17 @@ class _SlideAnimationState extends State<SlideAnimation> {
     var xTranslation = 0.0, yTranslation = 0.0;
 
     // we need to declare our animation for fade transition widget
-    var animation = Tween(begin: 0.0, end: 1.0).animate(CurvedAnimation(
-      parent: widget.animationController!,
-      // curve for the way you want to animate your list item widget. you can use anything from curves
-      curve: Interval((1 / widget.itemCount!) * widget.position!, 1.0,
-          curve: Curves.fastOutSlowIn),
-    ));
+    var animation = Tween(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: widget.animationController!,
+        // curve for the way you want to animate your list item widget. you can use anything from curves
+        curve: Interval(
+          (1 / widget.itemCount!) * widget.position!,
+          1.0,
+          curve: Curves.fastOutSlowIn,
+        ),
+      ),
+    );
 
     widget.animationController!.forward();
 
@@ -58,7 +63,7 @@ class _SlideAnimationState extends State<SlideAnimation> {
         return FadeTransition(
           opacity: animation,
           child: Transform(
-            // based on our slide direction and x and y 
+            // based on our slide direction and x and y
             //values the widget will animate
             transform: Matrix4.translationValues(
               xTranslation,

@@ -16,14 +16,14 @@ CustomTransitionPage<T> slideUpTransitionPage<T>({
       const end = Offset.zero;
       const curve = Curves.easeInOut;
 
-      var tween = Tween(begin: begin, end: end)
-          .chain(CurveTween(curve: curve));
+      var tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
       var offsetAnimation = animation.drive(tween);
 
       return SlideTransition(position: offsetAnimation, child: child);
     },
     transitionDuration: transitionDuration ?? const Duration(milliseconds: 500),
-    reverseTransitionDuration: reverseTransitionDuration ?? const Duration(milliseconds: 500),
+    reverseTransitionDuration:
+        reverseTransitionDuration ?? const Duration(milliseconds: 500),
   );
 }
 
@@ -41,7 +41,8 @@ CustomTransitionPage<T> fadeTransitionPage<T>({
       return FadeTransition(opacity: animation, child: child);
     },
     transitionDuration: transitionDuration ?? const Duration(milliseconds: 300),
-    reverseTransitionDuration: reverseTransitionDuration ?? const Duration(milliseconds: 300),
+    reverseTransitionDuration:
+        reverseTransitionDuration ?? const Duration(milliseconds: 300),
   );
 }
 
@@ -60,13 +61,13 @@ CustomTransitionPage<T> slideRightTransitionPage<T>({
       const end = Offset.zero;
       const curve = Curves.easeInOut;
 
-      var tween = Tween(begin: begin, end: end)
-          .chain(CurveTween(curve: curve));
+      var tween = Tween(begin: begin, end: end).chain(CurveTween(curve: curve));
       var offsetAnimation = animation.drive(tween);
 
       return SlideTransition(position: offsetAnimation, child: child);
     },
     transitionDuration: transitionDuration ?? const Duration(milliseconds: 300),
-    reverseTransitionDuration: reverseTransitionDuration ?? const Duration(milliseconds: 300),
+    reverseTransitionDuration:
+        reverseTransitionDuration ?? const Duration(milliseconds: 300),
   );
 }

@@ -89,6 +89,7 @@ class PendingPush {
   PendingPush._();
 
   static String? _route;
+  static void Function()? _action;
   static bool _ready = false;
 
   /// Open [route] now, or keep it until [settle] if the app is still starting.
@@ -100,20 +101,37 @@ class PendingPush {
     }
   }
 
-  /// The app has started. Opens the waiting screen only when [signedIn].
+  /// Run [action] now, or keep it until [settle] if the app is still
+  /// starting: for a tap that needs to know who is signed in, and in which
+  /// mode, before it can decide what to open.
+  static void run(void Function() action) {
+    if (_ready) {
+      action();
+    } else {
+      _action = action;
+    }
+  }
+
+  /// The app has started. Opens the waiting screen, or runs the waiting
+  /// action, only when [signedIn].
   static void settle({
     required bool signedIn,
     required void Function(String route) open,
   }) {
     _ready = true;
     final route = _route;
+    final action = _action;
     _route = null;
-    if (route != null && signedIn) open(route);
+    _action = null;
+    if (!signedIn) return;
+    if (route != null) open(route);
+    action?.call();
   }
 
   /// For tests.
   static void reset() {
     _route = null;
+    _action = null;
     _ready = false;
   }
 }
@@ -243,7 +261,11 @@ class PushNotifications {
       final tapped = _decode(launch?.notificationResponse?.payload);
       if (launch?.didNotificationLaunchApp == true &&
           tapped['type'] == missedCallType) {
-        _openFrom(tapped, open);
+        _openFrom(
+          tapped,
+          open,
+          callBack: launch?.notificationResponse?.actionId == callBackActionId,
+        );
       }
     } catch (e) {
       // Notifications must never stop the app from starting.

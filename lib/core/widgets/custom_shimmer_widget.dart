@@ -4,11 +4,8 @@ import 'package:shimmer/shimmer.dart';
 import '../../utils/extension.dart';
 
 class CustomShimmerWidget extends StatelessWidget {
-  const CustomShimmerWidget({
-    super.key,
-    this.color,
-    required this.child,
-  });
+  const CustomShimmerWidget({super.key, this.color, required this.child});
+
   /// Skeleton color; defaults to the theme's hint gray.
   final Color? color;
   final Widget child;

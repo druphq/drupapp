@@ -27,6 +27,7 @@ import 'features/calls/ui/call_screen.dart';
 import 'features/calls/ui/widgets/call_button.dart';
 import 'features/calls/model/call.dart';
 import 'features/calls/repository/calls_repository.dart';
+import 'features/calls/service/missed_call_tap.dart';
 import 'router/app_routes.dart';
 
 /// Pushes that arrive while the app is in the background or closed. Pushes
@@ -163,44 +164,30 @@ class _DrupAppState extends ConsumerState<DrupApp> {
   }
 
   /// A missed call notification was tapped (spec 0009, AC-11, AC-12).
-  /// Either way that caller's badge clears. Call back calls them on the same
-  /// ride; the server says if they have left it. A plain tap opens a rider's
-  /// trip screen; a driver's ride screen needs the whole ride, so a driver
-  /// just lands in the app.
   void _openMissedCall(Map<String, dynamic> data, {required bool callBack}) {
-    final rideId = data['rideId']?.toString() ?? '';
-    final callerId = data['callerId']?.toString() ?? '';
-    if (rideId.isEmpty) return;
-    final calls = ref.read(callsRepositoryProvider);
-
-    if (callBack) {
-      final context = rootNavigator.currentContext;
-      if (context == null) return;
-      unawaited(calls.markMissedSeen(rideId, callerId));
-      final driver = ref.read(isDriverMode);
-      unawaited(
-        placeCall(
-          context,
-          ref,
-          rideId: rideId,
-          calleeId: callerId.isEmpty ? null : callerId,
-          // The push has no name; the server's answer fills it in.
-          peer: CallPeer(
-            userId: callerId,
-            roleLabel: driver ? 'Passenger' : 'Your driver',
+    handleMissedCallTap(
+      data,
+      callBack: callBack,
+      isDriver: () => ref.read(isDriverMode),
+      markSeen: ref.read(callsRepositoryProvider).markMissedSeen,
+      openRoute: (route) => ref.read(routerProvider).push(route),
+      callBackTo: (call) {
+        final context = rootNavigator.currentContext;
+        if (context == null) return;
+        unawaited(
+          placeCall(
+            context,
+            ref,
+            rideId: call.rideId,
+            calleeId: call.callerId.isEmpty ? null : call.callerId,
+            // The push has no name; the server's answer fills it in.
+            peer: CallPeer(
+              userId: call.callerId,
+              roleLabel: call.asDriver ? 'Passenger' : 'Your driver',
+            ),
+            otherPerson: call.asDriver ? 'your passenger' : 'your driver',
           ),
-          otherPerson: driver ? 'your passenger' : 'your driver',
-        ),
-      );
-      return;
-    }
-
-    // Wait until the app has started and someone is signed in.
-    PendingPush.handle(
-      '${AppRoutes.rideStatusRoute}?rideId=${Uri.encodeQueryComponent(rideId)}',
-      (route) {
-        unawaited(calls.markMissedSeen(rideId, callerId));
-        if (!ref.read(isDriverMode)) ref.read(routerProvider).push(route);
+        );
       },
     );
   }
