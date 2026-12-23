@@ -24,6 +24,9 @@ import 'network/socket_session.dart';
 import 'features/calls/provider/call_notifier.dart';
 import 'features/calls/service/callkit_bridge.dart';
 import 'features/calls/ui/call_screen.dart';
+import 'features/calls/ui/widgets/call_button.dart';
+import 'features/calls/model/call.dart';
+import 'features/calls/repository/calls_repository.dart';
 import 'router/app_routes.dart';
 
 /// Pushes that arrive while the app is in the background or closed. Pushes
@@ -118,7 +121,12 @@ class _DrupAppState extends ConsumerState<DrupApp> {
       open: (route) =>
           PendingPush.handle(route, (r) => ref.read(routerProvider).push(r)),
       // Call pushes go to the call notifier, which rings once per call.
-      onCallPush: (data) => ref.read(callNotifierProvider.notifier).onPush(data),
+      onCallPush: (data) =>
+          ref.read(callNotifierProvider.notifier).onPush(data),
+      // A missed call: the badges reload, and a tap clears that caller's
+      // badge or calls them back (spec 0009, AC-11, AC-12).
+      onMissedCall: (_) => ref.read(callsRepositoryProvider).missedChanged(),
+      onMissedCallTap: _openMissedCall,
     );
     // A call accepted from the ring while the app was closed, or one the app
     // was swiped away from (spec 0009, AC-5, AC-19).
@@ -128,7 +136,11 @@ class _DrupAppState extends ConsumerState<DrupApp> {
       }
     });
     _lifecycle = AppLifecycleListener(
-      onResume: () => ref.read(adsProvider.notifier).refreshIfStale(),
+      onResume: () {
+        ref.read(adsProvider.notifier).refreshIfStale();
+        // A missed call push may have come in while the app was away.
+        ref.read(callsRepositoryProvider).missedChanged();
+      },
       // Going to the background: send the waiting ad views and taps
       // (spec 0010, AC-18).
       onHide: () => ref.read(adEventsProvider).flush(),
@@ -148,6 +160,49 @@ class _DrupAppState extends ConsumerState<DrupApp> {
             .updateDeviceToken(token, deviceType);
       }
     });
+  }
+
+  /// A missed call notification was tapped (spec 0009, AC-11, AC-12).
+  /// Either way that caller's badge clears. Call back calls them on the same
+  /// ride; the server says if they have left it. A plain tap opens a rider's
+  /// trip screen; a driver's ride screen needs the whole ride, so a driver
+  /// just lands in the app.
+  void _openMissedCall(Map<String, dynamic> data, {required bool callBack}) {
+    final rideId = data['rideId']?.toString() ?? '';
+    final callerId = data['callerId']?.toString() ?? '';
+    if (rideId.isEmpty) return;
+    final calls = ref.read(callsRepositoryProvider);
+
+    if (callBack) {
+      final context = rootNavigator.currentContext;
+      if (context == null) return;
+      unawaited(calls.markMissedSeen(rideId, callerId));
+      final driver = ref.read(isDriverMode);
+      unawaited(
+        placeCall(
+          context,
+          ref,
+          rideId: rideId,
+          calleeId: callerId.isEmpty ? null : callerId,
+          // The push has no name; the server's answer fills it in.
+          peer: CallPeer(
+            userId: callerId,
+            roleLabel: driver ? 'Passenger' : 'Your driver',
+          ),
+          otherPerson: driver ? 'your passenger' : 'your driver',
+        ),
+      );
+      return;
+    }
+
+    // Wait until the app has started and someone is signed in.
+    PendingPush.handle(
+      '${AppRoutes.rideStatusRoute}?rideId=${Uri.encodeQueryComponent(rideId)}',
+      (route) {
+        unawaited(calls.markMissedSeen(rideId, callerId));
+        if (!ref.read(isDriverMode)) ref.read(routerProvider).push(route);
+      },
+    );
   }
 
   @override

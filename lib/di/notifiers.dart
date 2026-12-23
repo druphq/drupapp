@@ -1,6 +1,8 @@
 // Provider instance
 import 'package:drup/di/providers.dart';
 import 'package:drup/features/calls/provider/call_notifier.dart';
+import 'package:drup/features/calls/provider/missed_calls_notifier.dart';
+import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/service/call_media.dart';
 import 'package:drup/features/calls/service/callkit_bridge.dart';
@@ -48,3 +50,14 @@ final callNotifierProvider = StateNotifierProvider<CallNotifier, CallState>((
     reconnectSocket: socket.reconnectNow,
   );
 });
+
+/// The missed call badges for one ride, while a screen shows it (spec 0009,
+/// AC-12).
+final missedCallsProvider = StateNotifierProvider.autoDispose
+    .family<MissedCallsNotifier, MissedCalls, String>((ref, rideId) {
+      return MissedCallsNotifier(
+        repository: ref.watch(callsRepositoryProvider),
+        events: ref.watch(socketClientProvider).onCallEvent,
+        rideId: rideId,
+      );
+    });

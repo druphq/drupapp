@@ -467,6 +467,11 @@ class CallNotifier extends StateNotifier<CallState> {
   Future<void> callAgain() async {
     if (!state.canCallAgain) return;
     final rideId = state.rideId!;
+    final callerId = state.calleeId;
+    if (state.outcome == CallOutcome.missedHere && callerId != null) {
+      // Call back is looking at their missed calls (AC-12).
+      unawaited(_repository.markMissedSeen(rideId, callerId));
+    }
     await startCall(
       rideId: rideId,
       calleeId: state.calleeId,
@@ -588,7 +593,9 @@ class CallNotifier extends StateNotifier<CallState> {
             break;
         }
       case RingAction.callBack:
-        break; // The missed call notice comes from drup-api (Slice 5).
+        // The plugin's missed call notice is off: drup-api sends its own,
+        // whose Call back the app handles (spec 0009, AC-11).
+        break;
       case RingAction.hold:
         if (current) _setHeld(telecom: true);
       case RingAction.unhold:

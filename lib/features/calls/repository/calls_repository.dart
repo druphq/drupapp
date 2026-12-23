@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drup/data/api/api_routes.dart';
 import 'package:drup/data/api/api_service.dart';
 import 'package:drup/features/calls/model/call.dart';
@@ -50,6 +52,45 @@ class CallsRepository {
       data: {'reason': reason},
     ),
   );
+
+  /// Unseen missed calls on [rideId], per caller (AC-12). None on any
+  /// failure: a badge that doesn't show is better than a wrong one.
+  Future<MissedCalls> missed(String rideId) async {
+    if (rideId.isEmpty) return MissedCalls.none;
+    try {
+      final response = await _apiService.get<Map<String, dynamic>>(
+        ApiRoutes.missedCalls(rideId),
+        noCache: true,
+      );
+      return MissedCalls.fromJson(_data(response));
+    } catch (e) {
+      debugPrint('CallsRepository: missed calls: $e');
+      return MissedCalls.none;
+    }
+  }
+
+  /// Clear the badge for [callerId]'s calls on [rideId] (AC-12). Every badge
+  /// reloads afterwards, so screens below the current one catch up too.
+  Future<void> markMissedSeen(String rideId, String callerId) async {
+    if (rideId.isEmpty || callerId.isEmpty) return;
+    try {
+      await _apiService.post<Map<String, dynamic>>(
+        ApiRoutes.missedCallsSeen(rideId),
+        data: {'callerId': callerId},
+      );
+    } catch (e) {
+      debugPrint('CallsRepository: clearing missed calls: $e');
+    }
+    missedChanged();
+  }
+
+  final _missedChanges = StreamController<void>.broadcast();
+
+  /// Fires when missed calls may have changed: a badge was cleared, a
+  /// `missed_call` push came in, or the app came back to the front.
+  Stream<void> get missedChanges => _missedChanges.stream;
+
+  void missedChanged() => _missedChanges.add(null);
 
   /// A ride's calling window, read fresh from the ride, for a screen whose
   /// ride came from a list without it (AC-3). Closed on any failure, so the

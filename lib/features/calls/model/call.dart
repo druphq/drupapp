@@ -153,6 +153,49 @@ class CallingWindow extends Equatable {
   List<Object?> get props => [open, closesAt];
 }
 
+/// Missed calls on a ride this person hasn't looked at yet, counted per
+/// caller, for the badges on the Call buttons (spec 0009, AC-12).
+class MissedCalls extends Equatable {
+  const MissedCalls([this.byCaller = const {}]);
+
+  static const none = MissedCalls();
+
+  /// Caller's user id → how many of their calls were missed.
+  final Map<String, int> byCaller;
+
+  /// The badge for calls from [callerId]. A rider's screen doesn't know its
+  /// driver's user id, and only drivers call a rider on their own ride, so an
+  /// empty id counts every caller.
+  int countFrom(String? callerId) => (callerId == null || callerId.isEmpty)
+      ? byCaller.values.fold(0, (sum, count) => sum + count)
+      : byCaller[callerId] ?? 0;
+
+  /// The callers whose calls [countFrom] counts, for clearing that badge.
+  List<String> callersFor(String? callerId) =>
+      (callerId == null || callerId.isEmpty)
+      ? byCaller.keys.toList()
+      : [if ((byCaller[callerId] ?? 0) > 0) callerId];
+
+  MissedCalls without(Iterable<String> callerIds) => MissedCalls(
+    Map.of(byCaller)..removeWhere((id, _) => callerIds.contains(id)),
+  );
+
+  /// Reads `{byCaller: [{callerId, count}]}`; anything unreadable is none.
+  factory MissedCalls.fromJson(Object? json) {
+    final list = json is Map ? json['byCaller'] : null;
+    if (list is! List) return none;
+    return MissedCalls({
+      for (final entry in list.whereType<Map>())
+        if ((entry['callerId'] ?? '').toString().isNotEmpty &&
+            ((entry['count'] as num?)?.toInt() ?? 0) > 0)
+          entry['callerId'].toString(): (entry['count'] as num).toInt(),
+    });
+  }
+
+  @override
+  List<Object?> get props => [byCaller];
+}
+
 /// A call event from the socket: its name (such as `call:accepted`) and data.
 class CallSocketEvent {
   const CallSocketEvent(this.type, this.data);

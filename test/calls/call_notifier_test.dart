@@ -321,6 +321,8 @@ void main() {
 
       await notifier.callAgain();
       expect(repo.started, [('host', 'p2'), ('host', 'p2')]);
+      // Calling again after a decline isn't a Call back: no badge to clear.
+      expect(repo.seen, isEmpty);
       expect(callStatusText(notifier.state), 'Ringing…');
     });
 
@@ -456,6 +458,21 @@ class _FakeRepo implements CallsRepository {
     return onStart?.call() ??
         Future.value(ApiResponse.success(data: _session('c1')));
   }
+
+  final seen = <(String, String)>[];
+
+  @override
+  Future<MissedCalls> missed(String rideId) async => MissedCalls.none;
+
+  @override
+  Future<void> markMissedSeen(String rideId, String callerId) async =>
+      seen.add((rideId, callerId));
+
+  @override
+  Stream<void> get missedChanges => const Stream.empty();
+
+  @override
+  void missedChanged() {}
 
   @override
   Future<CallingWindow> callingFor(String rideId) async => CallingWindow.closed;

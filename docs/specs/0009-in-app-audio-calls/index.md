@@ -246,8 +246,8 @@ Prerequisite (yours, done 2026-12-22): the VPS is up and `dig +short srv2274158.
 11. drupapp: Mute, the Audio output picker with Bluetooth and its permission, the quality indicator from `getStats()` deltas, the reconnect (socket reconnect on network change, `restart` from the callee, ICE restart offer from the caller, 15 s give up), the 15 s connect timeout to `failed`, "On hold" when a normal call takes the audio, the ended summary using `call:ended`'s fields, satisfies **AC-9**, **AC-15**, **AC-16**, **AC-17**, **AC-18**, **AC-19** · **done 2026-12-23**
 
 *Slice 5: missed calls and fallback*
-12. drup-api: the missed list (per caller, across a host ride's passengers' rides) and the seen endpoint taking `callerId`, satisfies **AC-12**
-13. drupapp: the missed badges per caller and their refresh triggers, the missed notification with Call back (sending `calleeId`), "Call by phone instead" on both sides, satisfies **AC-11**, **AC-12**, **AC-20**
+12. drup-api: the missed list (per caller, across a host ride's passengers' rides) and the seen endpoint taking `callerId`, satisfies **AC-12** · **done 2026-12-23**
+13. drupapp: the missed badges per caller and their refresh triggers, the missed notification with Call back (sending `calleeId`), "Call by phone instead" on both sides, satisfies **AC-11**, **AC-12**, **AC-20** · **built 2026-12-23, phone check pending**
 
 *Slice 6: safety net and admin*
 14. drup-api: `lastSeenAt` presence and the minute sweep in `server.js` (stale `ringing` to `missed`, orphaned `active` to `ended`, the 2 hour cap), satisfies **AC-11**, **AC-17**, **AC-19**, **AC-21**

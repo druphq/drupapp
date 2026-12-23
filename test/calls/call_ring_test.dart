@@ -220,8 +220,10 @@ void main() {
       expect(ringer.stopped, ['c9']);
 
       await notifier.callAgain();
-      // Calls back the person who called (u1 in the fake), on the call's ride.
+      // Calls back the person who called (u1 in the fake), on the call's ride,
+      // and clears their missed call badge (AC-12).
       expect(repo.started, [('r1', 'u1')]);
+      expect(repo.seen, [('r1', 'u1')]);
     },
   );
 
@@ -434,6 +436,21 @@ class _FakeRepo implements CallsRepository {
     ended.add((callId, reason));
     return ApiResponse.success(data: _session(callId, status: 'ended').call);
   }
+
+  final seen = <(String, String)>[];
+
+  @override
+  Future<MissedCalls> missed(String rideId) async => MissedCalls.none;
+
+  @override
+  Future<void> markMissedSeen(String rideId, String callerId) async =>
+      seen.add((rideId, callerId));
+
+  @override
+  Stream<void> get missedChanges => const Stream.empty();
+
+  @override
+  void missedChanged() {}
 
   @override
   Future<CallingWindow> callingFor(String rideId) async => CallingWindow.closed;

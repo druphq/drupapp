@@ -17,7 +17,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Push types from drup-api's call push sender (`CALL_PUSH`).
 const incomingCallPush = 'incoming_call';
 const callCancelledPush = 'call_cancelled';
-const missedCallPush = 'missed_call';
 
 /// One ring: who is calling and for how long it may ring.
 class IncomingRing extends Equatable {

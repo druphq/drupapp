@@ -401,6 +401,21 @@ class _FakeRepo implements CallsRepository {
     return ApiResponse.success(data: _session(callId, status: 'ended').call);
   }
 
+  final seen = <(String, String)>[];
+
+  @override
+  Future<MissedCalls> missed(String rideId) async => MissedCalls.none;
+
+  @override
+  Future<void> markMissedSeen(String rideId, String callerId) async =>
+      seen.add((rideId, callerId));
+
+  @override
+  Stream<void> get missedChanges => const Stream.empty();
+
+  @override
+  void missedChanged() {}
+
   @override
   Future<CallingWindow> callingFor(String rideId) async => CallingWindow.closed;
 }

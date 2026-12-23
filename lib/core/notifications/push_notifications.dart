@@ -19,6 +19,12 @@ const defaultChannelId = 'drup_default';
 /// ride_request.wav in the iOS app bundle. The server names it too.
 const rideRequestSound = 'ride_request';
 
+/// The push left when someone missed an in app call (spec 0009, AC-11).
+const missedCallType = 'missed_call';
+
+/// The Call back button on a missed call notification the app built itself.
+const callBackActionId = 'call_back';
+
 /// Push types that are a driver being offered a ride right now.
 const _ringingTypes = {'ride_new', 'scheduled_ride_urgent'};
 
@@ -173,11 +179,24 @@ class PushNotifications {
   /// In app call pushes (spec 0009) that reach the open app go here.
   static void Function(Map<String, dynamic> data)? _onCallPush;
 
+  /// A missed call push reached the open app: the badges reload (AC-12).
+  static void Function(Map<String, dynamic> data)? _onMissedCall;
+
+  /// A missed call notification was tapped, or its Call back button
+  /// ([callBack]) (AC-11, AC-12).
+  static void Function(Map<String, dynamic> data, {required bool callBack})?
+  _onMissedCallTap;
+
   static Future<void> init({
     required void Function(String route) open,
     void Function(Map<String, dynamic> data)? onCallPush,
+    void Function(Map<String, dynamic> data)? onMissedCall,
+    void Function(Map<String, dynamic> data, {required bool callBack})?
+    onMissedCallTap,
   }) async {
     _onCallPush = onCallPush;
+    _onMissedCall = onMissedCall;
+    _onMissedCallTap = onMissedCallTap;
     try {
       await _local.initialize(
         settings: const InitializationSettings(
@@ -189,8 +208,11 @@ class PushNotifications {
             requestSoundPermission: false,
           ),
         ),
-        onDidReceiveNotificationResponse: (response) =>
-            _openFrom(_decode(response.payload), open),
+        onDidReceiveNotificationResponse: (response) => _openFrom(
+          _decode(response.payload),
+          open,
+          callBack: response.actionId == callBackActionId,
+        ),
       );
 
       final android = _local
@@ -216,6 +238,13 @@ class PushNotifications {
       );
       final launchedFrom = await messaging.getInitialMessage();
       if (launchedFrom != null) _openFrom(launchedFrom.data, open);
+      // A missed call notice the app showed itself, tapped after it closed.
+      final launch = await _local.getNotificationAppLaunchDetails();
+      final tapped = _decode(launch?.notificationResponse?.payload);
+      if (launch?.didNotificationLaunchApp == true &&
+          tapped['type'] == missedCallType) {
+        _openFrom(tapped, open);
+      }
     } catch (e) {
       // Notifications must never stop the app from starting.
       debugPrint('Push notifications could not start: $e');
@@ -231,6 +260,11 @@ class PushNotifications {
     }
     final notification = message.notification;
     if (notification == null) return;
+    if (type == missedCallType) {
+      _onMissedCall?.call(message.data);
+      await _showMissedCall(message, notification);
+      return;
+    }
     // The app is in front: a ride request shows as a popup card, which rings
     // itself ([ringNewRide]), so the push would only ring a second time.
     if (!shownWhileOpen(message.data)) return;
@@ -265,6 +299,46 @@ class PushNotifications {
           vibrationPattern: channel.vibrationPattern,
           additionalFlags: rings ? _insistent : null,
           category: rings ? AndroidNotificationCategory.call : null,
+        ),
+        iOS: const DarwinNotificationDetails(
+          presentAlert: true,
+          presentSound: true,
+          presentBanner: true,
+        ),
+      ),
+    );
+  }
+
+  /// "Missed call from your driver", with Call back (AC-11). Only a
+  /// notification the app builds itself can carry the button; with the app
+  /// closed, Android shows the push as it came.
+  static Future<void> _showMissedCall(
+    RemoteMessage message,
+    RemoteNotification notification,
+  ) async {
+    await _local.show(
+      id:
+          (message.data['callId'] ?? message.messageId)?.hashCode ??
+          notification.hashCode,
+      title: notification.title,
+      body: notification.body,
+      payload: jsonEncode(message.data),
+      notificationDetails: NotificationDetails(
+        android: AndroidNotificationDetails(
+          _defaultChannel.id,
+          _defaultChannel.name,
+          channelDescription: _defaultChannel.description,
+          importance: _defaultChannel.importance,
+          priority: Priority.high,
+          category: AndroidNotificationCategory.missedCall,
+          actions: const [
+            // Opens the app, so the microphone can be asked for (AC-5).
+            AndroidNotificationAction(
+              callBackActionId,
+              'Call back',
+              showsUserInterface: true,
+            ),
+          ],
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
@@ -371,7 +445,15 @@ class PushNotifications {
     } catch (_) {}
   }
 
-  static void _openFrom(Map<String, dynamic> data, void Function(String) open) {
+  static void _openFrom(
+    Map<String, dynamic> data,
+    void Function(String) open, {
+    bool callBack = false,
+  }) {
+    if (data['type'] == missedCallType) {
+      _onMissedCallTap?.call(data, callBack: callBack);
+      return;
+    }
     final route = routeFor(data);
     if (route != null) open(route);
   }

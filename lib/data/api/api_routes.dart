@@ -152,6 +152,9 @@ class ApiRoutes {
   static String acceptCall(String callId) => '/calls/$callId/accept';
   static String declineCall(String callId) => '/calls/$callId/decline';
   static String endCall(String callId) => '/calls/$callId/end';
+  static String missedCalls(String rideId) => '/rides/$rideId/calls/missed';
+  static String missedCallsSeen(String rideId) =>
+      '/rides/$rideId/calls/missed/seen';
 
   // ============== BANK LIST & VERIFICATION ==============
   static const String bankList = '/payments/banks';
