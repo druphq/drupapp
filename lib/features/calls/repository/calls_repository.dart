@@ -1,0 +1,109 @@
+import 'package:drup/data/api/api_routes.dart';
+import 'package:drup/data/api/api_service.dart';
+import 'package:drup/features/calls/model/call.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// What a person sees when the server gives no usable answer (AC-25).
+const callErrorFallback =
+    'Something went wrong with the call. Try again, or call by phone.';
+
+/// Talks to drup-api's call endpoints (spec 0009). Failures come back as a
+/// failed [ApiResponse] whose message is already plain words.
+class CallsRepository {
+  CallsRepository({ApiService? apiService})
+    : _apiService = apiService ?? ApiService();
+
+  final ApiService _apiService;
+
+  /// Start a call to the other person on [rideId] (AC-6).
+  Future<ApiResponse<CallSession>> start(String rideId, {String? calleeId}) =>
+      _session(
+        _apiService.post<Map<String, dynamic>>(
+          ApiRoutes.startCall(rideId),
+          data: {'calleeId': ?calleeId},
+        ),
+      );
+
+  /// The call and the other person (AC-9: the caller checks while it rings).
+  Future<ApiResponse<CallSession>> get(String callId) =>
+      _session(_apiService.get<Map<String, dynamic>>(ApiRoutes.call(callId)));
+
+  /// Answer a ringing call (AC-9).
+  Future<ApiResponse<CallSession>> accept(String callId) => _session(
+    _apiService.post<Map<String, dynamic>>(ApiRoutes.acceptCall(callId)),
+  );
+
+  /// Decline a ringing call (AC-10).
+  Future<ApiResponse<CallInfo>> decline(String callId) => _call(
+    _apiService.post<Map<String, dynamic>>(ApiRoutes.declineCall(callId)),
+  );
+
+  /// Hang up, or report that the connection failed or dropped (AC-18).
+  /// [reason] is `hangup`, `failed` or `dropped`.
+  Future<ApiResponse<CallInfo>> end(
+    String callId, {
+    String reason = 'hangup',
+  }) => _call(
+    _apiService.post<Map<String, dynamic>>(
+      ApiRoutes.endCall(callId),
+      data: {'reason': reason},
+    ),
+  );
+
+  Future<ApiResponse<CallSession>> _session(
+    Future<ApiResponse<Map<String, dynamic>>> request,
+  ) async {
+    try {
+      final response = await request;
+      final data = _data(response);
+      if (data == null) return _failure(response);
+      return ApiResponse.success(
+        data: CallSession.fromJson(data),
+        message: response.message,
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      debugPrint('CallsRepository: $e');
+      return ApiResponse.failure(message: callErrorFallback);
+    }
+  }
+
+  Future<ApiResponse<CallInfo>> _call(
+    Future<ApiResponse<Map<String, dynamic>>> request,
+  ) async {
+    try {
+      final response = await request;
+      final call = _data(response)?['call'];
+      if (call is! Map) return _failure(response);
+      return ApiResponse.success(
+        data: CallInfo.fromJson(Map<String, dynamic>.from(call)),
+        message: response.message,
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      debugPrint('CallsRepository: $e');
+      return ApiResponse.failure(message: callErrorFallback);
+    }
+  }
+
+  Map<String, dynamic>? _data(ApiResponse<Map<String, dynamic>> response) {
+    if (!response.success || response.data == null) return null;
+    final data = response.data!['data'];
+    return data is Map ? Map<String, dynamic>.from(data) : null;
+  }
+
+  ApiResponse<T> _failure<T>(ApiResponse<Map<String, dynamic>> response) {
+    final message = response.message;
+    return ApiResponse.failure(
+      message: (message == null || message.trim().isEmpty)
+          ? callErrorFallback
+          : message,
+      statusCode: response.statusCode,
+    );
+  }
+}
+
+final callsRepositoryProvider = Provider<CallsRepository>(
+  (ref) => CallsRepository(),
+);

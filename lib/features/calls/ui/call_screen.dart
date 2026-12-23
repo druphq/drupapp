@@ -1,0 +1,337 @@
+import 'dart:async';
+
+import 'package:drup/core/animation/reduce_motion.dart';
+import 'package:drup/di/notifiers.dart';
+import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/provider/call_notifier.dart';
+import 'package:drup/features/calls/service/microphone_permission.dart';
+import 'package:drup/theme/app_style.dart';
+import 'package:drup/theme/fixed_colors.dart';
+import 'package:drup/utils/extension.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:gap/gap.dart';
+import 'package:go_router/go_router.dart';
+
+/// "mm:ss" for a number of seconds.
+String formatCallDuration(int seconds) {
+  final m = (seconds ~/ 60).toString().padLeft(2, '0');
+  final s = (seconds % 60).toString().padLeft(2, '0');
+  return '$m:$s';
+}
+
+/// The words under the name for a call in [state] (spec 0009).
+String callStatusText(CallState state, {DateTime? now}) {
+  switch (state.phase) {
+    case CallPhase.idle:
+      return '';
+    case CallPhase.outgoing:
+      return state.ringConfirmed ? 'Ringing…' : 'Calling…';
+    case CallPhase.incoming:
+      return 'Incoming call';
+    case CallPhase.connecting:
+      return 'Connecting…';
+    case CallPhase.inCall:
+      final since = state.connectedAt;
+      final seconds = since == null
+          ? 0
+          : (now ?? DateTime.now()).difference(since).inSeconds;
+      return formatCallDuration(seconds < 0 ? 0 : seconds);
+    case CallPhase.ended:
+      return switch (state.outcome) {
+        CallOutcome.ended =>
+          state.durationSeconds == null
+              ? 'Call ended'
+              : 'Call ended · ${formatCallDuration(state.durationSeconds!)}',
+        CallOutcome.noAnswer => 'No answer.',
+        CallOutcome.declined => "They can't take your call right now.",
+        CallOutcome.failed => "We couldn't connect the call.",
+        CallOutcome.dropped => 'Call dropped.',
+        CallOutcome.error || null =>
+          state.message ??
+              'Something went wrong with the call. Try again, or call by phone.',
+      };
+  }
+}
+
+/// The full screen for one call: who, where it is, and the buttons (spec
+/// 0009). Closes itself when the call goes back to idle.
+class CallScreen extends ConsumerStatefulWidget {
+  const CallScreen({super.key});
+
+  @override
+  ConsumerState<CallScreen> createState() => _CallScreenState();
+}
+
+class _CallScreenState extends ConsumerState<CallScreen> {
+  Timer? _ticker;
+
+  @override
+  void initState() {
+    super.initState();
+    // Redraw the timer once a second while connected.
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted && ref.read(callNotifierProvider).phase == CallPhase.inCall) {
+        setState(() {});
+      }
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && ref.read(callNotifierProvider).isIdle) _close();
+    });
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  void _close() {
+    if (context.canPop()) context.pop();
+  }
+
+  Future<void> _accept(CallState state) async {
+    final notifier = ref.read(callNotifierProvider.notifier);
+    final allowed = await ensureMicrophone(
+      context,
+      otherPerson: _otherPersonWords(state.peer),
+    );
+    if (!mounted) return;
+    if (allowed) {
+      await notifier.accept();
+    } else {
+      notifier.decline();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(callNotifierProvider, (_, next) {
+      if (next.isIdle) _close();
+    });
+    final state = ref.watch(callNotifierProvider);
+    final notifier = ref.read(callNotifierProvider.notifier);
+    final colors = context.colors;
+    final reduceMotion = prefersLessMotion(context);
+    final live =
+        state.phase != CallPhase.idle && state.phase != CallPhase.ended;
+
+    return PopScope(
+      // A live call is left with the red button, never by swiping back.
+      canPop: !live,
+      child: Scaffold(
+        backgroundColor: colors.background,
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              children: [
+                const Spacer(flex: 2),
+                _Avatar(peer: state.peer),
+                const Gap(24),
+                Text(
+                  state.peer?.displayName ?? '',
+                  textAlign: TextAlign.center,
+                  style: TextStyles.h1.copyWith(color: colors.textPrimary),
+                ),
+                const Gap(6),
+                Text(
+                  state.peer?.roleLabel ?? '',
+                  textAlign: TextAlign.center,
+                  style: TextStyles.t2.copyWith(color: colors.textSecondary),
+                ),
+                const Gap(20),
+                AnimatedSwitcher(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 200),
+                  switchInCurve: Curves.easeOut,
+                  switchOutCurve: Curves.easeIn,
+                  child: Text(
+                    callStatusText(state),
+                    // Only the phase change animates, not every timer tick.
+                    key: ValueKey(state.phase),
+                    textAlign: TextAlign.center,
+                    style: TextStyles.t1.copyWith(
+                      color:
+                          state.phase == CallPhase.ended &&
+                              state.outcome != CallOutcome.ended
+                          ? colors.errorText
+                          : colors.textPrimary,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const Spacer(flex: 3),
+                _Controls(
+                  state: state,
+                  onAccept: () => _accept(state),
+                  onDecline: notifier.decline,
+                  onHangUp: notifier.hangUp,
+                  onClose: notifier.dismiss,
+                ),
+                const Gap(32),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+String _otherPersonWords(CallPeer? peer) =>
+    peer?.roleLabel == 'Your driver' ? 'your driver' : 'your passenger';
+
+class _Avatar extends StatelessWidget {
+  const _Avatar({required this.peer});
+
+  final CallPeer? peer;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final photo = peer?.photoUrl;
+    final initial = peer?.initial ?? '';
+    return CircleAvatar(
+      radius: 56,
+      backgroundColor: colors.accentSoft,
+      foregroundImage: (photo != null && photo.isNotEmpty)
+          ? NetworkImage(photo)
+          : null,
+      child: initial.isEmpty
+          ? Icon(Icons.person, size: 56, color: colors.accent)
+          : Text(
+              initial,
+              style: TextStyles.h1.copyWith(color: colors.accent, fontSize: 40),
+            ),
+    );
+  }
+}
+
+class _Controls extends StatelessWidget {
+  const _Controls({
+    required this.state,
+    required this.onAccept,
+    required this.onDecline,
+    required this.onHangUp,
+    required this.onClose,
+  });
+
+  final CallState state;
+  final VoidCallback onAccept;
+  final VoidCallback onDecline;
+  final VoidCallback onHangUp;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    switch (state.phase) {
+      case CallPhase.idle:
+        return const SizedBox(height: 96);
+      case CallPhase.incoming:
+        return Row(
+          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+          children: [
+            _RoundButton(
+              icon: Icons.call_end,
+              label: 'Decline',
+              color: colors.error,
+              onPressed: onDecline,
+            ),
+            _RoundButton(
+              icon: Icons.call,
+              label: 'Accept',
+              color: colors.success,
+              onPressed: onAccept,
+            ),
+          ],
+        );
+      case CallPhase.ended:
+        if (state.outcome == CallOutcome.ended) {
+          return const SizedBox(height: 96);
+        }
+        return SizedBox(
+          width: double.infinity,
+          height: 56,
+          child: FilledButton(onPressed: onClose, child: const Text('Close')),
+        );
+      case CallPhase.outgoing:
+      case CallPhase.connecting:
+      case CallPhase.inCall:
+        return _RoundButton(
+          icon: Icons.call_end,
+          label: 'Hang up',
+          color: colors.error,
+          onPressed: onHangUp,
+        );
+    }
+  }
+}
+
+/// A big round call button with its label under it; 72 px, well past the
+/// 48 px minimum, with a small press squash.
+class _RoundButton extends StatefulWidget {
+  const _RoundButton({
+    required this.icon,
+    required this.label,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onPressed;
+
+  @override
+  State<_RoundButton> createState() => _RoundButtonState();
+}
+
+class _RoundButtonState extends State<_RoundButton> {
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final reduceMotion = prefersLessMotion(context);
+    return Semantics(
+      button: true,
+      label: widget.label,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          GestureDetector(
+            onTapDown: (_) => setState(() => _pressed = true),
+            onTapCancel: () => setState(() => _pressed = false),
+            onTapUp: (_) => setState(() => _pressed = false),
+            onTap: widget.onPressed,
+            child: AnimatedScale(
+              scale: _pressed && !reduceMotion ? 0.94 : 1,
+              duration: const Duration(milliseconds: 90),
+              curve: Curves.easeOut,
+              child: Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: widget.color,
+                  shape: BoxShape.circle,
+                ),
+                // White on the red or green circle in both looks.
+                child: Icon(widget.icon, color: FixedColors.white, size: 32),
+              ),
+            ),
+          ),
+          const Gap(10),
+          ExcludeSemantics(
+            child: Text(
+              widget.label,
+              style: TextStyles.t2.copyWith(color: colors.textPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

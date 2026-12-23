@@ -20,6 +20,8 @@ import 'router/app_router.dart';
 import 'features/ads/provider/ad_events.dart';
 import 'features/ads/provider/ads_notifier.dart';
 import 'network/socket_session.dart';
+import 'features/calls/provider/call_notifier.dart';
+import 'router/app_routes.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -92,10 +94,8 @@ class _DrupAppState extends ConsumerState<DrupApp> {
   void initState() {
     super.initState();
     PushNotifications.init(
-      open: (route) => PendingPush.handle(
-        route,
-        (r) => ref.read(routerProvider).push(r),
-      ),
+      open: (route) =>
+          PendingPush.handle(route, (r) => ref.read(routerProvider).push(r)),
     );
     _lifecycle = AppLifecycleListener(
       onResume: () => ref.read(adsProvider.notifier).refreshIfStale(),
@@ -135,6 +135,14 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     ref.listen(adsProvider, (_, _) {});
     // Keep the live socket connected while someone is signed in (A20).
     ref.listen(socketSessionProvider, (_, _) {});
+    // In app calls (spec 0009): listen for calls from the start, and open the
+    // call screen when one rings. Outgoing calls open it from the Call button.
+    ref.listen(callNotifierProvider, (previous, next) {
+      if ((previous == null || previous.isIdle) &&
+          next.phase == CallPhase.incoming) {
+        router.push(AppRoutes.callRoute);
+      }
+    });
 
     // Switching looks fades over 200 ms, or is instant when the phone asks
     // for reduced motion (AC-5).

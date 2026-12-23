@@ -1,0 +1,62 @@
+import 'package:drup/core/widgets/permission_explainer_sheet.dart';
+import 'package:drup/resources/app_assets.dart';
+import 'package:drup/theme/app_style.dart';
+import 'package:drup/utils/extension.dart';
+import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
+
+/// Makes sure the app may use the microphone before a call (spec 0009, AC-5):
+/// a short explainer first, then the phone's own prompt. When it is refused,
+/// explains how to turn it on in Settings. Returns true only when granted.
+///
+/// [otherPerson] completes "so you can talk to …", e.g. "your driver".
+Future<bool> ensureMicrophone(
+  BuildContext context, {
+  required String otherPerson,
+}) async {
+  var status = await Permission.microphone.status;
+  if (status.isGranted) return true;
+
+  if (!status.isPermanentlyDenied) {
+    if (!context.mounted) return false;
+    final allowed = await showPermissionExplainer(
+      context,
+      icon: AppAssets.supportIcon,
+      title: 'Allow your microphone',
+      line: 'Drup needs your microphone so you can talk to $otherPerson.',
+    );
+    if (!allowed) return false;
+    status = await Permission.microphone.request();
+    if (status.isGranted) return true;
+  }
+
+  if (context.mounted) await _showMicrophoneBlocked(context);
+  return false;
+}
+
+Future<void> _showMicrophoneBlocked(BuildContext context) {
+  final colors = context.colors;
+  return showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: colors.surface,
+      content: Text(
+        "Drup can't use your microphone. Turn it on in Settings to make calls.",
+        style: TextStyles.t2.copyWith(color: colors.textPrimary),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: const Text('Not now'),
+        ),
+        TextButton(
+          onPressed: () {
+            Navigator.of(ctx).pop();
+            openAppSettings();
+          },
+          child: const Text('Open Settings'),
+        ),
+      ],
+    ),
+  );
+}

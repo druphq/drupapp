@@ -24,6 +24,7 @@ import 'package:drup/features/auth/ui/email_verification_screen.dart';
 import 'package:drup/features/auth/ui/complete_profile_screen.dart';
 import 'package:drup/features/passenger/ui/screens/ride_request_screen.dart';
 import 'package:drup/features/passenger/ui/screens/ride_status_screen.dart';
+import 'package:drup/features/calls/ui/call_screen.dart';
 import 'package:drup/features/auth/ui/splash_screen.dart';
 import 'package:drup/features/passenger/ui/screens/user_tracking_screen.dart';
 import 'package:drup/features/passenger/ui/screens/main_screen.dart';
@@ -64,6 +65,7 @@ class AppRoutes {
   static const String driverAccountRoute = '/driver-account';
   static const String userTrackingRoute = '/user-tracking';
   static const String rideStatusRoute = '/ride-status';
+  static const String callRoute = '/call';
   static const String nigeriaAirportsRoute = '/nigeria-airports';
   static const String rideHistoryRoute = '/ride-history';
   static const String registerDeliveryRoute = '/delivery-recipient';
@@ -218,6 +220,14 @@ class AppScreens {
       key: state.pageKey,
       child: const UserTrackingScreen(),
     ),
+  );
+
+  /// The in app call screen (spec 0009), over everything else.
+  static final callRoute = GoRoute(
+    parentNavigatorKey: rootNavigator,
+    path: AppRoutes.callRoute,
+    pageBuilder: (context, state) =>
+        fadeTransitionPage(key: state.pageKey, child: const CallScreen()),
   );
 
   static final riderStatusRoute = GoRoute(

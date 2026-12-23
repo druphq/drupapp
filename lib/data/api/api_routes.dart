@@ -78,8 +78,11 @@ class ApiRoutes {
 
   /// A per stop action on a multi stop delivery: arrive, collect or deliver
   /// (spec 0007).
-  static String deliveryStopAction(String rideId, String stopId, String action) =>
-      '/deliveries/$rideId/stops/$stopId/$action';
+  static String deliveryStopAction(
+    String rideId,
+    String stopId,
+    String action,
+  ) => '/deliveries/$rideId/stops/$stopId/$action';
 
   // ============== APP CONFIG ==============
   /// Server switches the app reads (spec 0007, AC-1).
@@ -142,6 +145,13 @@ class ApiRoutes {
 
   // ============== DRIVER BANK ACCOUNT ==============
   static const String driverBankAccount = '/drivers/bank-account';
+
+  // ============== IN APP CALLS (spec 0009) ==============
+  static String startCall(String rideId) => '/rides/$rideId/calls';
+  static String call(String callId) => '/calls/$callId';
+  static String acceptCall(String callId) => '/calls/$callId/accept';
+  static String declineCall(String callId) => '/calls/$callId/decline';
+  static String endCall(String callId) => '/calls/$callId/end';
 
   // ============== BANK LIST & VERIFICATION ==============
   static const String bankList = '/payments/banks';

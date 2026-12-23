@@ -52,4 +52,37 @@ class SocketEvents {
 
   /// Driver receives – a rider's live location
   static const String userLocation = 'user:location';
+
+  // ── In app calls (spec 0009) ────────────────────────────────
+  /// Callee receives – someone is calling
+  static const String callIncoming = 'call:incoming';
+
+  /// Caller receives – the callee answered
+  static const String callAccepted = 'call:accepted';
+
+  /// Caller receives – the callee declined
+  static const String callDeclined = 'call:declined';
+
+  /// Callee receives – the caller hung up while it rang
+  static const String callCancelled = 'call:cancelled';
+
+  /// Both receive – nobody answered in time
+  static const String callMissed = 'call:missed';
+
+  /// Both receive – the call ended, with `status`, `reason` and `durationSeconds`
+  static const String callEnded = 'call:ended';
+
+  /// Both send and receive – a WebRTC handshake message for the other phone
+  static const String callSignal = 'call:signal';
+
+  /// Every call event the app listens for.
+  static const List<String> callEvents = [
+    callIncoming,
+    callAccepted,
+    callDeclined,
+    callCancelled,
+    callMissed,
+    callEnded,
+    callSignal,
+  ];
 }

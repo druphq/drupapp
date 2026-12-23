@@ -6,6 +6,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 
 import '../core/cache/cache_manager.dart';
 import '../core/constants/constants.dart';
+import '../features/calls/model/call.dart';
 import 'socket_events.dart';
 import 'socket_models.dart';
 
@@ -44,6 +45,7 @@ class SocketClient {
   final _nearbyCarController = StreamController<NearbyCar>.broadcast();
   final _nearbyCarGoneController = StreamController<String>.broadcast();
   final _riderLocationController = StreamController<RiderLocation>.broadcast();
+  final _callEventController = StreamController<CallSocketEvent>.broadcast();
 
   /// Where this rider is watching nearby cars from, or null when not watching.
   /// Sent again after any reconnect, because the server forgets rooms.
@@ -54,6 +56,9 @@ class SocketClient {
   final _joinedRides = <String>{};
 
   // ── Public streams ─────────────────────────────────────────
+  /// Every in app call event for this person, in either mode (spec 0009).
+  Stream<CallSocketEvent> get onCallEvent => _callEventController.stream;
+
   /// Emits new ride/delivery requests – only relevant for **drivers**.
   Stream<RideNewEvent> get onRideNew => _rideNewController.stream;
 
@@ -282,6 +287,17 @@ class SocketClient {
 
   // ── Business event listeners ───────────────────────────────
   void _registerEventListeners() {
+    // In app calls (spec 0009): delivered to this person's room in either mode.
+    for (final event in SocketEvents.callEvents) {
+      _socket!.on(event, (data) {
+        if (data is Map) {
+          _callEventController.add(
+            CallSocketEvent(event, Map<String, dynamic>.from(data)),
+          );
+        }
+      });
+    }
+
     _socket!.on('driver:location', (data) {
       final location = data is Map ? data['location'] : null;
       final lat = location is Map ? location['latitude'] : null;
@@ -344,9 +360,7 @@ class SocketClient {
     // Driver-side: incoming ride / delivery requests
     _socket!.on(SocketEvents.rideNew, (data) {
       try {
-        final event = RideNewEvent.fromJson(
-          _asJson(data),
-        );
+        final event = RideNewEvent.fromJson(_asJson(data));
         debugPrint(
           'SocketClient: ride:new → ${event.rideNumber} (${event.rideType})',
         );
@@ -359,9 +373,7 @@ class SocketClient {
     // Passenger-side: ride matched with a driver
     _socket!.on(SocketEvents.rideMatched, (data) {
       try {
-        final event = RideMatchedEvent.fromJson(
-          _asJson(data),
-        );
+        final event = RideMatchedEvent.fromJson(_asJson(data));
         debugPrint(
           'SocketClient: ride:matched → ${event.rideNumber ?? event.rideId} '
           '(driver: ${event.driver.fullName})',
@@ -375,9 +387,7 @@ class SocketClient {
     // Passenger-side: driver arrived at pickup
     _socket!.on(SocketEvents.rideDriverArrived, (data) {
       try {
-        final event = RideDriverArrivedEvent.fromJson(
-          _asJson(data),
-        );
+        final event = RideDriverArrivedEvent.fromJson(_asJson(data));
         debugPrint('SocketClient: ride:driver_arrived → ${event.rideNumber}');
         _rideDriverArrivedController.add(event);
       } catch (e, s) {
@@ -388,9 +398,7 @@ class SocketClient {
     // Driver-side: user cancelled the ride/delivery
     _socket!.on(SocketEvents.rideCancelled, (data) {
       try {
-        final event = RideCancelledEvent.fromJson(
-          _asJson(data),
-        );
+        final event = RideCancelledEvent.fromJson(_asJson(data));
         debugPrint('SocketClient: ride:cancelled → ${event.rideNumber}');
         _rideCancelledController.add(event);
       } catch (e, s) {
@@ -415,9 +423,7 @@ class SocketClient {
     // Passenger-side: driver picked up the package
     _socket!.on(SocketEvents.deliveryPackagePickedUp, (data) {
       try {
-        final event = DeliveryPackagePickedUpEvent.fromJson(
-          _asJson(data),
-        );
+        final event = DeliveryPackagePickedUpEvent.fromJson(_asJson(data));
         debugPrint(
           'SocketClient: delivery:package_picked_up → ${event.rideNumber}',
         );
@@ -432,9 +438,7 @@ class SocketClient {
     // Passenger-side: package delivered
     _socket!.on(SocketEvents.deliveryCompleted, (data) {
       try {
-        final event = DeliveryCompletedEvent.fromJson(
-          _asJson(data),
-        );
+        final event = DeliveryCompletedEvent.fromJson(_asJson(data));
         debugPrint('SocketClient: delivery:completed → ${event.rideNumber}');
         _deliveryCompletedController.add(event);
       } catch (e, s) {
@@ -457,6 +461,7 @@ class SocketClient {
     _rideUpdatedController.close();
     _driverLocationController.close();
     _connectionController.close();
+    _callEventController.close();
     _instance = null;
   }
 }

@@ -1,0 +1,138 @@
+import 'package:equatable/equatable.dart';
+
+/// One in app audio call as the server describes it (spec 0009).
+class CallInfo extends Equatable {
+  const CallInfo({
+    required this.id,
+    required this.rideId,
+    required this.status,
+    required this.callerRole,
+    required this.callerId,
+    required this.calleeId,
+    this.ringSecondsLeft = 0,
+    this.durationSeconds,
+  });
+
+  final String id;
+  final String rideId;
+
+  /// `ringing`, `active`, `ended`, `missed`, `declined`, `busy`, `cancelled` or `failed`.
+  final String status;
+
+  /// `rider` or `driver`.
+  final String callerRole;
+  final String callerId;
+  final String calleeId;
+
+  /// Seconds the ring has left, worked out on the server (AC-8).
+  final int ringSecondsLeft;
+  final int? durationSeconds;
+
+  bool get isRinging => status == 'ringing';
+  bool get isActive => status == 'active';
+  bool get isFinal => !isRinging && !isActive;
+
+  factory CallInfo.fromJson(Map<String, dynamic> json) => CallInfo(
+    id: json['id'].toString(),
+    rideId: (json['rideId'] ?? '').toString(),
+    status: (json['status'] ?? '').toString(),
+    callerRole: (json['callerRole'] ?? '').toString(),
+    callerId: (json['callerId'] ?? '').toString(),
+    calleeId: (json['calleeId'] ?? '').toString(),
+    ringSecondsLeft: (json['ringSecondsLeft'] as num?)?.toInt() ?? 0,
+    durationSeconds: (json['durationSeconds'] as num?)?.toInt(),
+  );
+
+  @override
+  List<Object?> get props => [
+    id,
+    rideId,
+    status,
+    callerRole,
+    callerId,
+    calleeId,
+    ringSecondsLeft,
+    durationSeconds,
+  ];
+}
+
+/// The other person on a call: first name, photo and a role label such as
+/// "Your driver" or "Passenger".
+class CallPeer extends Equatable {
+  const CallPeer({
+    required this.userId,
+    this.firstName,
+    this.photoUrl,
+    required this.roleLabel,
+  });
+
+  final String userId;
+  final String? firstName;
+  final String? photoUrl;
+  final String roleLabel;
+
+  /// What the call screen shows as the name.
+  String get displayName =>
+      (firstName == null || firstName!.trim().isEmpty) ? roleLabel : firstName!;
+
+  /// The first letter of the first name, for when there is no photo (AC-7).
+  String get initial {
+    final name = firstName?.trim() ?? '';
+    return name.isEmpty ? '' : name.substring(0, 1).toUpperCase();
+  }
+
+  factory CallPeer.fromJson(Map<String, dynamic> json) => CallPeer(
+    userId: (json['userId'] ?? '').toString(),
+    firstName: json['firstName'] as String?,
+    photoUrl: json['photoUrl'] as String?,
+    roleLabel: (json['roleLabel'] ?? '').toString(),
+  );
+
+  @override
+  List<Object?> get props => [userId, firstName, photoUrl, roleLabel];
+}
+
+/// What starting or answering a call returns: the call, the other person, and
+/// the relay credentials for WebRTC.
+class CallSession {
+  const CallSession({
+    required this.call,
+    required this.peer,
+    this.iceServers = const [],
+    this.joined = false,
+  });
+
+  final CallInfo call;
+  final CallPeer peer;
+
+  /// Passed to WebRTC as is: `[{urls, username, credential}]` (AC-24).
+  final List<Map<String, dynamic>> iceServers;
+
+  /// True when this start joined a call already ringing the other way (AC-14).
+  final bool joined;
+
+  factory CallSession.fromJson(Map<String, dynamic> json) => CallSession(
+    call: CallInfo.fromJson(Map<String, dynamic>.from(json['call'] as Map)),
+    peer: CallPeer.fromJson(Map<String, dynamic>.from(json['peer'] as Map)),
+    iceServers: ((json['iceServers'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((server) => Map<String, dynamic>.from(server))
+        .toList(),
+    joined: json['joined'] == true,
+  );
+}
+
+/// A call event from the socket: its name (such as `call:accepted`) and data.
+class CallSocketEvent {
+  const CallSocketEvent(this.type, this.data);
+
+  final String type;
+  final Map<String, dynamic> data;
+
+  String? get callId => data['callId']?.toString() ?? _nestedCallId;
+
+  String? get _nestedCallId {
+    final call = data['call'];
+    return call is Map ? call['id']?.toString() : null;
+  }
+}

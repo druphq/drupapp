@@ -3,6 +3,8 @@ import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/ads/model/ad.dart';
 import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/features/passenger/ui/widgets/driver_vehicle_row.dart';
+import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/ui/widgets/call_button.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -260,6 +262,24 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen>
                         vehicle: driver.vehicle?.displayName,
                         plate: driver.vehicle?.licensePlate,
                       ),
+                      // Call the driver in the app (spec 0009, AC-6). The
+                      // server says whether calling is open for this ride.
+                      if (ride != null) ...[
+                        const SizedBox(height: 12),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: CallButton(
+                            rideId: ride.id,
+                            otherPerson: 'your driver',
+                            peer: CallPeer(
+                              userId: '',
+                              firstName: driver.firstName,
+                              photoUrl: driver.profilePhoto,
+                              roleLabel: 'Your driver',
+                            ),
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                     ],
                     if (ride != null)
@@ -287,7 +307,8 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen>
                       AdSlot(
                         placement: AdPlacement.rideComplete,
                         padding: const EdgeInsets.only(top: 16),
-                        beforeScreenAction: () => context.go(AppRoutes.homeRoute),
+                        beforeScreenAction: () =>
+                            context.go(AppRoutes.homeRoute),
                       ),
                     if (trip.isFinished) ...[
                       const SizedBox(height: 16),
