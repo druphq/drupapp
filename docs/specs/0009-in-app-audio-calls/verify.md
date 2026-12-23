@@ -138,3 +138,40 @@ _Steps for Slice 4: Mute, Audio output, the weak connection warning, reconnectin
 ## Acceptance-criteria coverage (Slice 4)
 - AC-15, AC-16, AC-17, AC-19 (On hold): phone steps above, plus the quality tracker and notifier tests. Audio routing, Bluetooth and On hold can only be checked on a real phone.
 - AC-9 (15 second connect timeout) and AC-18 (ended summary) were built in Slice 1 and still pass their tests.
+
+---
+
+# Verify: in app audio calls, Slice 5 (missed calls and fallback) · spec 0009 · updated 2026-12-23
+_Steps for Slice 5: the missed call badges, Call back from the missed call notice, and "Call by phone instead". Dart only, so a Shorebird patch onto the current release is enough (no new install). Needs the API with Firebase configured for the notice steps._
+
+## UI / manual
+- [ ] Driver calls the rider and lets it ring out (30 seconds) with the rider's trip screen open → a red **1** on the rider's **Call** button within a couple of seconds → AC-11, AC-12
+- [ ] Driver calls again and hangs up while it rings → the badge goes to **2** → AC-11, AC-12
+- [ ] Rider taps **Call** → the badge clears at once and the call starts; reopen the screen → still no badge → AC-12
+- [ ] Shared ride, driver's ride detail: passenger A calls twice and passenger B once, neither answered → A's Call button shows **2**, B's shows **1**; tap B's Call → only B's badge clears → AC-12
+- [ ] Call someone who is already on another call → they get a missed call notice and a badge for the caller → AC-12, AC-13
+- [ ] Callee's app **open**: a missed call shows a notice "Missed call from your driver" (or "...from your passenger") with a **Call back** button → AC-11
+- [ ] Tap **Call back** on that notice → Drup comes to the front, asks for the microphone the first time, then calls the original caller on the same ride; that caller's badge is gone → AC-5, AC-11, AC-12
+- [ ] Callee's app **closed**: the notice shows without a Call back button (Android's rule for pushes it shows itself); tap it → a rider lands on that ride's trip screen, a driver lands in the app; either way the badge for that caller is gone when the ride screen opens → AC-11, AC-12
+- [ ] Callee signed in as a driver, app closed, tap the notice → the app opens to the driver side, never the rider's trip screen → AC-11
+- [ ] Call back after the caller has left the ride (driver cancelled, or the passenger's seat was cancelled) → "They're no longer on this ride." → AC-11
+- [ ] With the Call button showing, **Call by phone instead** sits next to it, smaller, on the rider's trip screen, the rider's ride details, the driver's ride detail and each passenger on a shared ride; tapping it opens the dialer with the other person's number → AC-20
+- [ ] Switch `audio_calls_enabled` off (or open a ride after the 15 minute window) → neither Call nor Call by phone instead shows; the screen looks as it did before in app calls → AC-1, AC-20
+- [ ] Turn on TalkBack and focus a Call button with a badge → it reads "2 missed calls from your driver" (or "your passenger") → AC-12
+
+## Value sourcing
+- [ ] The badge counts come from the server, per caller: clear a badge on one phone, then open the same ride on another phone signed in as the same person → no badge there either → AC-12
+- [ ] On a driver's shared ride, each passenger's missed calls come from that passenger's own ride: a call saved on passenger B's ride shows only on B's button, never A's → AC-2, AC-12
+- [ ] Call back uses the notice's `callerId` and `rideId`: on a shared ride, Call back from passenger B's notice rings B, not A or the host → AC-11
+- [ ] "Call by phone instead" uses the number the ride already shows: the rider side uses the driver's phone from the ride, the driver side the passenger's phone on the ride detail; no other number is shown → AC-20
+
+## Commands
+- [ ] drup-api: `NODE_OPTIONS='--experimental-vm-modules' NODE_ENV=test npx jest tests/regression/callMissed.test.js --forceExit` → 12 pass → AC-11, AC-12
+- [ ] drup-api: `NODE_OPTIONS='--experimental-vm-modules' NODE_ENV=test npx jest tests/regression/call --forceExit` → 63 pass → AC-1 to AC-14
+- [ ] drupapp: `flutter test test/calls` → 90 pass → AC-11, AC-12, AC-20
+- [ ] drupapp: `flutter test` → 504 pass
+
+## Acceptance-criteria coverage (Slice 5)
+- AC-12: server tests (per caller counts, host ride across passengers' rides, seen per caller, access), notifier and widget tests, phone steps above
+- AC-11 (missed call notice with Call back): tap handling tests (before and after sign in, rider and driver, Call back), phone steps above. The notice's Call back button and the cold launch path can only be checked on a real phone.
+- AC-20 (Call by phone instead): widget tests (shown with a number, 48 px target, hidden with the Call button), phone step above
