@@ -1,6 +1,8 @@
 // The ride detail screen's "Arrived at Pickup" and "Cancel Ride" buttons must
 // reach the server and show an answer, and a ride that already ended
 // elsewhere must close the screen instead of leaving buttons that never work.
+import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/di/providers.dart';
 import 'package:drup/features/drivers/repository/driver_repository.dart';
@@ -12,6 +14,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _rideId = '6b2acb9894a667f9604ab771';
+
+/// The screen reads the in app calling window on open (spec 0009); closed
+/// here, so no Call button shows in these tests.
+class _NoCalls implements CallsRepository {
+  @override
+  Future<CallingWindow> callingFor(String rideId) async => CallingWindow.closed;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _Repo implements DriverRepository {
   _Repo({this.serverRefuses = false});
@@ -94,7 +106,10 @@ Future<(_Repo, ProviderContainer)> _open(
 }) async {
   final repo = _Repo(serverRefuses: serverRefuses);
   final container = ProviderContainer(
-    overrides: [driverRepositoryProvider.overrideWithValue(repo)],
+    overrides: [
+      driverRepositoryProvider.overrideWithValue(repo),
+      callsRepositoryProvider.overrideWithValue(_NoCalls()),
+    ],
   );
   addTearDown(container.dispose);
   await container.read(driverNotifierProvider.notifier).fetchActiveRide();

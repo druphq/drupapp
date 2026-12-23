@@ -122,6 +122,37 @@ class CallSession {
   );
 }
 
+/// When this ride's people may call each other in the app, worked out by the
+/// server on every ride read (spec 0009, AC-3).
+class CallingWindow extends Equatable {
+  const CallingWindow({this.open = false, this.closesAt});
+
+  static const closed = CallingWindow();
+
+  final bool open;
+
+  /// Empty while the trip is live; the closing time once it has ended.
+  final DateTime? closesAt;
+
+  /// Show the in app Call button only while this is true.
+  bool isOpenAt(DateTime now) =>
+      open && (closesAt == null || closesAt!.isAfter(now));
+
+  /// Reads `calling` from a ride or passenger; anything unreadable is closed.
+  static CallingWindow fromJson(Object? json) {
+    if (json is! Map) return closed;
+    return CallingWindow(
+      open: json['open'] == true,
+      closesAt: DateTime.tryParse(
+        json['closesAt']?.toString() ?? '',
+      )?.toLocal(),
+    );
+  }
+
+  @override
+  List<Object?> get props => [open, closesAt];
+}
+
 /// A call event from the socket: its name (such as `call:accepted`) and data.
 class CallSocketEvent {
   const CallSocketEvent(this.type, this.data);

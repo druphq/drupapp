@@ -1,3 +1,5 @@
+import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/ui/widgets/call_button.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/passenger/model/rider_trip_status.dart';
@@ -454,10 +456,33 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
   // ---------------------------------------------------------------------------
 
   Widget _buildDriverCard(BookedRide ride) {
-    if (ride.driver != null) {
+    if (ride.driver case final driver?) {
       return _card(
         title: 'Driver',
-        child: DriverInfoCard(bookedRide: ride),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            DriverInfoCard(bookedRide: ride),
+            // After the trip the rider can still call for 15 minutes, for a
+            // forgotten bag (spec 0009, AC-3, AC-20). Hidden once it closes.
+            if (ride.calling.isOpenAt(DateTime.now()))
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: CallButton(
+                  rideId: ride.id,
+                  otherPerson: 'your driver',
+                  calling: ride.calling,
+                  phone: driver.phone,
+                  peer: CallPeer(
+                    userId: '',
+                    firstName: driver.firstName,
+                    photoUrl: driver.profilePhoto,
+                    roleLabel: 'Your driver',
+                  ),
+                ),
+              ),
+          ],
+        ),
       );
     }
 

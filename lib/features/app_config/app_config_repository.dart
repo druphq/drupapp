@@ -14,7 +14,13 @@ class AppConfigRepository {
   /// Whether senders may add stops. Read fresh each time, never cached, so an
   /// admin's change shows the next time the screen opens. False while it
   /// can't be read, so a sender is never offered what the server refuses.
-  Future<bool> multiStopDeliveries() async {
+  Future<bool> multiStopDeliveries() => _flag('multiStopDeliveries');
+
+  /// Whether the in app Call button may show (spec 0009, AC-1). Read fresh
+  /// and false while loading or on any error, like [multiStopDeliveries].
+  Future<bool> audioCalls() => _flag('audioCalls');
+
+  Future<bool> _flag(String field) async {
     try {
       final response = await _apiService.get<Map<String, dynamic>>(
         ApiRoutes.appConfig,
@@ -25,7 +31,7 @@ class AppConfigRepository {
         return false;
       }
       final data = body['data'];
-      return data is Map && data['multiStopDeliveries'] == true;
+      return data is Map && data[field] == true;
     } catch (e) {
       debugPrint('App config read failed: $e');
       return false;
@@ -35,4 +41,11 @@ class AppConfigRepository {
 
 final appConfigRepositoryProvider = Provider<AppConfigRepository>(
   (ref) => AppConfigRepository(),
+);
+
+/// The calls switch, read once each time a ride screen with a Call button
+/// opens: it is dropped when the last such screen closes, so the next one
+/// reads it again (spec 0009, AC-1).
+final audioCallsEnabledProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(appConfigRepositoryProvider).audioCalls(),
 );

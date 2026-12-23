@@ -1,4 +1,5 @@
 import 'package:drup/utils/fare_rows.dart';
+import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
 import 'package:equatable/equatable.dart';
 
@@ -642,6 +643,10 @@ class BookedRide extends Equatable {
   final String? cancellationReason;
   final RideRating? driverRating;
 
+  /// Whether the rider may call the driver in the app, from the server
+  /// (spec 0009, AC-3). Closed when the response doesn't say.
+  final CallingWindow calling;
+
   const BookedRide({
     required this.id,
     required this.rideNumber,
@@ -675,6 +680,7 @@ class BookedRide extends Equatable {
     this.cancelledBy,
     this.cancellationReason,
     this.driverRating,
+    this.calling = CallingWindow.closed,
   });
 
   factory BookedRide.fromJson(Map<String, dynamic> json) {
@@ -740,6 +746,7 @@ class BookedRide extends Equatable {
       paymentDeadline: json['paymentDeadline'] != null
           ? DateTime.parse(json['paymentDeadline'] as String).toLocal()
           : null,
+      calling: CallingWindow.fromJson(json['calling']),
     );
   }
 
@@ -783,6 +790,7 @@ class BookedRide extends Equatable {
     cancellationReason,
     driverRating,
     paymentDeadline,
+    calling,
   ];
 }
 

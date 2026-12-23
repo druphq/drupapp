@@ -1,4 +1,7 @@
 import 'package:drup/features/drivers/model/request_stops.dart';
+import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/repository/calls_repository.dart';
+import 'package:drup/features/calls/ui/widgets/call_button.dart';
 import 'dart:async';
 
 import 'package:drup/utils/photo_url.dart';
@@ -44,6 +47,10 @@ class _DriverRideDetailScreenState
   List<Map<String, dynamic>> _passengers = [];
   bool _loadingPassengers = false;
 
+  /// Whether the driver may call the rider in the app, read fresh from the
+  /// server (spec 0009, AC-3). A shared ride's passengers carry their own.
+  CallingWindow _calling = CallingWindow.closed;
+
   /// The wait at the current stop, counted down from the server's
   /// `waitSecondsLeft` (spec 0007, AC-12), never from this phone's clock.
   Timer? _waitTimer;
@@ -53,7 +60,9 @@ class _DriverRideDetailScreenState
   void initState() {
     super.initState();
     _ride = Map<String, dynamic>.from(widget.ride);
+    _calling = CallingWindow.fromJson(_ride['calling']);
     _loadPassengersIfShared();
+    _loadCalling();
     _syncWait();
   }
 
@@ -209,6 +218,13 @@ class _DriverRideDetailScreenState
   // ---------------------------------------------------------------------------
   // Fetch passengers for shared rides
   // ---------------------------------------------------------------------------
+
+  /// The ride may have come from history without `calling`; read it fresh.
+  Future<void> _loadCalling() async {
+    if (_rideId.isEmpty) return;
+    final calling = await ref.read(callsRepositoryProvider).callingFor(_rideId);
+    if (mounted) setState(() => _calling = calling);
+  }
 
   Future<void> _loadPassengersIfShared() async {
     if (!_isShared || _rideId.isEmpty) return;
@@ -652,46 +668,87 @@ class _DriverRideDetailScreenState
             .trim();
     final phone = (p['phone'] ?? p['phoneNumber'] ?? '').toString();
     final photo = photoUrlOf(p['profilePhoto'] ?? p['avatar']);
+    final firstName = (p['firstName'] ?? p['first_name'] ?? '').toString();
+    final riderId = (p['_id'] ?? p['id'] ?? '').toString();
 
     return _card(
       title: 'Passenger',
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 24,
-            backgroundColor: context.colors.surfaceMuted,
-            backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
-            child: photo.isEmpty
-                ? Icon(Icons.person, color: context.colors.textSecondary)
-                : null,
-          ),
-          const Gap(12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name.isNotEmpty ? name : 'Passenger',
-                  style: TextStyles.t2.copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
+          _passengerRow(name: name, phone: phone, photo: photo),
+          // Call the rider in the app (spec 0009, AC-20); hidden unless the
+          // switch is on and calling is open for this ride. A shared ride
+          // with seats calls from the Passengers card instead, one per seat.
+          if (_calling.isOpenAt(DateTime.now()) && _callFromRiderCard)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: CallButton(
+                rideId: _rideId,
+                // A shared ride must name the passenger, even with no seats.
+                calleeId: _isShared ? riderId : null,
+                otherPerson: 'your passenger',
+                calling: _calling,
+                phone: phone,
+                peer: CallPeer(
+                  userId: riderId,
+                  firstName: firstName.isEmpty ? null : firstName,
+                  photoUrl: photo.isEmpty ? null : photo,
+                  roleLabel: 'Passenger',
                 ),
-                if (phone.isNotEmpty) ...[
-                  const Gap(2),
-                  Text(
-                    phone,
-                    style: TextStyles.t2.copyWith(
-                      fontSize: 13,
-                      color: context.colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ],
+              ),
             ),
-          ),
         ],
       ),
+    );
+  }
+
+  /// The rider card has the Call button unless the Passengers card shows one
+  /// per seat (a shared ride whose seats loaded).
+  bool get _callFromRiderCard =>
+      !_isShared || (!_loadingPassengers && _passengers.isEmpty);
+
+  Widget _passengerRow({
+    required String name,
+    required String phone,
+    required String photo,
+  }) {
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 24,
+          backgroundColor: context.colors.surfaceMuted,
+          backgroundImage: photo.isNotEmpty ? NetworkImage(photo) : null,
+          child: photo.isEmpty
+              ? Icon(Icons.person, color: context.colors.textSecondary)
+              : null,
+        ),
+        const Gap(12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                name.isNotEmpty ? name : 'Passenger',
+                style: TextStyles.t2.copyWith(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              if (phone.isNotEmpty) ...[
+                const Gap(2),
+                Text(
+                  phone,
+                  style: TextStyles.t2.copyWith(
+                    fontSize: 13,
+                    color: context.colors.textSecondary,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -732,6 +789,12 @@ class _DriverRideDetailScreenState
                         ? (p['dropoff'] as Map)['address']
                         : '') ??
                     '';
+                // Each passenger has their own calling window (spec 0009,
+                // AC-3), and the driver names who they call (AC-2).
+                final calling = CallingWindow.fromJson(p['calling']);
+                final userId = (u['_id'] ?? u['id'] ?? '').toString();
+                final firstName = (u['firstName'] ?? '').toString();
+                final photo = photoUrlOf(u['profilePhoto']);
 
                 return Container(
                   margin: const EdgeInsets.only(bottom: 10),
@@ -796,6 +859,23 @@ class _DriverRideDetailScreenState
                           Icons.location_on,
                           context.colors.error,
                           dropoff.toString(),
+                        ),
+                      ],
+                      if (userId.isNotEmpty &&
+                          calling.isOpenAt(DateTime.now())) ...[
+                        const Gap(10),
+                        CallButton(
+                          rideId: _rideId,
+                          calleeId: userId,
+                          otherPerson: 'your passenger',
+                          calling: calling,
+                          phone: (u['phone'] ?? '').toString(),
+                          peer: CallPeer(
+                            userId: userId,
+                            firstName: firstName.isEmpty ? null : firstName,
+                            photoUrl: photo.isEmpty ? null : photo,
+                            roleLabel: 'Passenger',
+                          ),
                         ),
                       ],
                       const Gap(8),
@@ -1487,6 +1567,8 @@ class _DriverRideDetailScreenState
       if (success) _ride['status'] = newStatus;
     });
     if (success) {
+      // Finishing the trip starts the 15 minute after trip window (AC-3).
+      _loadCalling();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(

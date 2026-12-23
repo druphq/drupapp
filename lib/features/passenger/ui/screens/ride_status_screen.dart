@@ -271,6 +271,8 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen>
                           child: CallButton(
                             rideId: ride.id,
                             otherPerson: 'your driver',
+                            calling: ride.calling,
+                            phone: driver.phone,
                             peer: CallPeer(
                               userId: '',
                               firstName: driver.firstName,

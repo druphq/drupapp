@@ -10,15 +10,38 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Where a call is (spec 0009, app call state machine).
 enum CallPhase { idle, outgoing, incoming, connecting, inCall, ended }
 
-/// How a call finished, which picks the words on the call screen.
-enum CallOutcome { ended, noAnswer, declined, failed, dropped, error }
+/// How a call finished, which picks the words and buttons on the call screen.
+///
+/// [busy] and [notOnRide] come from the start answer (AC-11, AC-13); [error]
+/// covers every other refusal, shown in the server's plain words.
+enum CallOutcome {
+  ended,
+  noAnswer,
+  declined,
+  failed,
+  dropped,
+  busy,
+  notOnRide,
+  error,
+}
+
+/// Outcomes after which the caller is offered Call again (AC-9 to AC-13, AC-17).
+const _callAgainOutcomes = {
+  CallOutcome.noAnswer,
+  CallOutcome.declined,
+  CallOutcome.failed,
+  CallOutcome.dropped,
+  CallOutcome.busy,
+};
 
 class CallState {
   const CallState({
     this.phase = CallPhase.idle,
     this.callId,
     this.rideId,
+    this.calleeId,
     this.peer,
+    this.peerPhone,
     this.isCaller = false,
     this.ringConfirmed = false,
     this.connectedAt,
@@ -31,8 +54,15 @@ class CallState {
   final String? callId;
   final String? rideId;
 
+  /// Who the caller picked (a driver on a shared ride), for Call again.
+  final String? calleeId;
+
   /// The other person (filled from the ride at once, then from the server).
   final CallPeer? peer;
+
+  /// The other person's phone number, for Call by phone; empty when this
+  /// phone doesn't have it (AC-20).
+  final String? peerPhone;
   final bool isCaller;
 
   /// True once the server confirmed the call is ringing ("Calling…" turns
@@ -49,11 +79,21 @@ class CallState {
 
   bool get isIdle => phase == CallPhase.idle;
 
+  /// The outcome screen offers Call again: only the caller, who knows which
+  /// ride and person to call.
+  bool get canCallAgain =>
+      phase == CallPhase.ended &&
+      isCaller &&
+      rideId != null &&
+      _callAgainOutcomes.contains(outcome);
+
   CallState copyWith({
     CallPhase? phase,
     String? callId,
     String? rideId,
+    String? calleeId,
     CallPeer? peer,
+    String? peerPhone,
     bool? isCaller,
     bool? ringConfirmed,
     DateTime? connectedAt,
@@ -64,7 +104,9 @@ class CallState {
     phase: phase ?? this.phase,
     callId: callId ?? this.callId,
     rideId: rideId ?? this.rideId,
+    calleeId: calleeId ?? this.calleeId,
     peer: peer ?? this.peer,
+    peerPhone: peerPhone ?? this.peerPhone,
     isCaller: isCaller ?? this.isCaller,
     ringConfirmed: ringConfirmed ?? this.ringConfirmed,
     connectedAt: connectedAt ?? this.connectedAt,
@@ -125,18 +167,26 @@ class CallNotifier extends StateNotifier<CallState> {
   // ── Actions ─────────────────────────────────────────────────
 
   /// Call the other person on [rideId]. [peer] fills the screen at once from
-  /// the ride the app already has (AC-6).
-  Future<void> startCall({required String rideId, CallPeer? peer}) async {
+  /// the ride the app already has (AC-6). A driver on a shared ride names the
+  /// passenger with [calleeId] (AC-2); [phone] is kept for Call by phone.
+  Future<void> startCall({
+    required String rideId,
+    String? calleeId,
+    CallPeer? peer,
+    String? phone,
+  }) async {
     if (state.phase != CallPhase.idle && state.phase != CallPhase.ended) return;
     _clear();
     state = CallState(
       phase: CallPhase.outgoing,
       rideId: rideId,
+      calleeId: calleeId,
       peer: peer,
+      peerPhone: phone,
       isCaller: true,
     );
 
-    final response = await _repository.start(rideId);
+    final response = await _repository.start(rideId, calleeId: calleeId);
     if (!mounted) return;
     final session = response.data;
 
@@ -150,11 +200,19 @@ class CallNotifier extends StateNotifier<CallState> {
     }
     if (state.phase != CallPhase.outgoing) return;
     if (!response.success || session == null) {
-      _finish(CallOutcome.error, message: response.message);
+      _finish(switch (response.errorCode) {
+        'callee_busy' => CallOutcome.busy,
+        'not_on_ride' => CallOutcome.notOnRide,
+        _ => CallOutcome.error,
+      }, message: response.message);
       return;
     }
 
     _iceServers = session.iceServers;
+    if (session.joined) {
+      await _onJoined(session);
+      return;
+    }
     state = state.copyWith(
       callId: session.call.id,
       peer: session.peer,
@@ -236,6 +294,18 @@ class CallNotifier extends StateNotifier<CallState> {
   /// Close an outcome screen.
   void dismiss() => _toIdle();
 
+  /// Call the same person on the same ride again from an outcome screen.
+  Future<void> callAgain() async {
+    if (!state.canCallAgain) return;
+    final rideId = state.rideId!;
+    await startCall(
+      rideId: rideId,
+      calleeId: state.calleeId,
+      peer: state.peer,
+      phone: state.peerPhone,
+    );
+  }
+
   // ── Socket events ───────────────────────────────────────────
 
   void _onEvent(CallSocketEvent event) {
@@ -296,6 +366,24 @@ class CallNotifier extends StateNotifier<CallState> {
     for (final event in held) {
       _onEvent(event);
     }
+  }
+
+  /// Both called at once and the server joined this start to their ringing
+  /// call (AC-14): their ring is already ignored here, and this phone answers,
+  /// so it sends `ready` and the other phone makes the offer.
+  Future<void> _onJoined(CallSession session) async {
+    state = state.copyWith(
+      callId: session.call.id,
+      peer: session.peer,
+      isCaller: false,
+      ringConfirmed: true,
+      phase: CallPhase.connecting,
+    );
+    _replayHeld();
+    if (state.phase != CallPhase.connecting) return;
+    _startConnectTimer();
+    if (!await _openMedia()) return;
+    _signal('ready', const {});
   }
 
   /// Caller: the callee answered. Open the audio and wait for their `ready`.
@@ -479,7 +567,9 @@ class CallNotifier extends StateNotifier<CallState> {
       phase: CallPhase.ended,
       callId: state.callId,
       rideId: state.rideId,
+      calleeId: state.calleeId,
       peer: state.peer,
+      peerPhone: state.peerPhone,
       isCaller: state.isCaller,
       outcome: outcome,
       durationSeconds: durationSeconds,

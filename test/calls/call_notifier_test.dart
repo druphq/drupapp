@@ -286,6 +286,134 @@ void main() {
       expect(callStatusText(notifier.state), 'This call has ended.');
     });
   });
+
+  group('slice 2: outcomes, Call again, both calling', () {
+    test('busy offers Call again and Call by phone (AC-13)', () async {
+      repo.onStart = () async => ApiResponse.failure(
+        message: "They're on another call. Try again in a moment.",
+        statusCode: 409,
+        errorCode: 'callee_busy',
+      );
+      await notifier.startCall(
+        rideId: 'host',
+        calleeId: 'p2',
+        peer: _driverPeer,
+        phone: '+2348000000000',
+      );
+      expect(notifier.state.outcome, CallOutcome.busy);
+      expect(
+        callStatusText(notifier.state),
+        "They're on another call. Try again in a moment.",
+      );
+      expect(notifier.state.canCallAgain, isTrue);
+      expect(notifier.state.peerPhone, '+2348000000000');
+    });
+
+    test('Call again calls the same passenger on the same ride', () async {
+      await notifier.startCall(
+        rideId: 'host',
+        calleeId: 'p2',
+        peer: _driverPeer,
+      );
+      await event('call:declined', {'callId': 'c1'});
+      expect(notifier.state.outcome, CallOutcome.declined);
+      expect(notifier.state.canCallAgain, isTrue);
+
+      await notifier.callAgain();
+      expect(repo.started, [('host', 'p2'), ('host', 'p2')]);
+      expect(callStatusText(notifier.state), 'Ringing…');
+    });
+
+    test(
+      'someone no longer on the ride: plain words, no Call again (AC-11)',
+      () async {
+        repo.onStart = () async => ApiResponse.failure(
+          message: "They're no longer on this ride.",
+          statusCode: 409,
+          errorCode: 'not_on_ride',
+        );
+        await notifier.startCall(rideId: 'r1', peer: _driverPeer);
+        expect(notifier.state.outcome, CallOutcome.notOnRide);
+        expect(
+          callStatusText(notifier.state),
+          "They're no longer on this ride.",
+        );
+        expect(notifier.state.canCallAgain, isFalse);
+      },
+    );
+
+    test(
+      'a closed window or the switch off shows the server words, no Call again',
+      () async {
+        repo.onStart = () async => ApiResponse.failure(
+          message: 'Calling is closed for this ride.',
+          statusCode: 409,
+          errorCode: 'calling_closed',
+        );
+        await notifier.startCall(rideId: 'r1', peer: _driverPeer);
+        expect(notifier.state.outcome, CallOutcome.error);
+        expect(
+          callStatusText(notifier.state),
+          'Calling is closed for this ride.',
+        );
+        expect(notifier.state.canCallAgain, isFalse);
+      },
+    );
+
+    test(
+      'joined: their ring is ignored and this phone answers with ready (AC-14)',
+      () async {
+        final started = Completer<ApiResponse<CallSession>>();
+        repo.onStart = () => started.future;
+        final future = notifier.startCall(rideId: 'r1', peer: _driverPeer);
+
+        // Their call rings in while this start is still out: no ring here.
+        await event('call:incoming', {
+          'call': {
+            'id': 'theirs',
+            'rideId': 'r1',
+            'status': 'ringing',
+            'callerRole': 'driver',
+            'callerId': 'u2',
+            'calleeId': 'u1',
+          },
+          'peer': {
+            'userId': 'u2',
+            'firstName': 'Chinedu',
+            'roleLabel': 'Your driver',
+          },
+        });
+        expect(notifier.state.phase, CallPhase.outgoing);
+
+        final joined = _session('theirs', status: 'active');
+        started.complete(
+          ApiResponse.success(
+            data: CallSession(
+              call: joined.call,
+              peer: joined.peer,
+              iceServers: joined.iceServers,
+              joined: true,
+            ),
+          ),
+        );
+        await future;
+
+        expect(notifier.state.callId, 'theirs');
+        expect(notifier.state.phase, CallPhase.connecting);
+        expect(notifier.state.isCaller, isFalse);
+        expect(signals(), ['ready']);
+
+        // The other phone makes the offer; this one answers it.
+        await event('call:signal', {
+          'callId': 'theirs',
+          'kind': 'offer',
+          'payload': {'sdp': 'their-offer', 'type': 'offer'},
+        });
+        expect(signals(), ['ready', 'answer']);
+        expect(medias.single.offer?['sdp'], 'their-offer');
+      },
+    );
+  });
 }
 
 const _driverPeer = CallPeer(
@@ -320,11 +448,17 @@ class _FakeRepo implements CallsRepository {
   final accepted = <String>[];
   final declined = <String>[];
   final ended = <(String, String)>[];
+  final started = <(String, String?)>[];
 
   @override
-  Future<ApiResponse<CallSession>> start(String rideId, {String? calleeId}) =>
-      onStart?.call() ??
-      Future.value(ApiResponse.success(data: _session('c1')));
+  Future<ApiResponse<CallSession>> start(String rideId, {String? calleeId}) {
+    started.add((rideId, calleeId));
+    return onStart?.call() ??
+        Future.value(ApiResponse.success(data: _session('c1')));
+  }
+
+  @override
+  Future<CallingWindow> callingFor(String rideId) async => CallingWindow.closed;
 
   @override
   Future<ApiResponse<CallSession>> get(String callId) async =>

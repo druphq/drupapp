@@ -51,6 +51,26 @@ class CallsRepository {
     ),
   );
 
+  /// A ride's calling window, read fresh from the ride, for a screen whose
+  /// ride came from a list without it (AC-3). Closed on any failure, so the
+  /// Call button stays hidden rather than offering a call the server refuses.
+  Future<CallingWindow> callingFor(String rideId) async {
+    if (rideId.isEmpty) return CallingWindow.closed;
+    try {
+      final response = await _apiService.get<Map<String, dynamic>>(
+        ApiRoutes.ride(rideId),
+        noCache: true,
+      );
+      final ride = _data(response)?['ride'];
+      return ride is Map
+          ? CallingWindow.fromJson(ride['calling'])
+          : CallingWindow.closed;
+    } catch (e) {
+      debugPrint('CallsRepository: calling window: $e');
+      return CallingWindow.closed;
+    }
+  }
+
   Future<ApiResponse<CallSession>> _session(
     Future<ApiResponse<Map<String, dynamic>>> request,
   ) async {
@@ -100,6 +120,7 @@ class CallsRepository {
           ? callErrorFallback
           : message,
       statusCode: response.statusCode,
+      errorCode: response.errorCode,
     );
   }
 }

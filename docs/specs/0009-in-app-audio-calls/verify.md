@@ -36,3 +36,40 @@ _Steps derived from spec 0009 acceptance criteria. `/check verify` runs these; `
 - AC-5, AC-6, AC-7 (in app ring), AC-8, AC-9, AC-10, AC-11, AC-18: manual steps plus app and server tests
 - AC-23: coturn log check
 - Not yet covered (later slices): AC-1, AC-3 after trip window, AC-7 ring when closed, AC-12, AC-14 join, AC-15 to AC-17, AC-19 to AC-22, AC-25 full sweep
+
+---
+
+# Verify: in app audio calls, Slice 2 (the rules) · spec 0009 · updated 2026-12-23
+_Steps for Slice 2: the switch, the driver calling, shared rides, the after trip window, busy, both calling at once, and the outcome screens. Same setup as Slice 1 (two phones, latest debug build or a hot reload, local or deployed drup-api)._
+
+## UI / manual
+- [ ] In drup-admin, turn **In app audio calls** off, then reopen the rider's ride screen → no Call button; turn it back on and reopen → the button is back → AC-1
+- [ ] The driver opens a matched individual ride's detail → a **Call** button under the passenger card; tapping it rings the rider ("Your driver" on the rider's phone) → AC-2, AC-20
+- [ ] On a shared ride, the driver's Passengers card shows one **Call** button per passenger; calling one rings only that passenger → AC-2
+- [ ] Finish a ride. The rider's ride details screen shows **Call** under the driver card; reopen it after 15 minutes → the button is gone → AC-3, AC-20
+- [ ] On a shared ride, drop off one passenger → their Call button stays for 15 minutes; the others still show theirs → AC-3
+- [ ] The rider and the driver tap **Call** at the same moment → one call, no ring left on either phone, both reach "Connecting…" and hear each other → AC-14
+- [ ] Call someone who is already on a call → "They're on another call. Try again in a moment." with **Call again**, **Call by phone** and **Close** → AC-13
+- [ ] The other person declines → "They can't take your call right now." with **Call again** and **Call by phone**; Call by phone opens the dialer with their number → AC-10, AC-20
+- [ ] Nobody answers → "No answer." with **Call again**; Call again rings the same person (on a shared ride, the same passenger) → AC-11
+- [ ] Tap Call seven times inside 10 minutes (hang up each time) → the seventh says "You've called a lot in a short time. Please wait a few minutes." → AC-4
+
+## Value sourcing
+- [ ] `calling.closesAt` is `completedAt` plus 15 minutes: set the ride's `completedAt` in MongoDB to 16 minutes ago, reopen the screen → no Call button, and a start answers 409 "Calling is closed for this ride." → AC-3
+- [ ] A driver's call to a joined passenger is saved on that passenger's own ride: check the new `calls` document's `ride` is the joiner's ride, not the host's → AC-2
+- [ ] A driver who cancels and sends the ride back to the queue can no longer call (the ride keeps `cancelledAt`, but `driver` is cleared) → AC-3
+- [ ] The rate limit counts `busy` records: after a busy refusal, only five more starts are allowed in the 10 minutes → AC-4
+
+## Commands
+- [ ] drup-api: `NODE_OPTIONS='--experimental-vm-modules' NODE_ENV=test npx jest tests/regression/callRules.test.js tests/regression/calls.test.js --forceExit` → 38 pass → AC-1, AC-2, AC-3, AC-4, AC-10, AC-11, AC-13, AC-14
+- [ ] drupapp: `flutter test test/calls` → 24 pass → AC-1, AC-3, AC-10, AC-11, AC-13, AC-14
+- [ ] drupapp: `flutter test` → all pass
+
+## Acceptance-criteria coverage (Slice 2)
+- AC-1: switch steps, server tests, Call button widget tests
+- AC-2: driver and shared ride steps, server tests (422, 403, saved ride)
+- AC-3: after trip and drop off steps, value sourcing, server tests, `calling` on ride reads
+- AC-4: rate limit step and server test
+- AC-10, AC-11, AC-13: outcome screen steps, notifier tests
+- AC-14: both calling step, server race test, notifier join test
+- AC-20: Call buttons on the driver ride detail and both post trip screens (the smaller "Call by phone instead" action next to the button is Slice 5)
