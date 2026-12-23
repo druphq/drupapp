@@ -4,6 +4,7 @@ import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Makes sure the app may use the microphone before a call (spec 0009, AC-5):
 /// a short explainer first, then the phone's own prompt. When it is refused,
@@ -33,6 +34,38 @@ Future<bool> ensureMicrophone(
   if (context.mounted) await _showMicrophoneBlocked(context);
   return false;
 }
+
+/// The Bluetooth permission for playing calls through a car or headset
+/// (spec 0009, AC-15), asked the first time Audio output opens: a short
+/// explainer, then the phone's prompt. Never asked again after a refusal;
+/// true only when granted (always on Android 11 and older).
+Future<bool> ensureBluetoothForCalls(BuildContext context) async {
+  try {
+    var status = await Permission.bluetoothConnect.status;
+    if (status.isGranted) return true;
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.getBool(_bluetoothAskedKey) == true ||
+        status.isPermanentlyDenied) {
+      return false;
+    }
+    await prefs.setBool(_bluetoothAskedKey, true);
+    if (!context.mounted) return false;
+    final allowed = await showPermissionExplainer(
+      context,
+      icon: AppAssets.supportIcon,
+      title: 'Use your car or headset',
+      line:
+          'Drup needs Bluetooth so you can hear the call in your car or headset.',
+    );
+    if (!allowed) return false;
+    status = await Permission.bluetoothConnect.request();
+    return status.isGranted;
+  } catch (_) {
+    return false;
+  }
+}
+
+const _bluetoothAskedKey = 'app_call_bluetooth_asked';
 
 Future<void> _showMicrophoneBlocked(BuildContext context) {
   final colors = context.colors;

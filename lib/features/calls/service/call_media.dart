@@ -2,9 +2,47 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 /// How the audio connection between the two phones is doing.
 enum CallLinkState { connecting, connected, disconnected, failed }
+
+/// One place the call can play: `earpiece` (the phone at your ear),
+/// `speaker`, `wired-headset` or `bluetooth` (AC-15).
+class AudioRoute {
+  const AudioRoute(this.id, this.label);
+
+  final String id;
+
+  /// A Bluetooth device's own name (such as the car), or the type's.
+  final String label;
+
+  bool get isBluetooth => id == 'bluetooth';
+
+  @override
+  bool operator ==(Object other) =>
+      other is AudioRoute && other.id == id && other.label == label;
+
+  @override
+  int get hashCode => Object.hash(id, label);
+}
+
+/// One reading of the connection's running totals (AC-16).
+class CallStatsSample {
+  const CallStatsSample({
+    required this.packetsLost,
+    required this.packetsReceived,
+    this.roundTripSeconds,
+  });
+
+  /// Running totals for the incoming audio since the call started.
+  final int packetsLost;
+  final int packetsReceived;
+
+  /// `currentRoundTripTime` on the selected candidate pair; empty when the
+  /// reading has none.
+  final double? roundTripSeconds;
+}
 
 /// The audio side of one call: the microphone, the WebRTC peer connection and
 /// the handshake messages (spec 0009). Hidden behind this interface so the
@@ -32,6 +70,21 @@ abstract class CallMedia {
   /// Called whenever the connection state changes.
   void Function(CallLinkState state)? onLinkState;
 
+  /// Turn the microphone off (Mute, or On hold) or back on (AC-15, AC-19).
+  Future<void> setMicrophoneEnabled(bool enabled);
+
+  /// Where the call can play right now.
+  Future<List<AudioRoute>> audioRoutes();
+
+  /// Play the call on [routeId] (an [AudioRoute.id]).
+  Future<void> selectRoute(String routeId);
+
+  /// Where the call plays now, once open.
+  String? get currentRoute;
+
+  /// The connection's running totals, or null before audio flows.
+  Future<CallStatsSample?> readStats();
+
   /// Stop the microphone and close the connection.
   Future<void> close();
 }
@@ -41,6 +94,10 @@ class WebRtcCallMedia implements CallMedia {
   RTCPeerConnection? _pc;
   MediaStream? _local;
   bool _remoteSet = false;
+  String? _route;
+
+  @override
+  String? get currentRoute => _route;
   final _pendingCandidates = <RTCIceCandidate>[];
 
   @override
@@ -93,8 +150,108 @@ class WebRtcCallMedia implements CallMedia {
     for (final track in local.getAudioTracks()) {
       await pc.addTrack(track, local);
     }
-    // Start on the earpiece, like a phone call (AC-15).
-    await Helper.setSpeakerphoneOn(false);
+    // Start on a connected Bluetooth device (such as the car) when the
+    // permission allows, otherwise on the earpiece like a phone call (AC-15).
+    final routes = await audioRoutes();
+    final bluetooth = routes.where((route) => route.isBluetooth);
+    if (bluetooth.isNotEmpty && await _bluetoothAllowed()) {
+      await selectRoute('bluetooth');
+    } else {
+      await selectRoute('earpiece');
+    }
+  }
+
+  static Future<bool> _bluetoothAllowed() async {
+    try {
+      return (await Permission.bluetoothConnect.status).isGranted;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> setMicrophoneEnabled(bool enabled) async {
+    for (final track
+        in _local?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
+      track.enabled = enabled;
+    }
+  }
+
+  @override
+  Future<List<AudioRoute>> audioRoutes() async {
+    try {
+      final outputs = await Helper.audiooutputs;
+      final routes = <AudioRoute>[];
+      for (final output in outputs) {
+        final id = output.deviceId;
+        if (routes.any((route) => route.id == id)) continue;
+        routes.add(AudioRoute(id, output.label));
+      }
+      return routes;
+    } catch (e) {
+      debugPrint('WebRtcCallMedia.audioRoutes: $e');
+      return const [
+        AudioRoute('earpiece', 'Phone'),
+        AudioRoute('speaker', 'Speaker'),
+      ];
+    }
+  }
+
+  @override
+  Future<void> selectRoute(String routeId) async {
+    try {
+      if (routeId == 'earpiece') {
+        await Helper.setSpeakerphoneOn(false);
+      }
+      await Helper.selectAudioOutput(routeId);
+      _route = routeId;
+    } catch (e) {
+      debugPrint('WebRtcCallMedia.selectRoute $routeId: $e');
+    }
+  }
+
+  @override
+  Future<CallStatsSample?> readStats() async {
+    final pc = _pc;
+    if (pc == null) return null;
+    try {
+      final reports = await pc.getStats();
+      String? selectedPair;
+      for (final report in reports) {
+        if (report.type == 'transport') {
+          selectedPair = report.values['selectedCandidatePairId']?.toString();
+        }
+      }
+      var lost = 0;
+      var received = 0;
+      var sawAudio = false;
+      double? roundTrip;
+      for (final report in reports) {
+        final values = report.values;
+        if (report.type == 'inbound-rtp' &&
+            (values['kind'] ?? values['mediaType']) == 'audio') {
+          sawAudio = true;
+          lost += (values['packetsLost'] as num?)?.toInt() ?? 0;
+          received += (values['packetsReceived'] as num?)?.toInt() ?? 0;
+        } else if (report.type == 'candidate-pair') {
+          final selected = selectedPair != null
+              ? report.id == selectedPair
+              : values['nominated'] == true && values['state'] == 'succeeded';
+          if (selected) {
+            roundTrip = (values['currentRoundTripTime'] as num?)?.toDouble();
+          }
+        }
+      }
+      if (!sawAudio) return null;
+      return CallStatsSample(
+        packetsLost: lost,
+        packetsReceived: received,
+        roundTripSeconds: roundTrip,
+      );
+    } catch (e) {
+      debugPrint('WebRtcCallMedia.readStats: $e');
+      return null;
+    }
   }
 
   RTCPeerConnection get _connection {
@@ -173,6 +330,7 @@ class WebRtcCallMedia implements CallMedia {
     }
     _local = null;
     _pc = null;
+    _route = null;
     _remoteSet = false;
     _pendingCandidates.clear();
   }

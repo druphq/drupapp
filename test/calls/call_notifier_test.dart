@@ -527,5 +527,15 @@ class _FakeMedia implements CallMedia {
       candidates.add(candidate);
 
   @override
+  Future<void> setMicrophoneEnabled(bool enabled) async {}
+  @override
+  Future<List<AudioRoute>> audioRoutes() async => const [];
+  @override
+  Future<void> selectRoute(String routeId) async {}
+  @override
+  String? get currentRoute => null;
+  @override
+  Future<CallStatsSample?> readStats() async => null;
+  @override
   Future<void> close() async => closed = true;
 }

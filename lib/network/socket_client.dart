@@ -210,6 +210,16 @@ class SocketClient {
     _socket!.emit(event, data);
   }
 
+  /// Drop the connection and connect again now, instead of waiting up to a
+  /// minute for Socket.IO to notice a dead one (spec 0009, AC-17: a call
+  /// reconnecting after a network change). Rooms are joined again on connect.
+  void reconnectNow() {
+    final socket = _socket;
+    if (socket == null) return;
+    socket.disconnect();
+    socket.connect();
+  }
+
   /// Like [emit], but a message sent while the socket is down waits for the
   /// next connect (up to 15 seconds) instead of being dropped. For call
   /// signals, whose order matters and which a woken phone sends early.

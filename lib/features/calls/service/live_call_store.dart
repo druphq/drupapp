@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drup/features/calls/provider/call_notifier.dart';
@@ -34,6 +35,25 @@ class PrefsLiveCallStore implements LiveCallStore {
 }
 
 const _callTask = MethodChannel('drup/call_task');
+
+final _holdController = StreamController<bool>.broadcast();
+var _holdListening = false;
+
+/// True when a normal phone call (or another call app) takes the audio from
+/// a live Drup call, false when it gives it back (spec 0009, AC-19). Read
+/// from Android's audio focus in MainActivity; empty elsewhere.
+Stream<bool> androidHoldChanges() {
+  if (!Platform.isAndroid) return const Stream.empty();
+  if (!_holdListening) {
+    _holdListening = true;
+    _callTask.setMethodCallHandler((call) async {
+      if (call.method == 'holdChanged' && call.arguments is bool) {
+        _holdController.add(call.arguments as bool);
+      }
+    });
+  }
+  return _holdController.stream;
+}
 
 /// Tells MainActivity a call is live, so swiping the app away also stops the
 /// ongoing call service (Android only).

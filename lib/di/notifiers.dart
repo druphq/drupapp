@@ -7,6 +7,7 @@ import 'package:drup/features/calls/service/callkit_bridge.dart';
 import 'package:drup/features/calls/service/live_call_store.dart';
 import 'package:drup/features/passenger/provider/ride_notifier.dart';
 import 'package:drup/features/passenger/provider/user_notifier.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // User notifier
@@ -41,5 +42,9 @@ final callNotifierProvider = StateNotifierProvider<CallNotifier, CallState>((
     ringer: ref.watch(callRingerProvider),
     liveStore: PrefsLiveCallStore(),
     onLiveChanged: setCallLiveOnAndroid,
+    // Slice 4: "On hold", and a quick socket reconnect on a network change.
+    holdChanges: androidHoldChanges(),
+    networkChanges: Connectivity().onConnectivityChanged.map((_) {}),
+    reconnectSocket: socket.reconnectNow,
   );
 });

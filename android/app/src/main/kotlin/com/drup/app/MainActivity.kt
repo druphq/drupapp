@@ -1,5 +1,7 @@
 package com.drup.app
 
+import android.media.AudioManager
+import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
 import com.hiennv.flutter_callkit_incoming.CallkitNotificationService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -15,13 +17,36 @@ class MainActivity : FlutterActivity() {
      */
     private var callLive = false
 
+    companion object {
+        /** The current engine's channel; the audio focus listener outlives activities. */
+        private var callChannel: MethodChannel? = null
+        private var liveForFocus = false
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "drup/call_task")
-            .setMethodCallHandler { call, result ->
+        val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "drup/call_task")
+        callChannel = channel
+        // flutter_webrtc takes the audio focus for a call but keeps focus changes to
+        // itself; forward them so the app can show "On hold" when a normal phone call
+        // takes the audio, and carry on when it comes back (spec 0009, AC-19). Set
+        // before the first call, since the audio switch keeps the listener it starts with.
+        AudioSwitchManager.instance?.audioFocusChangeListener =
+            AudioManager.OnAudioFocusChangeListener { change ->
+                if (!liveForFocus) return@OnAudioFocusChangeListener
+                when (change) {
+                    AudioManager.AUDIOFOCUS_LOSS,
+                    AudioManager.AUDIOFOCUS_LOSS_TRANSIENT ->
+                        callChannel?.invokeMethod("holdChanged", true)
+                    AudioManager.AUDIOFOCUS_GAIN ->
+                        callChannel?.invokeMethod("holdChanged", false)
+                }
+            }
+        channel.setMethodCallHandler { call, result ->
                 when (call.method) {
                     "setLive" -> {
                         callLive = call.arguments as? Boolean ?: false
+                        liveForFocus = callLive
                         result.success(null)
                     }
                     else -> result.notImplemented()

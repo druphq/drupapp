@@ -53,7 +53,8 @@ class IncomingRing extends Equatable {
   static IncomingRing? fromPush(Map<String, dynamic> data) {
     if (data['type'] != incomingCallPush) return null;
     final callId = data['callId']?.toString() ?? '';
-    final seconds = int.tryParse(data['ringSecondsLeft']?.toString() ?? '') ?? 0;
+    final seconds =
+        int.tryParse(data['ringSecondsLeft']?.toString() ?? '') ?? 0;
     if (callId.isEmpty || seconds <= 0) return null;
     String? text(String key) {
       final value = data[key]?.toString().trim() ?? '';
@@ -114,7 +115,7 @@ class IncomingRing extends Equatable {
 }
 
 /// What the person did with the ring or the ongoing call notification.
-enum RingAction { accept, decline, timedOut, ended, callBack }
+enum RingAction { accept, decline, timedOut, ended, callBack, hold, unhold }
 
 class RingEvent {
   const RingEvent(this.action, this.callId);
@@ -270,6 +271,12 @@ RingEvent? ringEventFrom(CallEvent? event) => switch (event) {
   ),
   CallEventActionCallTimeout(:final id) => RingEvent(RingAction.timedOut, id),
   CallEventActionCallCallback(:final id) => RingEvent(RingAction.callBack, id),
+  // Android's call system holds the call when a normal phone call is
+  // answered, and lets it go after (AC-19).
+  CallEventActionCallToggleHold(:final id, :final isOnHold) => RingEvent(
+    isOnHold ? RingAction.hold : RingAction.unhold,
+    id,
+  ),
   _ => null,
 };
 

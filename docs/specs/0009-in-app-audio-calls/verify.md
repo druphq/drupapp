@@ -108,3 +108,33 @@ _Steps for Slice 3: the call pushes, the phone's own ring through `flutter_callk
 ## Acceptance-criteria coverage (Slice 3)
 - AC-5, AC-7, AC-8, AC-10, AC-11, AC-19: phone steps above (closed app, lock screen and the foreground service can only be checked on a real phone), plus notifier and push tests
 - AC-6, AC-13: push tests and the busy step
+
+---
+
+# Verify: in app audio calls, Slice 4 (the in call experience) · spec 0009 · updated 2026-12-23
+_Steps for Slice 4: Mute, Audio output, the weak connection warning, reconnecting, and On hold. A full new install is needed (MainActivity changed). One step needs a second SIM or another phone to ring the callee with a normal call._
+
+## UI / manual
+- [ ] During a call, the screen shows **Mute** and **Audio** above a bigger red **Hang up** at the bottom centre; each is easy to hit with a thumb → AC-15
+- [ ] Tap **Mute** → the icon and label change to Unmute and the other person hears nothing; tap again → they hear you → AC-15
+- [ ] With no Bluetooth device, tap **Audio** → the first time on Android 12 or later, a Bluetooth explainer then Android's prompt; the list shows Phone and Speaker; pick Speaker → the call plays on the loudspeaker → AC-15
+- [ ] Refuse the Bluetooth permission → the list shows Phone and Speaker only, and it doesn't ask again → AC-15
+- [ ] Connect car audio or a Bluetooth headset, then start a call → it starts on the Bluetooth device; the Audio list shows it by name; switch to Phone and back → AC-15
+- [ ] On a bad network (for example a lift or a weak signal spot), "Weak connection" with a signal icon appears after a few seconds and goes away once it improves → AC-16
+- [ ] Turn the caller's mobile data off for 5 seconds mid call → both screens show "Reconnecting…", then the timer carries on and audio comes back → AC-17
+- [ ] Turn it off for 20 seconds → both see "Call dropped." with Call again (and Call by phone on the caller's side); the record is `ended` with no `endedBy` → AC-17
+- [ ] Switch the callee from Wi Fi to mobile data mid call → a short "Reconnecting…" at most, then audio carries on → AC-17
+- [ ] Mid call, ring the phone with a normal phone call and answer it → the Drup screen shows "On hold" and the other person hears nothing; hang up the normal call → Drup's audio comes back where it was (earpiece, speaker or Bluetooth) → AC-19
+- [ ] Mute, then get a normal phone call and finish it → Drup is still muted → AC-19
+
+## Value sourcing
+- [ ] The warning comes from the connection's own numbers (`getStats()`): with a throttled network (for example a network conditioner at 10% loss), it appears after two readings, about 4 seconds → AC-16
+- [ ] The 15 seconds to give up are counted on each phone from the first drop, not reset by later drops → AC-17
+
+## Commands
+- [ ] drupapp: `flutter test test/calls` → 55 pass → AC-15, AC-16, AC-17, AC-19
+- [ ] drupapp: `flutter build apk --debug` succeeds
+
+## Acceptance-criteria coverage (Slice 4)
+- AC-15, AC-16, AC-17, AC-19 (On hold): phone steps above, plus the quality tracker and notifier tests. Audio routing, Bluetooth and On hold can only be checked on a real phone.
+- AC-9 (15 second connect timeout) and AC-18 (ended summary) were built in Slice 1 and still pass their tests.

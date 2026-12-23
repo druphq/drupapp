@@ -4,6 +4,7 @@ import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/provider/call_notifier.dart';
+import 'package:drup/features/calls/service/call_media.dart';
 import 'package:drup/features/calls/service/microphone_permission.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/theme/fixed_colors.dart';
@@ -33,7 +34,11 @@ String callStatusText(CallState state, {DateTime? now}) {
       return state.answering ? 'Answering…' : 'Incoming call';
     case CallPhase.connecting:
       return 'Connecting…';
+    case CallPhase.reconnecting:
+      return 'Reconnecting…';
     case CallPhase.inCall:
+      // A normal phone call has the audio (AC-19).
+      if (state.held) return 'On hold';
       final since = state.connectedAt;
       final seconds = since == null
           ? 0
@@ -182,7 +187,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                   child: Text(
                     callStatusText(state),
                     // Only the phase change animates, not every timer tick.
-                    key: ValueKey(state.phase),
+                    key: ValueKey((state.phase, state.held)),
                     textAlign: TextAlign.center,
                     style: TextStyles.t1.copyWith(
                       color:
@@ -194,11 +199,18 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                     ),
                   ),
                 ),
+                const Gap(12),
+                _WeakConnection(
+                  visible:
+                      state.weakConnection && state.phase == CallPhase.inCall,
+                ),
                 const Spacer(flex: 3),
                 _Controls(
                   state: state,
                   onDecline: notifier.decline,
                   onHangUp: notifier.hangUp,
+                  onMute: notifier.toggleMute,
+                  onAudioOutput: () => showAudioOutputSheet(context, ref),
                   onClose: notifier.dismiss,
                   onCallAgain: notifier.callAgain,
                   onCallByPhone: _callByPhone,
@@ -252,6 +264,8 @@ class _Controls extends StatelessWidget {
     required this.state,
     required this.onDecline,
     required this.onHangUp,
+    required this.onMute,
+    required this.onAudioOutput,
     required this.onClose,
     required this.onCallAgain,
     required this.onCallByPhone,
@@ -260,6 +274,8 @@ class _Controls extends StatelessWidget {
   final CallState state;
   final VoidCallback onDecline;
   final VoidCallback onHangUp;
+  final VoidCallback onMute;
+  final VoidCallback onAudioOutput;
   final VoidCallback onClose;
   final VoidCallback onCallAgain;
   final void Function(String phone) onCallByPhone;
@@ -290,16 +306,170 @@ class _Controls extends StatelessWidget {
           onCallByPhone: onCallByPhone,
         );
       case CallPhase.outgoing:
-      case CallPhase.connecting:
-      case CallPhase.inCall:
         return _RoundButton(
           icon: Icons.call_end,
           label: 'Hang up',
           color: colors.error,
           onPressed: onHangUp,
         );
+      case CallPhase.connecting:
+      case CallPhase.inCall:
+      case CallPhase.reconnecting:
+        // Mute and Audio output above; Hang up, the biggest, at the bottom
+        // centre (AC-15).
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _RoundButton(
+                  icon: state.muted ? Icons.mic_off : Icons.mic,
+                  label: state.muted ? 'Unmute' : 'Mute',
+                  color: state.muted ? colors.textPrimary : colors.surfaceMuted,
+                  iconColor: state.muted
+                      ? colors.background
+                      : colors.textPrimary,
+                  size: 60,
+                  selected: state.muted,
+                  onPressed: onMute,
+                ),
+                _RoundButton(
+                  icon: audioRouteIcon(state.audioRoute),
+                  label: 'Audio',
+                  color: colors.surfaceMuted,
+                  iconColor: colors.textPrimary,
+                  size: 60,
+                  onPressed: onAudioOutput,
+                ),
+              ],
+            ),
+            const Gap(28),
+            _RoundButton(
+              icon: Icons.call_end,
+              label: 'Hang up',
+              color: colors.error,
+              onPressed: onHangUp,
+            ),
+          ],
+        );
     }
   }
+}
+
+/// "Weak connection" with a signal icon, faded in and out (AC-16).
+class _WeakConnection extends StatelessWidget {
+  const _WeakConnection({required this.visible});
+
+  final bool visible;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return AnimatedOpacity(
+      opacity: visible ? 1 : 0,
+      duration: prefersLessMotion(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 200),
+      curve: visible ? Curves.easeOut : Curves.easeIn,
+      child: Semantics(
+        liveRegion: true,
+        label: visible ? 'Weak connection' : null,
+        child: ExcludeSemantics(
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.signal_cellular_alt_1_bar,
+                size: 20,
+                color: colors.errorText,
+              ),
+              const Gap(6),
+              Text(
+                'Weak connection',
+                style: TextStyles.t2.copyWith(color: colors.errorText),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The icon for where the call plays.
+IconData audioRouteIcon(String? routeId) => switch (routeId) {
+  'speaker' => Icons.volume_up,
+  'bluetooth' => Icons.bluetooth_audio,
+  'wired-headset' => Icons.headset,
+  _ => Icons.phone_in_talk,
+};
+
+/// The words for where the call plays: "Phone", "Speaker", or a Bluetooth
+/// device's own name such as the car.
+String audioRouteLabel(AudioRoute route) => switch (route.id) {
+  'earpiece' => 'Phone',
+  'speaker' => 'Speaker',
+  'wired-headset' => 'Headphones',
+  _ => route.label.trim().isEmpty ? 'Bluetooth' : route.label,
+};
+
+/// The Audio output list: Phone, Speaker and any connected Bluetooth device
+/// (AC-15). The first time, Android 12 and later ask for the Bluetooth
+/// permission; without it only Phone and Speaker show.
+Future<void> showAudioOutputSheet(BuildContext context, WidgetRef ref) async {
+  final notifier = ref.read(callNotifierProvider.notifier);
+  final bluetooth = await ensureBluetoothForCalls(context);
+  final routes = (await notifier.audioRoutes())
+      .where((route) => bluetooth || !route.isBluetooth)
+      .toList();
+  if (!context.mounted) return;
+  final colors = context.colors;
+  await showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: colors.surface,
+    showDragHandle: true,
+    builder: (sheet) => Consumer(
+      builder: (sheet, ref, _) {
+        final current = ref.watch(callNotifierProvider).audioRoute;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text(
+                  'Play the call on',
+                  style: TextStyles.t1.copyWith(color: colors.textPrimary),
+                ),
+              ),
+              for (final route in routes)
+                ListTile(
+                  minTileHeight: 56,
+                  leading: Icon(
+                    audioRouteIcon(route.id),
+                    color: colors.textPrimary,
+                  ),
+                  title: Text(
+                    audioRouteLabel(route),
+                    style: TextStyles.t2.copyWith(color: colors.textPrimary),
+                  ),
+                  trailing: route.id == current
+                      ? Icon(Icons.check, color: colors.accent)
+                      : null,
+                  selected: route.id == current,
+                  onTap: () {
+                    notifier.selectAudioRoute(route.id);
+                    Navigator.of(sheet).pop();
+                  },
+                ),
+              const Gap(8),
+            ],
+          ),
+        );
+      },
+    ),
+  );
 }
 
 /// The buttons under a call that didn't go through: Call again first when it
@@ -335,7 +505,9 @@ class _OutcomeActions extends StatelessWidget {
             onPressed: onCallAgain,
             icon: const Icon(Icons.call),
             label: Text(
-              state.outcome == CallOutcome.missedHere ? 'Call back' : 'Call again',
+              state.outcome == CallOutcome.missedHere
+                  ? 'Call back'
+                  : 'Call again',
             ),
           ),
         if (byPhone) ...[
@@ -375,12 +547,24 @@ class _RoundButton extends StatefulWidget {
     required this.label,
     required this.color,
     required this.onPressed,
+    this.iconColor,
+    this.size = 72,
+    this.selected,
   });
 
   final IconData icon;
   final String label;
   final Color color;
   final VoidCallback onPressed;
+
+  /// White on the red or green circle unless set.
+  final Color? iconColor;
+
+  /// 72 for the main buttons, 60 for Mute and Audio; both past 48.
+  final double size;
+
+  /// For a toggle (Mute): read out as on or off.
+  final bool? selected;
 
   @override
   State<_RoundButton> createState() => _RoundButtonState();
@@ -395,6 +579,7 @@ class _RoundButtonState extends State<_RoundButton> {
     final reduceMotion = prefersLessMotion(context);
     return Semantics(
       button: true,
+      toggled: widget.selected,
       label: widget.label,
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -409,14 +594,18 @@ class _RoundButtonState extends State<_RoundButton> {
               duration: const Duration(milliseconds: 90),
               curve: Curves.easeOut,
               child: Container(
-                width: 72,
-                height: 72,
+                width: widget.size,
+                height: widget.size,
                 decoration: BoxDecoration(
                   color: widget.color,
                   shape: BoxShape.circle,
                 ),
                 // White on the red or green circle in both looks.
-                child: Icon(widget.icon, color: FixedColors.white, size: 32),
+                child: Icon(
+                  widget.icon,
+                  color: widget.iconColor ?? FixedColors.white,
+                  size: widget.size * 0.44,
+                ),
               ),
             ),
           ),

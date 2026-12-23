@@ -3,13 +3,22 @@ import 'dart:async';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/service/call_media.dart';
+import 'package:drup/features/calls/service/call_quality.dart';
 import 'package:drup/features/calls/service/callkit_bridge.dart';
 import 'package:drup/network/socket_events.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Where a call is (spec 0009, app call state machine).
-enum CallPhase { idle, outgoing, incoming, connecting, inCall, ended }
+enum CallPhase {
+  idle,
+  outgoing,
+  incoming,
+  connecting,
+  inCall,
+  reconnecting,
+  ended,
+}
 
 /// How a call finished, which picks the words and buttons on the call screen.
 ///
@@ -53,6 +62,10 @@ class CallState {
     this.durationSeconds,
     this.message,
     this.answering = false,
+    this.muted = false,
+    this.held = false,
+    this.weakConnection = false,
+    this.audioRoute,
   });
 
   final CallPhase phase;
@@ -86,14 +99,34 @@ class CallState {
   /// asks for the microphone, then answers (AC-5, AC-9).
   final bool answering;
 
+  /// The person turned their microphone off (AC-15).
+  final bool muted;
+
+  /// A normal phone call took the audio: the microphone is off and the
+  /// screen says "On hold" until it comes back (AC-19).
+  final bool held;
+
+  /// Two bad readings in a row (AC-16).
+  final bool weakConnection;
+
+  /// Where the call plays: an [AudioRoute.id] (AC-15).
+  final String? audioRoute;
+
   bool get isIdle => phase == CallPhase.idle;
+
+  /// The audio is set up: Mute and Audio output apply.
+  bool get hasAudio =>
+      phase == CallPhase.connecting ||
+      phase == CallPhase.inCall ||
+      phase == CallPhase.reconnecting;
 
   /// The outcome screen offers Call again: only the caller, who knows which
   /// ride and person to call.
   bool get canCallAgain =>
       phase == CallPhase.ended &&
       rideId != null &&
-      ((isCaller && _callAgainOutcomes.contains(outcome)) ||
+      (((isCaller || calleeId != null) &&
+              _callAgainOutcomes.contains(outcome)) ||
           outcome == CallOutcome.missedHere);
 
   CallState copyWith({
@@ -110,6 +143,10 @@ class CallState {
     int? durationSeconds,
     String? message,
     bool? answering,
+    bool? muted,
+    bool? held,
+    bool? weakConnection,
+    String? audioRoute,
   }) => CallState(
     phase: phase ?? this.phase,
     callId: callId ?? this.callId,
@@ -124,6 +161,10 @@ class CallState {
     durationSeconds: durationSeconds ?? this.durationSeconds,
     message: message ?? this.message,
     answering: answering ?? this.answering,
+    muted: muted ?? this.muted,
+    held: held ?? this.held,
+    weakConnection: weakConnection ?? this.weakConnection,
+    audioRoute: audioRoute ?? this.audioRoute,
   );
 }
 
@@ -157,6 +198,11 @@ class CallNotifier extends StateNotifier<CallState> {
     CallRinger ringer = const SilentRinger(),
     LiveCallStore? liveStore,
     void Function(bool live)? onLiveChanged,
+    Stream<bool> holdChanges = const Stream.empty(),
+    Stream<void> networkChanges = const Stream.empty(),
+    void Function()? reconnectSocket,
+    this.statsEvery = const Duration(seconds: 2),
+    this.reconnectTimeout = const Duration(seconds: 15),
     this.pollEvery = const Duration(seconds: 2),
     this.connectTimeout = const Duration(seconds: 15),
     this.endedHold = const Duration(milliseconds: 1500),
@@ -166,10 +212,33 @@ class CallNotifier extends StateNotifier<CallState> {
        _ringer = ringer,
        _liveStore = liveStore ?? MemoryLiveCallStore(),
        _onLiveChanged = onLiveChanged,
+       _reconnectSocket = reconnectSocket,
        super(const CallState()) {
     _events = events.listen(_onEvent);
     _ringEvents = ringer.events.listen(_onRingEvent);
+    _holdChanges = holdChanges.listen((held) => _setHeld(focus: held));
+    _networkChanges = networkChanges.listen((_) => _onNetworkChange());
   }
+
+  final void Function()? _reconnectSocket;
+  late final StreamSubscription<bool> _holdChanges;
+  late final StreamSubscription<void> _networkChanges;
+
+  /// How often the connection quality is read while connected (AC-16).
+  final Duration statsEvery;
+
+  /// How long a dropped connection may take to come back (AC-17).
+  final Duration reconnectTimeout;
+
+  Timer? _statsTimer;
+  Timer? _reconnectTimer;
+  final _quality = CallQualityTracker();
+  bool _restartInFlight = false;
+
+  /// Held by Android's audio focus or by the phone's call system (Telecom);
+  /// either one holds the call.
+  bool _heldByFocus = false;
+  bool _heldByTelecom = false;
 
   final CallsRepository _repository;
   final void Function(String event, Map<String, dynamic> data) _emit;
@@ -335,6 +404,7 @@ class CallNotifier extends StateNotifier<CallState> {
         return;
       case CallPhase.connecting:
       case CallPhase.inCall:
+      case CallPhase.reconnecting:
         if (callId == null) return _toIdle();
         final localSeconds = _localDuration();
         _stopTimers();
@@ -349,6 +419,49 @@ class CallNotifier extends StateNotifier<CallState> {
 
   /// Close an outcome screen.
   void dismiss() => _toIdle();
+
+  /// Mute or unmute the microphone (AC-15). On hold keeps it off either way.
+  Future<void> toggleMute() async {
+    if (!state.hasAudio) return;
+    state = state.copyWith(muted: !state.muted);
+    await _applyMicrophone();
+  }
+
+  /// Where the call can play now, for the Audio output list (AC-15).
+  Future<List<AudioRoute>> audioRoutes() async =>
+      await _media?.audioRoutes() ?? const [];
+
+  /// Play the call on [routeId] (AC-15).
+  Future<void> selectAudioRoute(String routeId) async {
+    final media = _media;
+    if (media == null || !state.hasAudio) return;
+    await media.selectRoute(routeId);
+    if (mounted)
+      state = state.copyWith(audioRoute: media.currentRoute ?? routeId);
+  }
+
+  Future<void> _applyMicrophone() async {
+    await _media?.setMicrophoneEnabled(!(state.muted || state.held));
+  }
+
+  void _setHeld({bool? focus, bool? telecom}) {
+    if (focus != null) _heldByFocus = focus;
+    if (telecom != null) _heldByTelecom = telecom;
+    if (!mounted || !state.hasAudio) return;
+    final held = _heldByFocus || _heldByTelecom;
+    if (held == state.held) return;
+    state = state.copyWith(held: held);
+    unawaited(_applyMicrophone());
+    // The phone call may have moved the sound; put it back where it was.
+    final route = state.audioRoute;
+    if (!held && route != null) unawaited(_media?.selectRoute(route));
+  }
+
+  /// The phone changed networks: bring the socket back at once rather than
+  /// waiting for it to notice (AC-17).
+  void _onNetworkChange() {
+    if (state.hasAudio) _reconnectSocket?.call();
+  }
 
   /// Call the same person on the same ride again from an outcome screen.
   Future<void> callAgain() async {
@@ -416,6 +529,8 @@ class CallNotifier extends StateNotifier<CallState> {
         phase: CallPhase.incoming,
         callId: ring.callId,
         rideId: ring.rideId,
+        // Call again from this side calls the caller back (AC-9, AC-17).
+        calleeId: ring.callerId.isEmpty ? null : ring.callerId,
         peer: ring.peer,
       );
     }
@@ -464,6 +579,7 @@ class CallNotifier extends StateNotifier<CallState> {
           case CallPhase.outgoing:
           case CallPhase.connecting:
           case CallPhase.inCall:
+          case CallPhase.reconnecting:
             unawaited(hangUp());
           case CallPhase.incoming:
             _toIdle();
@@ -473,6 +589,10 @@ class CallNotifier extends StateNotifier<CallState> {
         }
       case RingAction.callBack:
         break; // The missed call notice comes from drup-api (Slice 5).
+      case RingAction.hold:
+        if (current) _setHeld(telecom: true);
+      case RingAction.unhold:
+        if (current) _setHeld(telecom: false);
     }
   }
 
@@ -501,6 +621,7 @@ class CallNotifier extends StateNotifier<CallState> {
         phase: CallPhase.incoming,
         callId: callId,
         rideId: session.call.rideId,
+        calleeId: session.call.callerId.isEmpty ? null : session.call.callerId,
         peer: session.peer,
         answering: true,
       );
@@ -638,6 +759,9 @@ class CallNotifier extends StateNotifier<CallState> {
           await media.acceptAnswer(payload);
         case 'candidate':
           await media?.addRemoteCandidate(payload);
+        case 'restart':
+          // The callee asks; only the caller ever makes an offer (AC-17).
+          if (state.isCaller) await _sendRestartOffer();
       }
     } catch (e) {
       debugPrint('CallNotifier: signal $kind failed: $e');
@@ -670,6 +794,11 @@ class CallNotifier extends StateNotifier<CallState> {
     try {
       await media.open(_iceServers);
       _mediaReady = true;
+      if (mounted) {
+        state = state.copyWith(audioRoute: media.currentRoute);
+        // A phone call may already hold the audio.
+        _setHeld();
+      }
       return true;
     } catch (e) {
       debugPrint('CallNotifier: opening audio failed: $e');
@@ -700,14 +829,73 @@ class CallNotifier extends StateNotifier<CallState> {
             phase: CallPhase.inCall,
             connectedAt: DateTime.now(),
           );
+          _startStats();
+        } else if (state.phase == CallPhase.reconnecting) {
+          // Back: the timer carries on from the first connection.
+          _reconnectTimer?.cancel();
+          _quality.reset();
+          state = state.copyWith(
+            phase: CallPhase.inCall,
+            weakConnection: false,
+          );
+          _startStats();
         }
-      case CallLinkState.failed:
-        if (state.phase == CallPhase.inCall) {
-          unawaited(_endWith('dropped', CallOutcome.dropped));
-        }
-      case CallLinkState.connecting:
       case CallLinkState.disconnected:
-        break; // Reconnecting comes in slice 4 (AC-17).
+      case CallLinkState.failed:
+        if (state.phase == CallPhase.inCall) _startReconnecting();
+      case CallLinkState.connecting:
+        break;
+    }
+  }
+
+  /// The connection dropped mid call (AC-17): say so, bring the socket back,
+  /// ask for (or make) a fresh path, and give up after 15 seconds. A socket
+  /// drop on its own never ends a call; only this timer, a hang up or the
+  /// server's sweep does.
+  void _startReconnecting() {
+    _statsTimer?.cancel();
+    state = state.copyWith(
+      phase: CallPhase.reconnecting,
+      weakConnection: false,
+    );
+    _reconnectTimer?.cancel();
+    _reconnectTimer = Timer(reconnectTimeout, () {
+      if (state.phase == CallPhase.reconnecting) {
+        unawaited(_endWith('dropped', CallOutcome.dropped));
+      }
+    });
+    _reconnectSocket?.call();
+    // Sent once this phone's socket is back (the signals wait for it).
+    if (!state.isCaller) _signal('restart', const {});
+  }
+
+  /// The caller's fresh offer with an ICE restart, one at a time.
+  Future<void> _sendRestartOffer() async {
+    final media = _media;
+    if (media == null || _restartInFlight || !state.hasAudio) return;
+    _restartInFlight = true;
+    try {
+      _signal('offer', await media.createOffer(iceRestart: true));
+    } catch (e) {
+      debugPrint('CallNotifier: restart offer failed: $e');
+    } finally {
+      _restartInFlight = false;
+    }
+  }
+
+  void _startStats() {
+    _statsTimer?.cancel();
+    _statsTimer = Timer.periodic(statsEvery, (_) => _readQuality());
+  }
+
+  Future<void> _readQuality() async {
+    final media = _media;
+    if (media == null || state.phase != CallPhase.inCall) return;
+    final sample = await media.readStats();
+    if (!mounted || state.phase != CallPhase.inCall) return;
+    final weak = _quality.add(sample);
+    if (weak != state.weakConnection) {
+      state = state.copyWith(weakConnection: weak);
     }
   }
 
@@ -835,6 +1023,8 @@ class CallNotifier extends StateNotifier<CallState> {
     _poll?.cancel();
     _connectTimer?.cancel();
     _endedTimer?.cancel();
+    _statsTimer?.cancel();
+    _reconnectTimer?.cancel();
   }
 
   void _clear() {
@@ -846,6 +1036,8 @@ class CallNotifier extends StateNotifier<CallState> {
     _peerReady = false;
     _offerSent = false;
     _cancelPending = false;
+    _restartInFlight = false;
+    _quality.reset();
   }
 
   Future<void> _closeMedia() async {
@@ -858,6 +1050,8 @@ class CallNotifier extends StateNotifier<CallState> {
   void dispose() {
     _events.cancel();
     _ringEvents.cancel();
+    _holdChanges.cancel();
+    _networkChanges.cancel();
     _stopTimers();
     unawaited(_closeMedia());
     super.dispose();
