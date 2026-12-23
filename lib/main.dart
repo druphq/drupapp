@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:shorebird_code_push/shorebird_code_push.dart';
@@ -21,12 +22,32 @@ import 'features/ads/provider/ad_events.dart';
 import 'features/ads/provider/ads_notifier.dart';
 import 'network/socket_session.dart';
 import 'features/calls/provider/call_notifier.dart';
+import 'features/calls/service/callkit_bridge.dart';
+import 'features/calls/ui/call_screen.dart';
 import 'router/app_routes.dart';
+
+/// Pushes that arrive while the app is in the background or closed. Pushes
+/// with a notification block are shown by Android itself; this only rings or
+/// stops the ring for in app calls (spec 0009, Slice 3). Runs in its own
+/// isolate, with none of the app's state.
+@pragma('vm:entry-point')
+Future<void> _onBackgroundPush(RemoteMessage message) async {
+  await handleCallPushInBackground(message.data);
+}
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Firebase.initializeApp();
+  FirebaseMessaging.onBackgroundMessage(_onBackgroundPush);
+  if (Platform.isAndroid) {
+    // Decline on the ring while the app is closed (spec 0009).
+    unawaited(
+      FlutterCallkitIncoming.onBackgroundMessage(
+        onCallkitEventInBackground,
+      ).catchError((Object e) => debugPrint('Call ring setup failed: $e')),
+    );
+  }
 
   // Load environment variables
   await dotenv.load(fileName: ".env");
@@ -96,7 +117,16 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     PushNotifications.init(
       open: (route) =>
           PendingPush.handle(route, (r) => ref.read(routerProvider).push(r)),
+      // Call pushes go to the call notifier, which rings once per call.
+      onCallPush: (data) => ref.read(callNotifierProvider.notifier).onPush(data),
     );
+    // A call accepted from the ring while the app was closed, or one the app
+    // was swiped away from (spec 0009, AC-5, AC-19).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        ref.read(callNotifierProvider.notifier).recoverOnLaunch();
+      }
+    });
     _lifecycle = AppLifecycleListener(
       onResume: () => ref.read(adsProvider.notifier).refreshIfStale(),
       // Going to the background: send the waiting ad views and taps
@@ -135,11 +165,16 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     ref.listen(adsProvider, (_, _) {});
     // Keep the live socket connected while someone is signed in (A20).
     ref.listen(socketSessionProvider, (_, _) {});
-    // In app calls (spec 0009): listen for calls from the start, and open the
-    // call screen when one rings. Outgoing calls open it from the Call button.
+    // In app calls (spec 0009): listen for calls from the start. The phone's
+    // own ring is the only ring (AC-7); the call screen opens once Accept is
+    // tapped there, or to say the call was missed. Outgoing calls open it
+    // from the Call button.
     ref.listen(callNotifierProvider, (previous, next) {
-      if ((previous == null || previous.isIdle) &&
-          next.phase == CallPhase.incoming) {
+      final accepted = next.answering && previous?.answering != true;
+      final missed =
+          next.outcome == CallOutcome.missedHere &&
+          previous?.outcome != CallOutcome.missedHere;
+      if ((accepted || missed) && !CallScreen.isShowing) {
         router.push(AppRoutes.callRoute);
       }
     });

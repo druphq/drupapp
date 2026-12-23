@@ -22,6 +22,12 @@ class SocketClient {
   bool _isConnected = false;
   UserType? _userType;
 
+  /// Messages held while the socket is down, sent once it connects; each is
+  /// dropped after [_heldFor] (spec 0009: a phone woken by a call answers
+  /// before its socket is up, and its `ready` must not be lost).
+  final _held = <({String event, dynamic data, DateTime at})>[];
+  static const _heldFor = Duration(seconds: 15);
+
   // ── Stream controllers (broadcast so multiple listeners are allowed) ──
   final _rideNewController = StreamController<RideNewEvent>.broadcast();
   final _rideMatchedController = StreamController<RideMatchedEvent>.broadcast();
@@ -204,12 +210,33 @@ class SocketClient {
     _socket!.emit(event, data);
   }
 
+  /// Like [emit], but a message sent while the socket is down waits for the
+  /// next connect (up to 15 seconds) instead of being dropped. For call
+  /// signals, whose order matters and which a woken phone sends early.
+  void emitWhenConnected(String event, [dynamic data]) {
+    if (_socket != null && _isConnected) {
+      _socket!.emit(event, data);
+      return;
+    }
+    _held.add((event: event, data: data, at: DateTime.now()));
+  }
+
+  void _sendHeld() {
+    final cutoff = DateTime.now().subtract(_heldFor);
+    final held = List.of(_held);
+    _held.clear();
+    for (final message in held) {
+      if (message.at.isAfter(cutoff)) _socket?.emit(message.event, message.data);
+    }
+  }
+
   // ── Core connection listeners ──────────────────────────────
   void _registerCoreListeners() {
     _socket!.onConnect((_) {
       _isConnected = true;
       _rejoinRides();
       _rewatchNearby();
+      _sendHeld();
       _connectionController.add(true);
       debugPrint('SocketClient: connected (${_userType?.name})');
     });
@@ -230,6 +257,7 @@ class SocketClient {
       _isConnected = true;
       _rejoinRides();
       _rewatchNearby();
+      _sendHeld();
       _connectionController.add(true);
       debugPrint('SocketClient: reconnected');
     });

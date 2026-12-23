@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/service/call_media.dart';
+import 'package:drup/features/calls/service/callkit_bridge.dart';
 import 'package:drup/network/socket_events.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,9 @@ enum CallOutcome {
   dropped,
   busy,
   notOnRide,
+
+  /// This phone accepted from the ring after it had already stopped (AC-5).
+  missedHere,
   error,
 }
 
@@ -48,6 +52,7 @@ class CallState {
     this.outcome,
     this.durationSeconds,
     this.message,
+    this.answering = false,
   });
 
   final CallPhase phase;
@@ -77,15 +82,19 @@ class CallState {
   /// Plain words from the server for an error outcome (AC-25).
   final String? message;
 
+  /// The person tapped Accept on the phone's ring: the call screen opens,
+  /// asks for the microphone, then answers (AC-5, AC-9).
+  final bool answering;
+
   bool get isIdle => phase == CallPhase.idle;
 
   /// The outcome screen offers Call again: only the caller, who knows which
   /// ride and person to call.
   bool get canCallAgain =>
       phase == CallPhase.ended &&
-      isCaller &&
       rideId != null &&
-      _callAgainOutcomes.contains(outcome);
+      ((isCaller && _callAgainOutcomes.contains(outcome)) ||
+          outcome == CallOutcome.missedHere);
 
   CallState copyWith({
     CallPhase? phase,
@@ -100,6 +109,7 @@ class CallState {
     CallOutcome? outcome,
     int? durationSeconds,
     String? message,
+    bool? answering,
   }) => CallState(
     phase: phase ?? this.phase,
     callId: callId ?? this.callId,
@@ -113,7 +123,23 @@ class CallState {
     outcome: outcome ?? this.outcome,
     durationSeconds: durationSeconds ?? this.durationSeconds,
     message: message ?? this.message,
+    answering: answering ?? this.answering,
   );
+}
+
+/// Remembers the call this phone is in, so the next launch can end a call
+/// the app was swiped away from (AC-19).
+abstract class LiveCallStore {
+  Future<String?> read();
+  Future<void> save(String? callId);
+}
+
+class MemoryLiveCallStore implements LiveCallStore {
+  String? _callId;
+  @override
+  Future<String?> read() async => _callId;
+  @override
+  Future<void> save(String? callId) async => _callId = callId;
 }
 
 /// Runs one call at a time: start, ring, answer, the WebRTC handshake over
@@ -128,19 +154,41 @@ class CallNotifier extends StateNotifier<CallState> {
     required Stream<CallSocketEvent> events,
     required void Function(String event, Map<String, dynamic> data) emit,
     required CallMedia Function() mediaFactory,
+    CallRinger ringer = const SilentRinger(),
+    LiveCallStore? liveStore,
+    void Function(bool live)? onLiveChanged,
     this.pollEvery = const Duration(seconds: 2),
     this.connectTimeout = const Duration(seconds: 15),
     this.endedHold = const Duration(milliseconds: 1500),
   }) : _repository = repository,
        _emit = emit,
        _mediaFactory = mediaFactory,
+       _ringer = ringer,
+       _liveStore = liveStore ?? MemoryLiveCallStore(),
+       _onLiveChanged = onLiveChanged,
        super(const CallState()) {
     _events = events.listen(_onEvent);
+    _ringEvents = ringer.events.listen(_onRingEvent);
   }
 
   final CallsRepository _repository;
   final void Function(String event, Map<String, dynamic> data) _emit;
   final CallMedia Function() _mediaFactory;
+  final CallRinger _ringer;
+  final LiveCallStore _liveStore;
+  final void Function(bool live)? _onLiveChanged;
+  late final StreamSubscription<RingEvent> _ringEvents;
+
+  /// Calls this phone already rang for: one ring per call (AC-7).
+  final _rung = <String>{};
+
+  /// Calls whose ring or ongoing notification this phone stopped itself; the
+  /// plugin reports those back as ended, and that echo is ignored.
+  final _stoppedHere = <String>{};
+
+  /// The call the phone's ring was accepted for (its ongoing notification is
+  /// already up; an Accept on the call screen needs one shown).
+  String? _acceptedOnRing;
 
   /// How often the caller checks a ringing call, in case it misses
   /// `call:accepted` (AC-9).
@@ -241,7 +289,14 @@ class CallNotifier extends StateNotifier<CallState> {
       return;
     }
     _iceServers = session.iceServers;
-    state = state.copyWith(peer: session.peer);
+    state = state.copyWith(peer: session.peer, answering: false);
+    _goLive(callId);
+    if (_acceptedOnRing != callId) {
+      // Answered on the call screen, not the ring: swap the ring for the
+      // ongoing call notification.
+      _stopRing(callId);
+      unawaited(_ringer.showOngoing(callId, session.peer));
+    }
     _startConnectTimer();
     if (!await _openMedia()) return;
     _signal('ready', const {});
@@ -306,6 +361,148 @@ class CallNotifier extends StateNotifier<CallState> {
     );
   }
 
+  /// A call push that reached the open app (spec 0009, App push handling):
+  /// ring for `incoming_call`, stop for `call_cancelled`. The socket event
+  /// for the same call rings only once.
+  void onPush(Map<String, dynamic> data) {
+    final ring = IncomingRing.fromPush(data);
+    if (ring != null) {
+      _onRing(ring);
+      return;
+    }
+    if (data['type'] == callCancelledPush) {
+      final callId = data['callId']?.toString();
+      if (callId == null) return;
+      if (state.phase == CallPhase.incoming && state.callId == callId) {
+        _toIdle();
+      } else {
+        _stopRing(callId);
+      }
+    }
+  }
+
+  /// When the app starts: answer a call accepted from the ring while the app
+  /// was closed, or end on the server a call the app was swiped away from
+  /// (AC-5, AC-19).
+  Future<void> recoverOnLaunch() async {
+    final accepted = await _ringer.acceptedCallId();
+    if (accepted != null) {
+      await _resumeAccepted(accepted);
+      return;
+    }
+    final stale = await _liveStore.read();
+    if (stale != null && state.isIdle) {
+      unawaited(_repository.end(stale, reason: 'dropped'));
+      _stopRing(stale);
+      await _liveStore.save(null);
+    }
+  }
+
+  // ── The phone's ring ────────────────────────────────────────
+
+  /// Show the call as ringing here and ring the phone once.
+  void _onRing(IncomingRing ring) {
+    final known = state.callId == ring.callId;
+    if (!known) {
+      if (state.phase != CallPhase.idle && state.phase != CallPhase.ended) {
+        return; // Already on a call; the server keeps one live call per person.
+      }
+      _clear();
+      state = CallState(
+        phase: CallPhase.incoming,
+        callId: ring.callId,
+        rideId: ring.rideId,
+        peer: ring.peer,
+      );
+    }
+    if (state.phase == CallPhase.incoming && _rung.add(ring.callId)) {
+      unawaited(_ringer.ring(ring));
+    }
+  }
+
+  void _stopRing(String callId) {
+    _stoppedHere.add(callId);
+    _rung.remove(callId);
+    unawaited(_ringer.stop(callId));
+  }
+
+  void _onRingEvent(RingEvent event) {
+    if (!mounted) return;
+    final callId = event.callId;
+    final current = state.callId == callId;
+    switch (event.action) {
+      case RingAction.accept:
+        _acceptedOnRing = callId;
+        if (current && state.phase == CallPhase.incoming) {
+          state = state.copyWith(answering: true);
+        } else if (state.isIdle || state.phase == CallPhase.ended) {
+          unawaited(_resumeAccepted(callId));
+        }
+      case RingAction.decline:
+        if (current && state.phase == CallPhase.incoming) {
+          _stoppedHere.add(callId);
+          decline();
+        } else if (!_stoppedHere.contains(callId)) {
+          unawaited(_repository.decline(callId));
+        }
+      case RingAction.timedOut:
+        // The server marks it missed on its own clock (AC-8).
+        if (current && state.phase == CallPhase.incoming) _toIdle();
+      case RingAction.ended:
+        // Our own stop coming back, or Hang up on the ongoing notification.
+        if (_stoppedHere.remove(callId)) return;
+        if (!current) return;
+        switch (state.phase) {
+          case CallPhase.outgoing:
+          case CallPhase.connecting:
+          case CallPhase.inCall:
+            unawaited(hangUp());
+          case CallPhase.incoming:
+            _toIdle();
+          case CallPhase.idle:
+          case CallPhase.ended:
+            break;
+        }
+      case RingAction.callBack:
+        break; // The missed call notice comes from drup-api (Slice 5).
+    }
+  }
+
+  /// Accepted on the ring while the app wasn't following the call: ask the
+  /// server whether it still rings (AC-5).
+  Future<void> _resumeAccepted(String callId) async {
+    _acceptedOnRing = callId;
+    final response = await _repository.get(callId);
+    if (!mounted) return;
+    final session = response.data;
+    if (session == null) {
+      _stopRing(callId);
+      return;
+    }
+    if (session.call.isRinging) {
+      _clear();
+      _acceptedOnRing = callId;
+      state = CallState(
+        phase: CallPhase.incoming,
+        callId: callId,
+        rideId: session.call.rideId,
+        peer: session.peer,
+        answering: true,
+      );
+      return;
+    }
+    // The ring ran out (or the caller gave up) while they were deciding.
+    _stopRing(callId);
+    state = CallState(
+      phase: CallPhase.ended,
+      callId: callId,
+      rideId: session.call.rideId,
+      calleeId: session.call.callerId,
+      peer: session.peer,
+      outcome: CallOutcome.missedHere,
+    );
+  }
+
   // ── Socket events ───────────────────────────────────────────
 
   void _onEvent(CallSocketEvent event) {
@@ -351,12 +548,11 @@ class CallNotifier extends StateNotifier<CallState> {
     if (call is! Map || peer is! Map) return;
     final info = CallInfo.fromJson(Map<String, dynamic>.from(call));
     if (!info.isRinging) return;
-    _clear();
-    state = CallState(
-      phase: CallPhase.incoming,
-      callId: info.id,
-      rideId: info.rideId,
-      peer: CallPeer.fromJson(Map<String, dynamic>.from(peer)),
+    _onRing(
+      IncomingRing.fromCall(
+        info,
+        CallPeer.fromJson(Map<String, dynamic>.from(peer)),
+      ),
     );
   }
 
@@ -372,6 +568,7 @@ class CallNotifier extends StateNotifier<CallState> {
   /// call (AC-14): their ring is already ignored here, and this phone answers,
   /// so it sends `ready` and the other phone makes the offer.
   Future<void> _onJoined(CallSession session) async {
+    _stopRing(session.call.id);
     state = state.copyWith(
       callId: session.call.id,
       peer: session.peer,
@@ -381,6 +578,9 @@ class CallNotifier extends StateNotifier<CallState> {
     );
     _replayHeld();
     if (state.phase != CallPhase.connecting) return;
+    _goLive(session.call.id);
+    _stoppedHere.remove(session.call.id);
+    unawaited(_ringer.showOngoing(session.call.id, session.peer));
     _startConnectTimer();
     if (!await _openMedia()) return;
     _signal('ready', const {});
@@ -391,6 +591,12 @@ class CallNotifier extends StateNotifier<CallState> {
     if (state.phase != CallPhase.outgoing) return;
     _poll?.cancel();
     state = state.copyWith(phase: CallPhase.connecting);
+    final callId = state.callId;
+    if (callId != null) {
+      _goLive(callId);
+      final peer = state.peer;
+      if (peer != null) unawaited(_ringer.showOngoing(callId, peer));
+    }
     _startConnectTimer();
     if (!await _openMedia()) return;
     if (_peerReady) await _sendOffer();
@@ -560,7 +766,24 @@ class CallNotifier extends StateNotifier<CallState> {
         : DateTime.now().difference(connectedAt).inSeconds;
   }
 
+  /// The call is connecting or connected: remember it for the launch
+  /// cleanup, and tell Android a call is live (AC-19).
+  void _goLive(String callId) {
+    unawaited(_liveStore.save(callId));
+    _onLiveChanged?.call(true);
+  }
+
+  /// The call is over on this phone: stop its ring or ongoing notification.
+  void _endHere() {
+    final callId = state.callId;
+    if (callId != null && state.phase != CallPhase.ended) _stopRing(callId);
+    unawaited(_liveStore.save(null));
+    _onLiveChanged?.call(false);
+    _acceptedOnRing = null;
+  }
+
   void _finish(CallOutcome outcome, {int? durationSeconds, String? message}) {
+    _endHere();
     _stopTimers();
     unawaited(_closeMedia());
     state = CallState(
@@ -585,6 +808,7 @@ class CallNotifier extends StateNotifier<CallState> {
 
   void _toIdle({bool keepCancelPending = false}) {
     final cancelPending = keepCancelPending && _cancelPending;
+    _endHere();
     _clear();
     _cancelPending = cancelPending;
     state = const CallState();
@@ -616,6 +840,7 @@ class CallNotifier extends StateNotifier<CallState> {
   @override
   void dispose() {
     _events.cancel();
+    _ringEvents.cancel();
     _stopTimers();
     unawaited(_closeMedia());
     super.dispose();

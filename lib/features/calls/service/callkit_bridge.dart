@@ -1,0 +1,361 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:drup/features/calls/model/call.dart';
+import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_callkit_incoming/entities/entities.dart';
+import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// The phone's own incoming call ring (spec 0009, Slice 3): the system
+/// ringtone with Accept and Decline, full screen over the lock screen and a
+/// heads up call notification otherwise, through `flutter_callkit_incoming`.
+/// From Slice 3 on this is the only ring surface (AC-7).
+
+/// Push types from drup-api's call push sender (`CALL_PUSH`).
+const incomingCallPush = 'incoming_call';
+const callCancelledPush = 'call_cancelled';
+const missedCallPush = 'missed_call';
+
+/// One ring: who is calling and for how long it may ring.
+class IncomingRing extends Equatable {
+  const IncomingRing({
+    required this.callId,
+    required this.rideId,
+    required this.callerId,
+    this.callerName,
+    this.photoUrl,
+    required this.roleLabel,
+    required this.ringSeconds,
+  });
+
+  final String callId;
+  final String rideId;
+  final String callerId;
+  final String? callerName;
+  final String? photoUrl;
+
+  /// "Your driver" or "Passenger" (AC-7).
+  final String roleLabel;
+
+  /// How long the phone rings, from the server's `ringSecondsLeft` (AC-8).
+  final int ringSeconds;
+
+  String get displayName {
+    final name = callerName?.trim() ?? '';
+    return name.isEmpty ? roleLabel : name;
+  }
+
+  /// From an `incoming_call` push. Null when it is not one, or too late to
+  /// ring.
+  static IncomingRing? fromPush(Map<String, dynamic> data) {
+    if (data['type'] != incomingCallPush) return null;
+    final callId = data['callId']?.toString() ?? '';
+    final seconds = int.tryParse(data['ringSecondsLeft']?.toString() ?? '') ?? 0;
+    if (callId.isEmpty || seconds <= 0) return null;
+    String? text(String key) {
+      final value = data[key]?.toString().trim() ?? '';
+      return value.isEmpty ? null : value;
+    }
+
+    return IncomingRing(
+      callId: callId,
+      rideId: data['rideId']?.toString() ?? '',
+      callerId: data['callerId']?.toString() ?? '',
+      callerName: text('callerName'),
+      photoUrl: text('callerPhotoUrl'),
+      roleLabel: text('roleLabel') ?? 'Drup call',
+      ringSeconds: seconds,
+    );
+  }
+
+  /// From a `call:incoming` socket event.
+  factory IncomingRing.fromCall(CallInfo call, CallPeer peer) => IncomingRing(
+    callId: call.id,
+    rideId: call.rideId,
+    callerId: call.callerId,
+    callerName: peer.firstName,
+    photoUrl: peer.photoUrl,
+    roleLabel: peer.roleLabel,
+    ringSeconds: call.ringSecondsLeft,
+  );
+
+  /// The caller as the call screen shows them.
+  CallPeer get peer => CallPeer(
+    userId: callerId,
+    firstName: callerName,
+    photoUrl: photoUrl,
+    roleLabel: roleLabel,
+  );
+
+  /// The call as the notifier needs it before the server is asked.
+  CallInfo get call => CallInfo(
+    id: callId,
+    rideId: rideId,
+    status: 'ringing',
+    callerRole: roleLabel == 'Your driver' ? 'driver' : 'rider',
+    callerId: callerId,
+    calleeId: '',
+    ringSecondsLeft: ringSeconds,
+  );
+
+  @override
+  List<Object?> get props => [
+    callId,
+    rideId,
+    callerId,
+    callerName,
+    photoUrl,
+    roleLabel,
+    ringSeconds,
+  ];
+}
+
+/// What the person did with the ring or the ongoing call notification.
+enum RingAction { accept, decline, timedOut, ended, callBack }
+
+class RingEvent {
+  const RingEvent(this.action, this.callId);
+
+  final RingAction action;
+  final String callId;
+}
+
+/// The phone's call surface, behind an interface so the notifier can be
+/// tested with a fake.
+abstract class CallRinger {
+  /// Accept, Decline, the ring running out, and Hang up on the ongoing
+  /// notification.
+  Stream<RingEvent> get events;
+
+  /// Ring once for this call; a second ring for the same call is ignored.
+  Future<void> ring(IncomingRing ring);
+
+  /// Stop the ring, or the ongoing call notification, for this call.
+  Future<void> stop(String callId);
+
+  /// The caller's ongoing call notification, once the call screen shows
+  /// (AC-19). The callee's starts when they tap Accept.
+  Future<void> showOngoing(String callId, CallPeer peer);
+
+  /// The call this phone accepted from the ring while the app was closed,
+  /// read when the app starts.
+  Future<String?> acceptedCallId();
+
+  /// Clear every ring and ongoing notification (on launch, after a crash or
+  /// a swipe away).
+  Future<void> stopAll();
+}
+
+/// Does nothing: the default where no phone ring exists (tests).
+class SilentRinger implements CallRinger {
+  const SilentRinger();
+
+  @override
+  Stream<RingEvent> get events => const Stream.empty();
+  @override
+  Future<void> ring(IncomingRing ring) async {}
+  @override
+  Future<void> stop(String callId) async {}
+  @override
+  Future<void> showOngoing(String callId, CallPeer peer) async {}
+  @override
+  Future<String?> acceptedCallId() async => null;
+  @override
+  Future<void> stopAll() async {}
+}
+
+/// The real ring through `flutter_callkit_incoming`.
+class CallkitBridge implements CallRinger {
+  CallkitBridge();
+
+  @override
+  late final Stream<RingEvent> events = FlutterCallkitIncoming.onEvent
+      .map(ringEventFrom)
+      .where((event) => event != null)
+      .cast<RingEvent>()
+      .asBroadcastStream();
+
+  @override
+  Future<void> ring(IncomingRing ring) async {
+    try {
+      // The background push and the open app can both try: one ring per call.
+      if (await _isShowing(ring.callId)) return;
+      await FlutterCallkitIncoming.showCallkitIncoming(_params(ring));
+    } catch (e) {
+      debugPrint('CallkitBridge: ring failed: $e');
+    }
+  }
+
+  @override
+  Future<void> stop(String callId) async {
+    try {
+      await FlutterCallkitIncoming.endCall(callId);
+    } catch (e) {
+      debugPrint('CallkitBridge: stop failed: $e');
+    }
+  }
+
+  @override
+  Future<void> showOngoing(String callId, CallPeer peer) async {
+    try {
+      if (await _isShowing(callId)) return;
+      await FlutterCallkitIncoming.startCall(
+        _params(
+          IncomingRing(
+            callId: callId,
+            rideId: '',
+            callerId: peer.userId,
+            callerName: peer.firstName,
+            photoUrl: peer.photoUrl,
+            roleLabel: peer.roleLabel,
+            ringSeconds: 0,
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('CallkitBridge: ongoing notification failed: $e');
+    }
+  }
+
+  @override
+  Future<String?> acceptedCallId() async {
+    try {
+      final calls = await FlutterCallkitIncoming.activeCalls();
+      for (final call in calls) {
+        if (call.isAccepted) return call.id;
+      }
+    } catch (e) {
+      debugPrint('CallkitBridge: reading active calls failed: $e');
+    }
+    return null;
+  }
+
+  @override
+  Future<void> stopAll() async {
+    try {
+      await FlutterCallkitIncoming.endAllCalls();
+    } catch (e) {
+      debugPrint('CallkitBridge: clearing calls failed: $e');
+    }
+  }
+
+  static Future<bool> _isShowing(String callId) async {
+    final calls = await FlutterCallkitIncoming.activeCalls();
+    return calls.any((call) => call.id == callId);
+  }
+}
+
+/// The plugin's event as a [RingEvent]; other events are dropped.
+@visibleForTesting
+RingEvent? ringEventFrom(CallEvent? event) => switch (event) {
+  CallEventActionCallAccept(:final callKitParams) => RingEvent(
+    RingAction.accept,
+    callKitParams.id,
+  ),
+  CallEventActionCallDecline(:final callKitParams) => RingEvent(
+    RingAction.decline,
+    callKitParams.id,
+  ),
+  CallEventActionCallEnded(:final callKitParams) => RingEvent(
+    RingAction.ended,
+    callKitParams.id,
+  ),
+  CallEventActionCallTimeout(:final id) => RingEvent(RingAction.timedOut, id),
+  CallEventActionCallCallback(:final id) => RingEvent(RingAction.callBack, id),
+  _ => null,
+};
+
+CallKitParams _params(IncomingRing ring) => CallKitParams(
+  id: ring.callId,
+  nameCaller: ring.displayName,
+  appName: 'Drup',
+  avatar: ring.photoUrl,
+  handle: ring.roleLabel,
+  type: 0, // audio
+  duration: ring.ringSeconds * 1000,
+  // drup-api sends its own missed call notice (AC-11), so the plugin's is off.
+  missedCallNotification: const NotificationParams(showNotification: false),
+  callingNotification: const NotificationParams(
+    showNotification: true,
+    subtitle: 'Call in progress',
+    callbackText: 'Hang up',
+    isShowCallback: true,
+  ),
+  extra: {
+    'callId': ring.callId,
+    'rideId': ring.rideId,
+    'callerId': ring.callerId,
+  },
+  android: const AndroidParams(
+    isCustomNotification: true,
+    isShowLogo: false,
+    isShowCallID: false,
+    isShowFullLockedScreen: true,
+    // The phone's own ringtone (AC-7).
+    ringtonePath: 'system_ringtone_default',
+    backgroundColor: '#14171C',
+    actionColor: '#2E7D32',
+    textColor: '#FFFFFF',
+    incomingCallNotificationChannelName: 'Incoming calls',
+    missedCallNotificationChannelName: 'Missed calls',
+    textAccept: 'Accept',
+    textDecline: 'Decline',
+  ),
+);
+
+// ── Background isolates ──────────────────────────────────────────────────
+
+/// An `incoming_call` or `call_cancelled` push that arrived while the app was
+/// in the background or closed: show or stop the ring, nothing else. Runs in
+/// a fresh isolate with no app state (spec 0009, App push handling).
+Future<void> handleCallPushInBackground(Map<String, dynamic> data) async {
+  final bridge = CallkitBridge();
+  final ring = IncomingRing.fromPush(data);
+  if (ring != null) {
+    await bridge.ring(ring);
+  } else if (data['type'] == callCancelledPush) {
+    final callId = data['callId']?.toString() ?? '';
+    if (callId.isNotEmpty) await bridge.stop(callId);
+  }
+}
+
+/// The plugin calls this when the person acts on the ring while the app is
+/// closed. Only Decline needs the server: it is sent once with the stored
+/// token, without a refresh (the refresh lock lives in the app's isolate);
+/// if that fails the call simply becomes missed. Accept opens the app, which
+/// picks the call up through [CallRinger.acceptedCallId].
+@pragma('vm:entry-point')
+Future<void> onCallkitEventInBackground(CallEvent event) async {
+  if (event is! CallEventActionCallDecline) return;
+  await declineFromBackground(event.callKitParams.id);
+}
+
+@visibleForTesting
+Future<void> declineFromBackground(String callId, {Dio? dio}) async {
+  try {
+    if (!dotenv.isInitialized) await dotenv.load(fileName: '.env');
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload(); // the app's isolate may have refreshed the token
+    final token = prefs.getString('access_token');
+    final baseUrl = dotenv.env['API_BASE_URL'] ?? '';
+    if (token == null || token.isEmpty || baseUrl.isEmpty) return;
+    final client =
+        dio ??
+        Dio(
+          BaseOptions(
+            baseUrl: baseUrl,
+            connectTimeout: const Duration(seconds: 10),
+            receiveTimeout: const Duration(seconds: 10),
+          ),
+        );
+    await client.post<dynamic>(
+      '/calls/$callId/decline',
+      options: Options(headers: {'Authorization': 'Bearer $token'}),
+    );
+  } catch (e) {
+    debugPrint('Declining call $callId from the background failed: $e');
+  }
+}

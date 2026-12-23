@@ -73,3 +73,38 @@ _Steps for Slice 2: the switch, the driver calling, shared rides, the after trip
 - AC-10, AC-11, AC-13: outcome screen steps, notifier tests
 - AC-14: both calling step, server race test, notifier join test
 - AC-20: Call buttons on the driver ride detail and both post trip screens (the smaller "Call by phone instead" action next to the button is Slice 5)
+
+---
+
+# Verify: in app audio calls, Slice 3 (ringing when the app is closed) · spec 0009 · updated 2026-12-23
+_Steps for Slice 3: the call pushes, the phone's own ring through `flutter_callkit_incoming` 3.1.6, Accept and Decline from the ring, and the ongoing call notification. These need a **full new install** on both phones (a new native plugin and manifest changes can't ship as a Shorebird patch), and the API with Firebase configured._
+
+## UI / manual
+- [ ] Callee's app fully closed (swiped away), phone locked and screen off. Call them → the screen turns on and a full screen call shows the caller's first name, photo and role ("Your driver" or "Passenger"), with the phone's ringtone → AC-6, AC-7
+- [ ] Callee's phone unlocked and in use in another app → a heads up call notification with Accept and Decline → AC-7
+- [ ] Callee's app open → one ring only (the phone's call ring), no second sheet or screen → AC-7
+- [ ] Tap **Accept** on the closed app's ring → Drup opens (unlocking if needed); the first time, the microphone explainer and Android's prompt; then "Connecting…" and both hear each other → AC-5, AC-9
+- [ ] Accept, then refuse the microphone → the call is declined and the screen offers Open Settings → AC-5
+- [ ] Accept just after the ring ran out → "You missed this call." with **Call back**; Call back rings the original caller → AC-5, AC-11
+- [ ] Tap **Decline** on a closed app's ring → the caller sees "They can't take your call right now." (not "No answer") → AC-10
+- [ ] Let it ring 30 seconds → the ring stops; the callee gets "Missed call from your driver" (or "...from your passenger") → AC-8, AC-11
+- [ ] The caller hangs up while it rings on a closed app → the ring stops within 2 seconds and the missed call notice shows → AC-11
+- [ ] During a call, pull down the notifications → an ongoing call notification with the other person's name and **Hang up**; Hang up ends the call on both phones; tapping the notification returns to the call screen → AC-19
+- [ ] Lock the phone or go to the home screen mid call → the call keeps going, both still hear each other → AC-19
+- [ ] Swipe Drup away mid call → the ongoing notification goes away; open Drup again → the other phone's call ends ("Call dropped." or "Call ended") → AC-19
+- [ ] Call someone already on a call → they get a missed call notice, and their current call carries on → AC-13
+
+## Value sourcing
+- [ ] The ring's name, photo and role come from the server (the push), not the caller's phone: change the caller's first name in MongoDB, call again, see the new name on the ring → AC-7
+- [ ] The ring length comes from the server's `ringSecondsLeft`: set the callee phone's clock 5 minutes wrong, call → it still rings about 30 seconds → AC-8
+- [ ] A driver is rung on their driver token, a rider on their rider token: switch the callee's mode before the call and check the ring still arrives → AC-6
+- [ ] A rider who turned push notifications off still gets the ring but no missed call notice → AC-6, AC-11
+
+## Commands
+- [ ] drup-api: `NODE_OPTIONS='--experimental-vm-modules' NODE_ENV=test npx jest tests/regression/callPush.test.js --forceExit` → 10 pass → AC-6, AC-7, AC-8, AC-11, AC-13
+- [ ] drupapp: `flutter test test/calls` → 38 pass → AC-5, AC-7, AC-8, AC-10, AC-11, AC-14, AC-19
+- [ ] drupapp: `flutter build apk --debug` succeeds
+
+## Acceptance-criteria coverage (Slice 3)
+- AC-5, AC-7, AC-8, AC-10, AC-11, AC-19: phone steps above (closed app, lock screen and the foreground service can only be checked on a real phone), plus notifier and push tests
+- AC-6, AC-13: push tests and the busy step

@@ -50,6 +50,7 @@ String callStatusText(CallState state, {DateTime? now}) {
         CallOutcome.dropped => 'Call dropped.',
         CallOutcome.busy => "They're on another call. Try again in a moment.",
         CallOutcome.notOnRide => "They're no longer on this ride.",
+        CallOutcome.missedHere => 'You missed this call.',
         CallOutcome.error || null =>
           state.message ??
               'Something went wrong with the call. Try again, or call by phone.',
@@ -62,6 +63,9 @@ String callStatusText(CallState state, {DateTime? now}) {
 class CallScreen extends ConsumerStatefulWidget {
   const CallScreen({super.key});
 
+  /// True while the screen is open, so a second one is never pushed.
+  static bool isShowing = false;
+
   @override
   ConsumerState<CallScreen> createState() => _CallScreenState();
 }
@@ -69,9 +73,13 @@ class CallScreen extends ConsumerStatefulWidget {
 class _CallScreenState extends ConsumerState<CallScreen> {
   Timer? _ticker;
 
+  /// The call this screen already answered for the phone's ring (AC-5).
+  String? _answeredFor;
+
   @override
   void initState() {
     super.initState();
+    CallScreen.isShowing = true;
     // Redraw the timer once a second while connected.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted && ref.read(callNotifierProvider).phase == CallPhase.inCall) {
@@ -79,12 +87,28 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       }
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && ref.read(callNotifierProvider).isIdle) _close();
+      if (!mounted) return;
+      final state = ref.read(callNotifierProvider);
+      if (state.isIdle) {
+        _close();
+      } else {
+        _answerIfAccepted(state);
+      }
     });
+  }
+
+  /// Accept was tapped on the phone's ring: ask for the microphone the usual
+  /// way, then answer (AC-5).
+  void _answerIfAccepted(CallState state) {
+    if (state.phase != CallPhase.incoming || !state.answering) return;
+    if (_answeredFor == state.callId) return;
+    _answeredFor = state.callId;
+    unawaited(_accept(state));
   }
 
   @override
   void dispose() {
+    CallScreen.isShowing = false;
     _ticker?.cancel();
     super.dispose();
   }
@@ -110,7 +134,11 @@ class _CallScreenState extends ConsumerState<CallScreen> {
   @override
   Widget build(BuildContext context) {
     ref.listen(callNotifierProvider, (_, next) {
-      if (next.isIdle) _close();
+      if (next.isIdle) {
+        _close();
+      } else {
+        _answerIfAccepted(next);
+      }
     });
     final state = ref.watch(callNotifierProvider);
     final notifier = ref.read(callNotifierProvider.notifier);
@@ -317,7 +345,9 @@ class _OutcomeActions extends StatelessWidget {
             style: FilledButton.styleFrom(minimumSize: size),
             onPressed: onCallAgain,
             icon: const Icon(Icons.call),
-            label: const Text('Call again'),
+            label: Text(
+              state.outcome == CallOutcome.missedHere ? 'Call back' : 'Call again',
+            ),
           ),
         if (byPhone) ...[
           if (callAgain) const Gap(12),

@@ -3,6 +3,8 @@ import 'package:drup/di/providers.dart';
 import 'package:drup/features/calls/provider/call_notifier.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/service/call_media.dart';
+import 'package:drup/features/calls/service/callkit_bridge.dart';
+import 'package:drup/features/calls/service/live_call_store.dart';
 import 'package:drup/features/passenger/provider/ride_notifier.dart';
 import 'package:drup/features/passenger/provider/user_notifier.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -21,6 +23,9 @@ final rideNotifierProvider = StateNotifierProvider<RideNotifier, RideState>((
   return RideNotifier(ref);
 });
 
+/// The phone's incoming call ring (spec 0009, Slice 3).
+final callRingerProvider = Provider<CallRinger>((ref) => CallkitBridge());
+
 // In app calls (spec 0009): one call at a time, listening to call events on
 // this person's socket in either mode.
 final callNotifierProvider = StateNotifierProvider<CallNotifier, CallState>((
@@ -30,7 +35,11 @@ final callNotifierProvider = StateNotifierProvider<CallNotifier, CallState>((
   return CallNotifier(
     repository: ref.watch(callsRepositoryProvider),
     events: socket.onCallEvent,
-    emit: socket.emit,
+    // Signals wait for the socket: a phone woken by a call answers early.
+    emit: socket.emitWhenConnected,
     mediaFactory: WebRtcCallMedia.new,
+    ringer: ref.watch(callRingerProvider),
+    liveStore: PrefsLiveCallStore(),
+    onLiveChanged: setCallLiveOnAndroid,
   );
 });

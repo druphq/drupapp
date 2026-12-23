@@ -170,7 +170,14 @@ class PushNotifications {
   );
 
   /// Call once after Firebase starts. [open] goes to a screen by route.
-  static Future<void> init({required void Function(String route) open}) async {
+  /// In app call pushes (spec 0009) that reach the open app go here.
+  static void Function(Map<String, dynamic> data)? _onCallPush;
+
+  static Future<void> init({
+    required void Function(String route) open,
+    void Function(Map<String, dynamic> data)? onCallPush,
+  }) async {
+    _onCallPush = onCallPush;
     try {
       await _local.initialize(
         settings: const InitializationSettings(
@@ -216,6 +223,12 @@ class PushNotifications {
   }
 
   static Future<void> _showWhileOpen(RemoteMessage message) async {
+    // A call ring or its stop: data only, handled by the call notifier.
+    final type = message.data['type'];
+    if (type == 'incoming_call' || type == 'call_cancelled') {
+      _onCallPush?.call(message.data);
+      return;
+    }
     final notification = message.notification;
     if (notification == null) return;
     // The app is in front: a ride request shows as a popup card, which rings
