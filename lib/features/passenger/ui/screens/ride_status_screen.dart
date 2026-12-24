@@ -5,6 +5,7 @@ import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/features/passenger/ui/widgets/driver_vehicle_row.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/ui/widgets/call_button.dart';
+import 'package:drup/features/calls/ui/widgets/riding_with_card.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -282,6 +283,13 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen>
                           ),
                         ),
                       ],
+                      const SizedBox(height: 16),
+                    ],
+                    // The riders sharing this trip and Call group (drupapp
+                    // spec 0010, AC-4).
+                    if (ride?.group case final group?
+                        when ride != null && !trip.isFinished) ...[
+                      RidingWithCard(rideId: ride.id, group: group),
                       const SizedBox(height: 16),
                     ],
                     if (ride != null)

@@ -1,5 +1,6 @@
 import 'package:drup/utils/fare_rows.dart';
 import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/model/group_call.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
 import 'package:equatable/equatable.dart';
 
@@ -647,6 +648,10 @@ class BookedRide extends Equatable {
   /// (spec 0009, AC-3). Closed when the response doesn't say.
   final CallingWindow calling;
 
+  /// The riders sharing this trip, for a rider viewer (drupapp spec 0010,
+  /// AC-4). Absent when not shared, alone, or once the window closes.
+  final RideGroup? group;
+
   const BookedRide({
     required this.id,
     required this.rideNumber,
@@ -681,6 +686,7 @@ class BookedRide extends Equatable {
     this.cancellationReason,
     this.driverRating,
     this.calling = CallingWindow.closed,
+    this.group,
   });
 
   factory BookedRide.fromJson(Map<String, dynamic> json) {
@@ -747,6 +753,7 @@ class BookedRide extends Equatable {
           ? DateTime.parse(json['paymentDeadline'] as String).toLocal()
           : null,
       calling: CallingWindow.fromJson(json['calling']),
+      group: RideGroup.fromJson(json['group']),
     );
   }
 
@@ -791,6 +798,7 @@ class BookedRide extends Equatable {
     driverRating,
     paymentDeadline,
     calling,
+    group,
   ];
 }
 

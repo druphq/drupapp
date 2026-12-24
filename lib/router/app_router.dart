@@ -118,6 +118,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // Opened by ride_matched, driver_arrived and ride_started pushes.
       AppScreens.riderStatusRoute,
       AppScreens.callRoute,
+      AppScreens.groupCallRoute,
       AppScreens.paymentsRoute,
       AppScreens.paymentDetailRoute,
       AppScreens.rideDetailsRoute,

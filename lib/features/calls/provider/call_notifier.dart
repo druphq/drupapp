@@ -223,6 +223,7 @@ class CallNotifier extends StateNotifier<CallState> {
     void Function(bool on)? ringback,
     Stream<void> networkChanges = const Stream.empty(),
     void Function()? reconnectSocket,
+    bool Function(String callId)? isGroupCall,
     this.statsEvery = const Duration(seconds: 2),
     this.reconnectTimeout = const Duration(seconds: 15),
     this.pollEvery = const Duration(seconds: 2),
@@ -235,6 +236,7 @@ class CallNotifier extends StateNotifier<CallState> {
        _liveStore = liveStore ?? MemoryLiveCallStore(),
        _onLiveChanged = onLiveChanged,
        _reconnectSocket = reconnectSocket,
+       _isGroupCall = isGroupCall,
        _bluetoothAudio = bluetoothAudio ?? _noBluetooth,
        _callSystemRoute = callSystemRoute,
        _screenOffNearEar = screenOffNearEar,
@@ -267,6 +269,9 @@ class CallNotifier extends StateNotifier<CallState> {
   bool _atEar = false;
 
   final void Function()? _reconnectSocket;
+
+  /// A group call's ring belongs to the group call code (drupapp spec 0010).
+  final bool Function(String callId)? _isGroupCall;
   final Future<bool> Function() _bluetoothAudio;
   final Future<void> Function(String callId, String routeId)? _callSystemRoute;
   static Future<bool> _noBluetooth() async => false;
@@ -654,6 +659,7 @@ class CallNotifier extends StateNotifier<CallState> {
 
   void _onRingEvent(RingEvent event) {
     if (!mounted) return;
+    if (_isGroupCall?.call(event.callId) ?? false) return;
     final callId = event.callId;
     final current = state.callId == callId;
     switch (event.action) {

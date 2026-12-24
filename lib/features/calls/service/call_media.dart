@@ -89,16 +89,14 @@ abstract class CallMedia {
   Future<void> close();
 }
 
-/// [CallMedia] backed by flutter_webrtc.
+/// [CallMedia] backed by flutter_webrtc: one [LocalAudio] (the microphone and
+/// where the call plays) feeding one [WebRtcPeerLink] (the connection).
 class WebRtcCallMedia implements CallMedia {
-  RTCPeerConnection? _pc;
-  MediaStream? _local;
-  bool _remoteSet = false;
-  String? _route;
+  final _audio = LocalAudio();
+  final _link = WebRtcPeerLink();
 
   @override
-  String? get currentRoute => _route;
-  final _pendingCandidates = <RTCIceCandidate>[];
+  String? get currentRoute => _audio.currentRoute;
 
   @override
   void Function(Map<String, dynamic> candidate)? onLocalCandidate;
@@ -107,6 +105,164 @@ class WebRtcCallMedia implements CallMedia {
   void Function(CallLinkState state)? onLinkState;
 
   @override
+  Future<void> open(List<Map<String, dynamic>> iceServers) async {
+    _link
+      ..onLocalCandidate = (candidate) {
+        onLocalCandidate?.call(candidate);
+      }
+      ..onLinkState = (state) {
+        onLinkState?.call(state);
+      };
+    await _link.open(iceServers);
+    await _link.addStream(await _audio.open());
+    await _audio.startRoute();
+  }
+
+  @override
+  Future<void> setMicrophoneEnabled(bool enabled) => _audio.setEnabled(enabled);
+
+  @override
+  Future<List<AudioRoute>> audioRoutes() => _audio.audioRoutes();
+
+  @override
+  Future<void> selectRoute(String routeId) => _audio.selectRoute(routeId);
+
+  @override
+  Future<CallStatsSample?> readStats() => _link.readStats();
+
+  @override
+  Future<Map<String, dynamic>> createOffer({bool iceRestart = false}) =>
+      _link.createOffer(iceRestart: iceRestart);
+
+  @override
+  Future<Map<String, dynamic>> answerOffer(Map<String, dynamic> offer) =>
+      _link.answerOffer(offer);
+
+  @override
+  Future<void> acceptAnswer(Map<String, dynamic> answer) =>
+      _link.acceptAnswer(answer);
+
+  @override
+  Future<void> addRemoteCandidate(Map<String, dynamic> candidate) =>
+      _link.addRemoteCandidate(candidate);
+
+  @override
+  Future<void> close() async {
+    onLocalCandidate = null;
+    onLinkState = null;
+    await _audio.close();
+    await _link.close();
+  }
+}
+
+/// The phone's microphone and where calls play, owned once per call so a
+/// group call with several connections never captures it twice (drupapp
+/// spec 0010). Audio routing is phone wide, so it lives here too.
+class LocalAudio {
+  MediaStream? _local;
+  String? _route;
+
+  String? get currentRoute => _route;
+
+  /// Capture the microphone with echo, noise and level processing (AC-15).
+  Future<MediaStream> open() async {
+    final local = await navigator.mediaDevices.getUserMedia({
+      'audio': {
+        'echoCancellation': true,
+        'noiseSuppression': true,
+        'autoGainControl': true,
+      },
+      'video': false,
+    });
+    _local = local;
+    return local;
+  }
+
+  /// Start on a connected Bluetooth device (such as the car) when the
+  /// permission allows, otherwise on the earpiece like a phone call (AC-15).
+  Future<void> startRoute() async {
+    final routes = await audioRoutes();
+    final bluetooth = routes.where((route) => route.isBluetooth);
+    if (bluetooth.isNotEmpty && await _bluetoothAllowed()) {
+      await selectRoute('bluetooth');
+    } else {
+      await selectRoute('earpiece');
+    }
+  }
+
+  static Future<bool> _bluetoothAllowed() async {
+    try {
+      return (await Permission.bluetoothConnect.status).isGranted;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> setEnabled(bool enabled) async {
+    for (final track
+        in _local?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
+      track.enabled = enabled;
+    }
+  }
+
+  Future<List<AudioRoute>> audioRoutes() async {
+    try {
+      final outputs = await Helper.audiooutputs;
+      final routes = <AudioRoute>[];
+      for (final output in outputs) {
+        final id = output.deviceId;
+        if (routes.any((route) => route.id == id)) continue;
+        routes.add(AudioRoute(id, output.label));
+      }
+      return routes;
+    } catch (e) {
+      debugPrint('LocalAudio.audioRoutes: $e');
+      return const [
+        AudioRoute('earpiece', 'Phone'),
+        AudioRoute('speaker', 'Speaker'),
+      ];
+    }
+  }
+
+  Future<void> selectRoute(String routeId) async {
+    try {
+      if (routeId == 'earpiece') {
+        await Helper.setSpeakerphoneOn(false);
+      }
+      await Helper.selectAudioOutput(routeId);
+      _route = routeId;
+    } catch (e) {
+      debugPrint('LocalAudio.selectRoute $routeId: $e');
+    }
+  }
+
+  /// Stop the microphone.
+  Future<void> close() async {
+    try {
+      for (final track in _local?.getTracks() ?? const <MediaStreamTrack>[]) {
+        await track.stop();
+      }
+      await _local?.dispose();
+    } catch (e) {
+      debugPrint('LocalAudio.close: $e');
+    }
+    _local = null;
+    _route = null;
+  }
+}
+
+/// One WebRTC connection to one other phone, relay only, with its own queue
+/// of early network candidates (spec 0009, AC-9). It never owns the
+/// microphone: closing it leaves the shared [LocalAudio] alone (drupapp spec
+/// 0010).
+class WebRtcPeerLink {
+  RTCPeerConnection? _pc;
+  bool _remoteSet = false;
+  final _pendingCandidates = <RTCIceCandidate>[];
+
+  void Function(Map<String, dynamic> candidate)? onLocalCandidate;
+  void Function(CallLinkState state)? onLinkState;
+
   Future<void> open(List<Map<String, dynamic>> iceServers) async {
     final pc = await createPeerConnection({
       'iceServers': iceServers,
@@ -137,80 +293,15 @@ class WebRtcCallMedia implements CallMedia {
       };
       onLinkState?.call(link);
     };
+  }
 
-    final local = await navigator.mediaDevices.getUserMedia({
-      'audio': {
-        'echoCancellation': true,
-        'noiseSuppression': true,
-        'autoGainControl': true,
-      },
-      'video': false,
-    });
-    _local = local;
+  /// Send the microphone on this connection.
+  Future<void> addStream(MediaStream local) async {
     for (final track in local.getAudioTracks()) {
-      await pc.addTrack(track, local);
-    }
-    // Start on a connected Bluetooth device (such as the car) when the
-    // permission allows, otherwise on the earpiece like a phone call (AC-15).
-    final routes = await audioRoutes();
-    final bluetooth = routes.where((route) => route.isBluetooth);
-    if (bluetooth.isNotEmpty && await _bluetoothAllowed()) {
-      await selectRoute('bluetooth');
-    } else {
-      await selectRoute('earpiece');
+      await _connection.addTrack(track, local);
     }
   }
 
-  static Future<bool> _bluetoothAllowed() async {
-    try {
-      return (await Permission.bluetoothConnect.status).isGranted;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  @override
-  Future<void> setMicrophoneEnabled(bool enabled) async {
-    for (final track
-        in _local?.getAudioTracks() ?? const <MediaStreamTrack>[]) {
-      track.enabled = enabled;
-    }
-  }
-
-  @override
-  Future<List<AudioRoute>> audioRoutes() async {
-    try {
-      final outputs = await Helper.audiooutputs;
-      final routes = <AudioRoute>[];
-      for (final output in outputs) {
-        final id = output.deviceId;
-        if (routes.any((route) => route.id == id)) continue;
-        routes.add(AudioRoute(id, output.label));
-      }
-      return routes;
-    } catch (e) {
-      debugPrint('WebRtcCallMedia.audioRoutes: $e');
-      return const [
-        AudioRoute('earpiece', 'Phone'),
-        AudioRoute('speaker', 'Speaker'),
-      ];
-    }
-  }
-
-  @override
-  Future<void> selectRoute(String routeId) async {
-    try {
-      if (routeId == 'earpiece') {
-        await Helper.setSpeakerphoneOn(false);
-      }
-      await Helper.selectAudioOutput(routeId);
-      _route = routeId;
-    } catch (e) {
-      debugPrint('WebRtcCallMedia.selectRoute $routeId: $e');
-    }
-  }
-
-  @override
   Future<CallStatsSample?> readStats() async {
     final pc = _pc;
     if (pc == null) return null;
@@ -249,18 +340,17 @@ class WebRtcCallMedia implements CallMedia {
         roundTripSeconds: roundTrip,
       );
     } catch (e) {
-      debugPrint('WebRtcCallMedia.readStats: $e');
+      debugPrint('WebRtcPeerLink.readStats: $e');
       return null;
     }
   }
 
   RTCPeerConnection get _connection {
     final pc = _pc;
-    if (pc == null) throw StateError('CallMedia used before open()');
+    if (pc == null) throw StateError('Peer link used before open()');
     return pc;
   }
 
-  @override
   Future<Map<String, dynamic>> createOffer({bool iceRestart = false}) async {
     final offer = await _connection.createOffer({
       'offerToReceiveAudio': true,
@@ -271,7 +361,6 @@ class WebRtcCallMedia implements CallMedia {
     return {'sdp': offer.sdp, 'type': offer.type};
   }
 
-  @override
   Future<Map<String, dynamic>> answerOffer(Map<String, dynamic> offer) async {
     await _setRemote(offer);
     final answer = await _connection.createAnswer({
@@ -282,7 +371,6 @@ class WebRtcCallMedia implements CallMedia {
     return {'sdp': answer.sdp, 'type': answer.type};
   }
 
-  @override
   Future<void> acceptAnswer(Map<String, dynamic> answer) => _setRemote(answer);
 
   Future<void> _setRemote(Map<String, dynamic> description) async {
@@ -300,7 +388,6 @@ class WebRtcCallMedia implements CallMedia {
     }
   }
 
-  @override
   Future<void> addRemoteCandidate(Map<String, dynamic> candidate) async {
     final ice = RTCIceCandidate(
       candidate['candidate'] as String?,
@@ -314,23 +401,17 @@ class WebRtcCallMedia implements CallMedia {
     await _connection.addCandidate(ice);
   }
 
-  @override
+  /// Close this connection only.
   Future<void> close() async {
     onLocalCandidate = null;
     onLinkState = null;
     try {
-      for (final track in _local?.getTracks() ?? const <MediaStreamTrack>[]) {
-        await track.stop();
-      }
-      await _local?.dispose();
       await _pc?.close();
       await _pc?.dispose();
     } catch (e) {
-      debugPrint('WebRtcCallMedia.close: $e');
+      debugPrint('WebRtcPeerLink.close: $e');
     }
-    _local = null;
     _pc = null;
-    _route = null;
     _remoteSet = false;
     _pendingCandidates.clear();
   }

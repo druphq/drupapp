@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/model/group_call.dart';
 import 'package:drup/features/calls/provider/call_notifier.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/service/call_media.dart';
@@ -437,6 +438,16 @@ class _Ringer extends SilentRinger {
 }
 
 class _FakeRepo implements CallsRepository {
+  // Group calls are not exercised here (drupapp spec 0010).
+  @override
+  Future<ApiResponse<GroupCallSession>> startGroup(
+    String rideId, {
+    String? callId,
+  }) async => ApiResponse.failure(message: groupCallErrorFallback);
+
+  @override
+  Future<ApiResponse<GroupCallSession>> acceptGroup(String callId) async =>
+      ApiResponse.failure(message: groupCallErrorFallback);
   @override
   Future<ApiResponse<CallInfo>> markReached(String callId) async =>
       ApiResponse.success(data: null);

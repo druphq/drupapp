@@ -13,6 +13,7 @@ class CallInfo extends Equatable {
     this.ringSecondsLeft = 0,
     this.durationSeconds,
     this.reached = false,
+    this.answeredAt,
   });
 
   final String id;
@@ -34,6 +35,10 @@ class CallInfo extends Equatable {
   /// rather than "Calling…" (AC-6).
   final bool reached;
 
+  /// When the call was first answered; a group call's timer counts from it
+  /// (drupapp spec 0010, AC-8).
+  final DateTime? answeredAt;
+
   bool get isRinging => status == 'ringing';
   bool get isActive => status == 'active';
   bool get isFinal => !isRinging && !isActive;
@@ -48,6 +53,7 @@ class CallInfo extends Equatable {
     ringSecondsLeft: (json['ringSecondsLeft'] as num?)?.toInt() ?? 0,
     durationSeconds: (json['durationSeconds'] as num?)?.toInt(),
     reached: json['reachedAt'] != null,
+    answeredAt: DateTime.tryParse(json['answeredAt']?.toString() ?? ''),
   );
 
   @override
@@ -61,6 +67,7 @@ class CallInfo extends Equatable {
     ringSecondsLeft,
     durationSeconds,
     reached,
+    answeredAt,
   ];
 }
 
@@ -77,6 +84,7 @@ String riderRoleLabel(Object? rideType) =>
 String otherPersonFor(String? roleLabel) => switch (roleLabel) {
   'Your driver' => 'your driver',
   'Sender' => 'the sender',
+  'Shared ride call' => 'the other riders',
   _ => 'your passenger',
 };
 

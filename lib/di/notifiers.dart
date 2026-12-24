@@ -1,6 +1,8 @@
 // Provider instance
 import 'package:drup/di/providers.dart';
 import 'package:drup/features/calls/provider/call_notifier.dart';
+import 'package:drup/features/calls/provider/group_call_notifier.dart';
+import 'package:drup/features/calls/service/call_mesh.dart';
 import 'package:drup/features/calls/provider/missed_calls_notifier.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
@@ -52,8 +54,31 @@ final callNotifierProvider = StateNotifierProvider<CallNotifier, CallState>((
     ringback: setRingbackOnAndroid,
     networkChanges: Connectivity().onConnectivityChanged.map((_) {}),
     reconnectSocket: socket.reconnectNow,
+    // A group call's ring is the group call's (drupapp spec 0010).
+    isGroupCall: (callId) =>
+        ref.read(groupCallNotifierProvider.notifier).owns(callId),
   );
 });
+
+/// Group calls between the riders of a shared trip (drupapp spec 0010), on
+/// the same socket and ring as one to one calls.
+final groupCallNotifierProvider =
+    StateNotifierProvider<GroupCallNotifier, GroupCallState>((ref) {
+      final socket = ref.watch(socketClientProvider);
+      return GroupCallNotifier(
+        repository: ref.watch(callsRepositoryProvider),
+        events: socket.onCallEvent,
+        emit: socket.emitWhenConnected,
+        meshFactory: WebRtcCallMesh.new,
+        ringer: ref.watch(callRingerProvider),
+        // The app knows who it is from the trip's group, else the profile.
+        myUserId: () {
+          final group = ref.read(rideNotifierProvider).bookedRide?.group;
+          final me = group?.members.where((m) => m.isYou).firstOrNull;
+          return me?.userId ?? ref.read(userNotifierProvider).user?.id;
+        },
+      );
+    });
 
 /// The missed call badges for one ride, while a screen shows it (spec 0009,
 /// AC-12).

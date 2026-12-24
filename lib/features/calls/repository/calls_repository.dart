@@ -3,12 +3,17 @@ import 'dart:async';
 import 'package:drup/data/api/api_routes.dart';
 import 'package:drup/data/api/api_service.dart';
 import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/model/group_call.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// What a person sees when the server gives no usable answer (AC-25).
 const callErrorFallback =
     'Something went wrong with the call. Try again, or call by phone.';
+
+/// The same for a group call: riders have no phone numbers for each other,
+/// so it never offers calling by phone (drupapp spec 0010, AC-24).
+const groupCallErrorFallback = 'Something went wrong with the call. Try again.';
 
 /// Talks to drup-api's call endpoints (spec 0009). Failures come back as a
 /// failed [ApiResponse] whose message is already plain words.
@@ -58,6 +63,25 @@ class CallsRepository {
       data: {'reason': reason},
     ),
   );
+
+  /// Start the shared trip's group call from the rider's own [rideId], or
+  /// join the live one; [callId] joins that call (drupapp spec 0010, AC-5,
+  /// AC-8).
+  Future<ApiResponse<GroupCallSession>> startGroup(
+    String rideId, {
+    String? callId,
+  }) => _groupSession(
+    _apiService.post<Map<String, dynamic>>(
+      ApiRoutes.groupCalls(rideId),
+      data: {'callId': ?callId},
+    ),
+  );
+
+  /// Answer a group call's ring (drupapp spec 0010, AC-8).
+  Future<ApiResponse<GroupCallSession>> acceptGroup(String callId) =>
+      _groupSession(
+        _apiService.post<Map<String, dynamic>>(ApiRoutes.acceptCall(callId)),
+      );
 
   /// Unseen missed calls on [rideId], per caller (AC-12). None on any
   /// failure: a badge that doesn't show is better than a wrong one.
@@ -136,6 +160,24 @@ class CallsRepository {
     }
   }
 
+  Future<ApiResponse<GroupCallSession>> _groupSession(
+    Future<ApiResponse<Map<String, dynamic>>> request,
+  ) async {
+    try {
+      final response = await request;
+      final data = _data(response);
+      if (data == null) return _failure(response, groupCallErrorFallback);
+      return ApiResponse.success(
+        data: GroupCallSession.fromJson(data),
+        message: response.message,
+        statusCode: response.statusCode,
+      );
+    } catch (e) {
+      debugPrint('CallsRepository: $e');
+      return ApiResponse.failure(message: groupCallErrorFallback);
+    }
+  }
+
   Future<ApiResponse<CallInfo>> _call(
     Future<ApiResponse<Map<String, dynamic>>> request,
   ) async {
@@ -163,11 +205,14 @@ class CallsRepository {
   /// A refusal keeps the server's own sentence when it reads like one; raw
   /// text (a Dart error, a code word) and a success whose body we couldn't
   /// read both become [callErrorFallback] (AC-25).
-  ApiResponse<T> _failure<T>(ApiResponse<Map<String, dynamic>> response) {
+  ApiResponse<T> _failure<T>(
+    ApiResponse<Map<String, dynamic>> response, [
+    String fallback = callErrorFallback,
+  ]) {
     return ApiResponse.failure(
       message: response.success
-          ? callErrorFallback
-          : plainServerMessage(response.message, callErrorFallback),
+          ? fallback
+          : plainServerMessage(response.message, fallback),
       statusCode: response.statusCode,
       errorCode: response.errorCode,
     );

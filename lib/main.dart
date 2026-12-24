@@ -12,6 +12,7 @@ import 'package:shorebird_code_push/shorebird_code_push.dart';
 
 import 'core/notifications/push_notifications.dart';
 import 'di/notifiers.dart';
+import 'router/app_routes.dart';
 import 'features/auth/provider/auth_notifier.dart';
 import 'features/drivers/provider/driver_notifier.dart';
 import 'theme/app_theme.dart';
@@ -226,6 +227,16 @@ class _DrupAppState extends ConsumerState<DrupApp> {
       );
     }
     ref.listen(callNotifierProvider, (_, _) => _callOpener?.check());
+    // Group calls (drupapp spec 0010): Accept on the phone's ring opens the
+    // group call screen, which checks the microphone and answers. Call group
+    // opens it itself.
+    ref.listen(groupCallNotifierProvider, (previous, next) {
+      if (next.answering && previous?.answering != true) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => router.push(AppRoutes.groupCallRoute),
+        );
+      }
+    });
 
     // Switching looks fades over 200 ms, or is instant when the phone asks
     // for reduced motion (AC-5).

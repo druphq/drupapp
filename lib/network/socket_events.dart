@@ -78,8 +78,17 @@ class SocketEvents {
   /// Both send and receive – a WebRTC handshake message for the other phone
   static const String callSignal = 'call:signal';
 
+  /// Receive – another rider's group call rings this phone (drupapp spec 0010)
+  static const String callGroupIncoming = 'call:group_incoming';
+
+  /// Receive – a group call changed: who is in it and each member's state
+  /// (drupapp spec 0010)
+  static const String callGroup = 'call:group';
+
   /// Every call event the app listens for.
   static const List<String> callEvents = [
+    callGroupIncoming,
+    callGroup,
     callIncoming,
     callRinging,
     callAccepted,

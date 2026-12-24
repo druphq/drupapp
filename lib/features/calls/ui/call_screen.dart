@@ -7,8 +7,8 @@ import 'package:drup/features/calls/provider/call_notifier.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/service/call_media.dart';
 import 'package:drup/features/calls/service/microphone_permission.dart';
+import 'package:drup/features/calls/ui/widgets/call_round_button.dart';
 import 'package:drup/theme/app_style.dart';
-import 'package:drup/theme/fixed_colors.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -310,7 +310,7 @@ class _Controls extends StatelessWidget {
       case CallPhase.incoming:
         // Accept happened on the phone's ring; this screen only answers it
         // (after the microphone check) or lets the person back out.
-        return _RoundButton(
+        return CallRoundButton(
           icon: Icons.call_end,
           label: 'Decline',
           color: colors.error,
@@ -327,7 +327,7 @@ class _Controls extends StatelessWidget {
           onCallByPhone: onCallByPhone,
         );
       case CallPhase.outgoing:
-        return _RoundButton(
+        return CallRoundButton(
           icon: Icons.call_end,
           label: 'Hang up',
           color: colors.error,
@@ -344,7 +344,7 @@ class _Controls extends StatelessWidget {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                _RoundButton(
+                CallRoundButton(
                   icon: state.muted ? Icons.mic_off : Icons.mic,
                   label: state.muted ? 'Unmute' : 'Mute',
                   color: state.muted ? colors.textPrimary : colors.surfaceMuted,
@@ -358,7 +358,7 @@ class _Controls extends StatelessWidget {
                 // With a car or headset connected: the list. Without one:
                 // a one tap Speaker switch, lit while on (AC-15).
                 if (state.bluetoothAudio)
-                  _RoundButton(
+                  CallRoundButton(
                     icon: audioRouteIcon(state.audioRoute),
                     label: 'Audio',
                     color: colors.surfaceMuted,
@@ -367,7 +367,7 @@ class _Controls extends StatelessWidget {
                     onPressed: onAudioOutput,
                   )
                 else
-                  _RoundButton(
+                  CallRoundButton(
                     icon: Icons.volume_up,
                     label: 'Speaker',
                     color: state.onSpeaker
@@ -383,7 +383,7 @@ class _Controls extends StatelessWidget {
               ],
             ),
             const Gap(28),
-            _RoundButton(
+            CallRoundButton(
               icon: Icons.call_end,
               label: 'Hang up',
               color: colors.error,
@@ -585,89 +585,6 @@ class _OutcomeActions extends StatelessWidget {
             child: const Text('Close'),
           ),
       ],
-    );
-  }
-}
-
-/// A big round call button with its label under it; 72 px, well past the
-/// 48 px minimum, with a small press squash.
-class _RoundButton extends StatefulWidget {
-  const _RoundButton({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.onPressed,
-    this.iconColor,
-    this.size = 72,
-    this.selected,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color color;
-  final VoidCallback onPressed;
-
-  /// White on the red or green circle unless set.
-  final Color? iconColor;
-
-  /// 72 for the main buttons, 60 for Mute and Audio; both past 48.
-  final double size;
-
-  /// For a toggle (Mute): read out as on or off.
-  final bool? selected;
-
-  @override
-  State<_RoundButton> createState() => _RoundButtonState();
-}
-
-class _RoundButtonState extends State<_RoundButton> {
-  bool _pressed = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.colors;
-    final reduceMotion = prefersLessMotion(context);
-    return Semantics(
-      button: true,
-      toggled: widget.selected,
-      label: widget.label,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          GestureDetector(
-            onTapDown: (_) => setState(() => _pressed = true),
-            onTapCancel: () => setState(() => _pressed = false),
-            onTapUp: (_) => setState(() => _pressed = false),
-            onTap: widget.onPressed,
-            child: AnimatedScale(
-              scale: _pressed && !reduceMotion ? 0.94 : 1,
-              duration: const Duration(milliseconds: 90),
-              curve: Curves.easeOut,
-              child: Container(
-                width: widget.size,
-                height: widget.size,
-                decoration: BoxDecoration(
-                  color: widget.color,
-                  shape: BoxShape.circle,
-                ),
-                // White on the red or green circle in both looks.
-                child: Icon(
-                  widget.icon,
-                  color: widget.iconColor ?? FixedColors.white,
-                  size: widget.size * 0.44,
-                ),
-              ),
-            ),
-          ),
-          const Gap(10),
-          ExcludeSemantics(
-            child: Text(
-              widget.label,
-              style: TextStyles.t2.copyWith(color: colors.textPrimary),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
