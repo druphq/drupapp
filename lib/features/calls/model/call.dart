@@ -1,3 +1,4 @@
+import 'package:drup/features/drivers/model/ride_kind.dart';
 import 'package:equatable/equatable.dart';
 
 /// One in app audio call as the server describes it (spec 0009).
@@ -63,8 +64,24 @@ class CallInfo extends Equatable {
   ];
 }
 
+/// How a driver names the person who booked: "Sender" on a delivery,
+/// "Passenger" otherwise (spec 0009, AC-27). The server's `peer.roleLabel`
+/// uses the same words.
+String riderRoleLabel(Object? rideType) =>
+    isDeliveryRideType(rideType) ? 'Sender' : 'Passenger';
+
+/// Completes "so you can talk to …" (and other sentences naming the other
+/// person) from a role label: "your driver", "the sender" or "your
+/// passenger" (spec 0009, AC-5, AC-27). An incoming call knows only the
+/// label, so the words key off it.
+String otherPersonFor(String? roleLabel) => switch (roleLabel) {
+  'Your driver' => 'your driver',
+  'Sender' => 'the sender',
+  _ => 'your passenger',
+};
+
 /// The other person on a call: first name, photo and a role label such as
-/// "Your driver" or "Passenger".
+/// "Your driver", "Passenger" or "Sender".
 class CallPeer extends Equatable {
   const CallPeer({
     required this.userId,

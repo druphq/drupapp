@@ -179,12 +179,17 @@ class _DrupAppState extends ConsumerState<DrupApp> {
             ref,
             rideId: call.rideId,
             calleeId: call.callerId.isEmpty ? null : call.callerId,
-            // The push has no name; the server's answer fills it in.
+            // The push has no name; the server's answer fills it in. A
+            // driver's caller is the sender on a delivery (AC-27).
             peer: CallPeer(
               userId: call.callerId,
-              roleLabel: call.asDriver ? 'Passenger' : 'Your driver',
+              roleLabel: call.asDriver
+                  ? riderRoleLabel(call.rideType)
+                  : 'Your driver',
             ),
-            otherPerson: call.asDriver ? 'your passenger' : 'your driver',
+            otherPerson: otherPersonFor(
+              call.asDriver ? riderRoleLabel(call.rideType) : 'Your driver',
+            ),
           ),
         );
       },

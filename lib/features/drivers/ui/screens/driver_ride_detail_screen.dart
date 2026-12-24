@@ -651,7 +651,7 @@ class _DriverRideDetailScreenState
             const Gap(12),
             Expanded(
               child: Text(
-                'Passenger details will appear once assigned.',
+                '$_riderLabel details will appear once assigned.',
                 style: TextStyles.t2.copyWith(
                   fontSize: FontSizes.s14,
                   color: context.colors.textSecondary,
@@ -672,7 +672,7 @@ class _DriverRideDetailScreenState
     final riderId = (p['_id'] ?? p['id'] ?? '').toString();
 
     return _card(
-      title: 'Passenger',
+      title: _riderLabel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -687,14 +687,14 @@ class _DriverRideDetailScreenState
                 rideId: _rideId,
                 // A shared ride must name the passenger, even with no seats.
                 calleeId: _isShared ? riderId : null,
-                otherPerson: 'your passenger',
+                otherPerson: otherPersonFor(_riderLabel),
                 calling: _calling,
                 phone: phone,
                 peer: CallPeer(
                   userId: riderId,
                   firstName: firstName.isEmpty ? null : firstName,
                   photoUrl: photo.isEmpty ? null : photo,
-                  roleLabel: 'Passenger',
+                  roleLabel: _riderLabel,
                 ),
               ),
             ),
@@ -702,6 +702,10 @@ class _DriverRideDetailScreenState
       ),
     );
   }
+
+  /// The person who booked, as the driver sees them: "Sender" on a delivery,
+  /// "Passenger" otherwise (spec 0009, AC-27).
+  String get _riderLabel => riderRoleLabel(_rideType);
 
   /// The rider card has the Call button unless the Passengers card shows one
   /// per seat (a shared ride whose seats loaded).
@@ -729,7 +733,7 @@ class _DriverRideDetailScreenState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                name.isNotEmpty ? name : 'Passenger',
+                name.isNotEmpty ? name : _riderLabel,
                 style: TextStyles.t2.copyWith(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,

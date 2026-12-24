@@ -65,7 +65,9 @@ void main() {
     tap(callBack: true);
     await pumpEventQueue();
     expect(seen, [('r1', 'u1')]);
-    expect(calledBack, [(rideId: 'r1', callerId: 'u1', asDriver: true)]);
+    expect(calledBack, [
+      (rideId: 'r1', callerId: 'u1', asDriver: true, rideType: ''),
+    ]);
     expect(opened, isEmpty);
   });
 
@@ -88,7 +90,9 @@ void main() {
     tap(callBack: true);
     expect(calledBack, isEmpty);
     settle();
-    expect(calledBack, [(rideId: 'r1', callerId: 'u1', asDriver: false)]);
+    expect(calledBack, [
+      (rideId: 'r1', callerId: 'u1', asDriver: false, rideType: ''),
+    ]);
   });
 
   test('nothing happens when nobody signs in', () async {
@@ -97,6 +101,40 @@ void main() {
     await pumpEventQueue();
     expect(seen, isEmpty);
     expect(opened, isEmpty);
+  });
+
+  // Spec 0009, AC-29: a sender's tap on a delivery opens its details.
+  test("a sender's tap on a delivery opens that delivery's details", () async {
+    settle();
+    tap(push: {...data, 'rideType': 'delivery'});
+    await pumpEventQueue();
+    expect(seen, [('r1', 'u1')]);
+    expect(opened, ['/delivery-details?rideId=r1']);
+  });
+
+  test('a ride type that is not a delivery opens the trip screen', () async {
+    settle();
+    tap(push: {...data, 'rideType': 'individual'});
+    await pumpEventQueue();
+    expect(opened, ['/ride-status?rideId=r1']);
+  });
+
+  test("a driver's tap on a delivery still just opens the app", () async {
+    settle();
+    driver = true;
+    tap(push: {...data, 'rideType': 'delivery'});
+    await pumpEventQueue();
+    expect(opened, isEmpty);
+  });
+
+  test('Call back carries the ride type for the words (AC-27)', () async {
+    settle();
+    driver = true;
+    tap(callBack: true, push: {...data, 'rideType': 'delivery'});
+    await pumpEventQueue();
+    expect(calledBack, [
+      (rideId: 'r1', callerId: 'u1', asDriver: true, rideType: 'delivery'),
+    ]);
   });
 
   test('a push with no ride does nothing', () async {

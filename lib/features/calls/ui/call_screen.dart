@@ -252,8 +252,7 @@ void _callByPhone(String phone) {
   launchUrl(Uri(scheme: 'tel', path: phone));
 }
 
-String _otherPersonWords(CallPeer? peer) =>
-    peer?.roleLabel == 'Your driver' ? 'your driver' : 'your passenger';
+String _otherPersonWords(CallPeer? peer) => otherPersonFor(peer?.roleLabel);
 
 class _Avatar extends StatelessWidget {
   const _Avatar({required this.peer});

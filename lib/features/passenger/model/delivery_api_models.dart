@@ -1,3 +1,4 @@
+import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/utils/fare_rows.dart';
 import 'package:equatable/equatable.dart';
 import 'delivery_stop.dart';
@@ -478,6 +479,14 @@ class BookedDelivery extends Equatable {
   /// The driver went silent with parcels on board (spec 0007, AC-23).
   final DateTime? stalledAt;
 
+  /// The driver who accepted it, once one has (spec 0009, AC-28). Missing on
+  /// replies that send the driver as a bare id, or none.
+  final DriverInfo? driver;
+
+  /// When the sender and the driver may call each other in the app, worked
+  /// out by the server; closed when absent (spec 0009, AC-3, AC-28).
+  final CallingWindow calling;
+
   const BookedDelivery({
     required this.id,
     required this.rideNumber,
@@ -503,6 +512,8 @@ class BookedDelivery extends Equatable {
     required this.createdAt,
     this.deliveryStops = const [],
     this.stalledAt,
+    this.driver,
+    this.calling = CallingWindow.closed,
   });
 
   factory BookedDelivery.fromJson(Map<String, dynamic> json) {
@@ -547,6 +558,11 @@ class BookedDelivery extends Equatable {
       stalledAt: json['stalledAt'] is String
           ? DateTime.tryParse(json['stalledAt'] as String)?.toLocal()
           : null,
+      driver: switch (json['driver']) {
+        Map driver => DriverInfo.fromJson(Map<String, dynamic>.from(driver)),
+        _ => null,
+      },
+      calling: CallingWindow.fromJson(json['calling']),
     );
   }
 
@@ -567,6 +583,8 @@ class BookedDelivery extends Equatable {
   List<Object?> get props => [
     deliveryStops,
     stalledAt,
+    driver,
+    calling,
     id,
     rideNumber,
     rideType,

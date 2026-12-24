@@ -5,6 +5,7 @@ import 'package:drup/features/passenger/model/rider_trip_status.dart';
 import 'dart:async';
 
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
+import 'package:drup/features/passenger/ui/widgets/delivery_driver_card.dart';
 import 'package:drup/features/passenger/ui/widgets/sender_stops_card.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/router/app_routes.dart';
@@ -165,6 +166,12 @@ class _DeliveryDetailsScreenState extends ConsumerState<DeliveryDetailsScreen> {
           const Gap(12),
           _buildMapPreview(delivery),
           const Gap(12),
+          // Who is carrying it, with the in app Call button, once a driver
+          // has accepted (spec 0009, AC-28).
+          if (delivery.driver != null) ...[
+            DeliveryDriverCard(delivery: delivery),
+            const Gap(12),
+          ],
           if (delivery.isMultiStop) ...[
             SenderStopsCard(
               stops: delivery.deliveryStops,

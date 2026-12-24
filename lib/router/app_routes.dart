@@ -421,7 +421,10 @@ class AppScreens {
     parentNavigatorKey: rootNavigator,
     path: AppRoutes.deliveryDetailsRoute,
     pageBuilder: (context, state) {
-      final deliveryId = state.extra as String;
+      // From the app's own screens the id comes as `extra`; from a missed call
+      // notification, as `?rideId=` (spec 0009, AC-29).
+      final deliveryId =
+          state.extra as String? ?? state.uri.queryParameters['rideId'] ?? '';
       return slideRightTransitionPage(
         key: state.pageKey,
         child: DeliveryDetailsScreen(deliveryId: deliveryId),
