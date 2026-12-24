@@ -238,4 +238,4 @@ _Steps for Slice 7: the error wording check and the test suites, plus the whole 
 - AC-13, AC-18: the two races from Critical test scenarios (two callers to one driver, both hanging up at once)
 - AC-21, AC-24: the 90 day TTL index, no audio fields, and relay credentials only in the start and accept answers
 - Call screen: every state and outcome, its buttons, and the 48 px minimum (widget tests)
-- Not covered by tests: the microphone refused sheet (it needs the system permission), and anything only real phones can show; those are in the two phone list above
+- Not covered by tests: the microphone refused sheet and the Audio output sheet with its Bluetooth permission (both need system permissions), and anything only real phones can show; those are in the two phone list above
