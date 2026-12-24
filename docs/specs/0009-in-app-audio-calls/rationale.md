@@ -85,3 +85,28 @@ Option 2 is the only one that meets your "own servers, no third party" line with
 - **Android 14 crash guard.** `flutter_callkit_incoming` with Firebase push crashes silently on Android 14 and up without the phone call foreground service type, so the manifest permissions in Slice 3 include it.
 - **Fixes from the cross check (applied on your pick).** A second model read the draft and found decisions the build would otherwise have guessed. The ones that changed the design: a unique index on live calls so two simultaneous starts can't both ring; a `ready` signal so the offer isn't lost when the callee's app was asleep; a `person:<userId>` socket room so rider mode or driver mode doesn't matter; a data only call push sender (the existing sender always adds a visible notification); shared ride windows read from each passenger's own status; a 2 hour call cap with presence tracking for the sweep; UDP only relay plus NAT settings for coturn; and per caller missed badges.
 - **No proximity sensor handling in v1.** It needs another plugin; left as a Follow-up rather than added silently.
+
+## Delivery calls (added 2026-12-24)
+
+Deliveries were left out of the first version only to keep the first build to rides. Nothing about a delivery is different for calling: the sender is the ride's `user` and the driver is its `driver`, the same two accounts a ride has. So the change is mostly removing two refusals and fixing the wording.
+
+**Decided with you, each with its runner up:**
+- **Update this spec, not a new one.** AC-2 itself changes, so one contract for calls is easier to build and check than two. A new spec would also have taken the number 0010, which already means ad slots in the older specs repo. Runner up: a new spec 0010 that extends this one.
+- **Sender and driver only.** An in app call can only ring someone signed in to Drup. Recipients and stop contacts are only a name and phone number, and they already have a working path: the driver's phone Call link. Runner up: also ring a recipient whose phone matches a Drup account. That means matching strangers' numbers to accounts and tells a stranger the driver can reach their account, which is a privacy decision of its own. A browser call from the tracking page was the third option, but it is a much bigger build and puts calling on a public link. Both are in Follow-up.
+- **Single and multi stop deliveries.** Multi stop runs are the longest, where a sender most needs the driver. Runner up: single only for now.
+- **The same switch.** `audio_calls_enabled` is a kill switch for the relay, and the relay is shared, so one switch is the honest control. Runner up: a separate `delivery_calls_enabled`.
+- **The same window as rides.** One rule to build and test. It already covers return stops and a delivery being checked, because the Ride stays `in_progress` through both. Runner up: 60 minutes after delivery, for "where did you leave it" calls.
+- **A new driver card on the sender's delivery screen.** The screen showed no driver at all, so a lone Call button would leave the sender unable to check who is coming. Runner up: a Call button in the header only.
+- **"Sender" on the driver's side.** It matches the word the booking flow uses. Runner up: "Customer".
+
+**Calls made while writing the spec:**
+- **No new `callerRole` value.** The sender is stored as `rider` (the ride's user), and the wording comes from the ride type. Adding a `sender` value would touch the model, the admin list and every role check, for no new behaviour. Runner up: a `sender` role.
+- **`rideType` in the call pushes.** The app needs it to open the right screen from a missed call before it has fetched the ride. A push from an older server without it falls back to today's ride status screen. Runner up: fetch the ride first, then route, which adds a request and a delay on every tap.
+- **The driver card stays after the window closes, without the Call button.** The delivery details screen is also the record in My Rides, so who delivered stays useful. Runner up: hide the card when calling closes.
+- **Fixes from the Fable cross check (applied on your pick).** A second model read the delivery draft against the code and found places the build would have guessed. The ones that changed the design:
+  - the server reads the ride type through `call.ride` on the paths that hold only the call;
+  - the delivery details route also accepts `?rideId=` so a missed call tap can open it;
+  - `ride:cancelled` is sent after a driver's requeue save, so a stale card can't linger;
+  - a sender's Call back never rings a replacement driver;
+  - "Sender" reaches the call screen, Call back and badge text;
+  - `rideType` stays off the incoming push, where nothing reads it.
