@@ -21,14 +21,12 @@ import 'router/app_router.dart';
 import 'features/ads/provider/ad_events.dart';
 import 'features/ads/provider/ads_notifier.dart';
 import 'network/socket_session.dart';
-import 'features/calls/provider/call_notifier.dart';
 import 'features/calls/service/callkit_bridge.dart';
-import 'features/calls/ui/call_screen.dart';
+import 'features/calls/ui/call_screen_opener.dart';
 import 'features/calls/ui/widgets/call_button.dart';
 import 'features/calls/model/call.dart';
 import 'features/calls/repository/calls_repository.dart';
 import 'features/calls/service/missed_call_tap.dart';
-import 'router/app_routes.dart';
 
 /// Pushes that arrive while the app is in the background or closed. Pushes
 /// with a notification block are shown by Android itself; this only rings or
@@ -109,6 +107,7 @@ class DrupApp extends ConsumerStatefulWidget {
 }
 
 class _DrupAppState extends ConsumerState<DrupApp> {
+  CallScreenOpener? _callOpener;
   StreamSubscription<String>? _tokenRefresh;
 
   /// Back in the foreground: refetch ads if the cache is 15 minutes old
@@ -195,6 +194,7 @@ class _DrupAppState extends ConsumerState<DrupApp> {
   @override
   void dispose() {
     _tokenRefresh?.cancel();
+    _callOpener?.dispose();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -211,15 +211,16 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     // own ring is the only ring (AC-7); the call screen opens once Accept is
     // tapped there, or to say the call was missed. Outgoing calls open it
     // from the Call button.
-    ref.listen(callNotifierProvider, (previous, next) {
-      final accepted = next.answering && previous?.answering != true;
-      final missed =
-          next.outcome == CallOutcome.missedHere &&
-          previous?.outcome != CallOutcome.missedHere;
-      if ((accepted || missed) && !CallScreen.isShowing) {
-        router.push(AppRoutes.callRoute);
-      }
-    });
+    // The opener also brings the screen back when a navigation replaced it,
+    // such as the splash moving on after answering from a closed app.
+    if (_callOpener?.router != router) {
+      _callOpener?.dispose();
+      _callOpener = CallScreenOpener(
+        router,
+        () => ref.read(callNotifierProvider),
+      );
+    }
+    ref.listen(callNotifierProvider, (_, _) => _callOpener?.check());
 
     // Switching looks fades over 200 ms, or is instant when the phone asks
     // for reduced motion (AC-5).
