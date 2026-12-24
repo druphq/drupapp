@@ -3,7 +3,9 @@ package com.drup.app
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.telecom.CallAudioState
 import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
+import com.hiennv.flutter_callkit_incoming.CallkitConnection
 import com.hiennv.flutter_callkit_incoming.CallkitNotificationService
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -54,9 +56,32 @@ class MainActivity : FlutterActivity() {
                     // A car or headset is connected, read from the audio system so it
                     // works before the Bluetooth permission is granted (spec 0009, AC-15).
                     "hasBluetoothAudio" -> result.success(hasBluetoothAudio())
+                    // Android's call system owns the audio route of a call it hosts and
+                    // ignores the app's own speaker switch, so the route goes through the
+                    // call's Connection (spec 0009, AC-15).
+                    "setCallRoute" -> {
+                        val callId = call.argument<String>("callId") ?: ""
+                        val route = call.argument<String>("route") ?: ""
+                        result.success(setCallRoute(callId, route))
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun setCallRoute(callId: String, route: String): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val connection = CallkitConnection.find(callId) ?: return false
+        connection.setAudioRoute(
+            when (route) {
+                "speaker" -> CallAudioState.ROUTE_SPEAKER
+                "bluetooth" -> CallAudioState.ROUTE_BLUETOOTH
+                "wired-headset" -> CallAudioState.ROUTE_WIRED_HEADSET
+                else -> CallAudioState.ROUTE_EARPIECE
+            }
+        )
+        return true
     }
 
     private fun hasBluetoothAudio(): Boolean {

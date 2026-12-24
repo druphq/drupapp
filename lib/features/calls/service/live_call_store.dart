@@ -76,3 +76,18 @@ Future<bool> bluetoothAudioOnAndroid() async {
     return false;
   }
 }
+
+/// Moves a call's sound to [routeId] (earpiece, speaker, bluetooth or
+/// wired-headset) through Android's call system, which owns the route of a
+/// call it hosts and ignores the app's own speaker switch (AC-15).
+Future<void> setCallRouteOnAndroid(String callId, String routeId) async {
+  if (!Platform.isAndroid) return;
+  try {
+    await _callTask.invokeMethod<bool>('setCallRoute', {
+      'callId': callId,
+      'route': routeId,
+    });
+  } catch (e) {
+    debugPrint('Call task channel: $e');
+  }
+}

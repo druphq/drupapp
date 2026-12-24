@@ -210,6 +210,7 @@ class CallNotifier extends StateNotifier<CallState> {
     void Function(bool live)? onLiveChanged,
     Stream<bool> holdChanges = const Stream.empty(),
     Future<bool> Function()? bluetoothAudio,
+    Future<void> Function(String callId, String routeId)? callSystemRoute,
     Stream<void> networkChanges = const Stream.empty(),
     void Function()? reconnectSocket,
     this.statsEvery = const Duration(seconds: 2),
@@ -225,6 +226,7 @@ class CallNotifier extends StateNotifier<CallState> {
        _onLiveChanged = onLiveChanged,
        _reconnectSocket = reconnectSocket,
        _bluetoothAudio = bluetoothAudio ?? _noBluetooth,
+       _callSystemRoute = callSystemRoute,
        super(const CallState()) {
     _events = events.listen(_onEvent);
     _ringEvents = ringer.events.listen(_onRingEvent);
@@ -234,6 +236,7 @@ class CallNotifier extends StateNotifier<CallState> {
 
   final void Function()? _reconnectSocket;
   final Future<bool> Function() _bluetoothAudio;
+  final Future<void> Function(String callId, String routeId)? _callSystemRoute;
   static Future<bool> _noBluetooth() async => false;
 
   /// Where the call played before the speaker went on, to go back to.
@@ -453,6 +456,10 @@ class CallNotifier extends StateNotifier<CallState> {
     final media = _media;
     if (media == null || !state.hasAudio) return;
     await media.selectRoute(routeId);
+    // Android's call system owns the route of the call it hosts; without
+    // this the speaker switch is ignored on a real phone.
+    final callId = state.callId;
+    if (callId != null) await _callSystemRoute?.call(callId, routeId);
     if (mounted)
       state = state.copyWith(audioRoute: media.currentRoute ?? routeId);
   }

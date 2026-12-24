@@ -65,6 +65,7 @@ void main() {
     late List<_FakeMedia> medias;
     late int socketReconnects;
     late bool carConnected;
+    late List<String> callSystemRoutes;
     late CallNotifier notifier;
 
     setUp(() {
@@ -77,6 +78,7 @@ void main() {
       medias = [];
       socketReconnects = 0;
       carConnected = false;
+      callSystemRoutes = [];
       notifier = CallNotifier(
         repository: repo,
         events: socket.stream,
@@ -89,6 +91,8 @@ void main() {
         ringer: _Ringer(ring.stream),
         holdChanges: hold.stream,
         bluetoothAudio: () async => carConnected,
+        callSystemRoute: (callId, routeId) async =>
+            callSystemRoutes.add('$callId $routeId'),
         networkChanges: network.stream,
         reconnectSocket: () => socketReconnects++,
         statsEvery: const Duration(milliseconds: 10),
@@ -338,6 +342,17 @@ void main() {
       expect(media.selected.sublist(media.selected.length - 2), [
         'speaker',
         'earpiece',
+      ]);
+    });
+
+    test("the speaker switch also goes through Android's call system, which "
+        'owns the route on a real phone (AC-15, found on a phone)', () async {
+      await callerInCall();
+      await notifier.toggleSpeaker();
+      await notifier.toggleSpeaker();
+      expect(callSystemRoutes.sublist(callSystemRoutes.length - 2), [
+        'c1 speaker',
+        'c1 earpiece',
       ]);
     });
 
