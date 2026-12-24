@@ -206,3 +206,36 @@ _Steps for Slice 6: presence, the minute sweep, and the admin Calls list. Server
 - AC-11, AC-17, AC-19: sweep tests (stale ring, one phone still connected, both gone 30 s versus 61 s, the 2 hour cap, calling again after), plus the phone steps above
 - AC-21: the sweep clears `live` on every call it ends, so nobody is stuck in a call; records still expire after 90 days through the TTL index from Slice 1
 - AC-22: admin endpoint tests (names, host ride, paging, empty, 404, 403); the drup-admin card is built and type checked but needs a look in a browser
+
+# Verify: in app audio calls, Slice 7 (hardening) · spec 0009 · updated 2026-12-24
+_Steps for Slice 7: the error wording check and the test suites, plus the whole feature's two phone check list (from Critical test scenarios). The app change is Dart only (call errors now always show plain words), so a `shorebird patch android` over a build that already has the call plugins is enough. Run the phone steps on two real Android phones on mobile data, against the live API and the VPS relay._
+
+## Two phone check list (the whole feature)
+- [ ] Happy path: a rider calls the driver of an `in_progress` ride; the driver's app is fully closed and the phone locked; it rings full screen; the driver taps Accept, unlocks, and both hear each other; the rider hangs up → both see "Call ended · mm:ss", the record is `ended` with a duration, and coturn's log shows two relay allocations → AC-6, AC-7, AC-9, AC-18, AC-23
+- [ ] Missed: the callee does nothing for 30 seconds → the caller sees "No answer." with Call again and Call by phone; the callee gets "Missed call from your driver" (or "...your passenger") and a badge on the Call button → AC-11, AC-12
+- [ ] Missed across a restart: restart drup-api while it rings → it still ends as `missed` within about a minute (the sweep) → AC-11
+- [ ] Both at once: rider and driver tap Call at the same moment → one call, both land in it, and neither phone keeps ringing → AC-14
+- [ ] Busy: A calls B while B is on a call with C → A sees "They're on another call. Try again in a moment.", B gets a missed call notice, and C's call carries on → AC-13
+- [ ] Window and who: a shared passenger tries to call another passenger (no Call button for them, and the API answers 403); 16 minutes after `completedAt` the Call button is gone; a driver who cancelled loses the button at once; a delivery has no Call button → AC-2, AC-3
+- [ ] Rate limit: call and hang up 7 times within 10 minutes → the 7th says "You've called a lot in a short time. Please wait a few minutes." → AC-4
+- [ ] Drop: mid call, put the caller's phone out of signal for about 5 seconds → "Reconnecting…", then the audio comes back; for about 20 seconds → both see "Call dropped." and the record is `ended` → AC-17
+- [ ] Asleep callee: with the callee's app fully closed, the call still connects (the offer waits for the callee's `ready`) → AC-9
+- [ ] Relay: from a laptop, coturn refuses an expired credential, a relay to `127.0.0.1`, and a TCP relay request → AC-23, AC-24
+- [ ] Admin: an admin without `rides.view` gets no Calls card (API 403); a shared host ride's page shows its passengers' calls → AC-22
+- [ ] Plain words: against a local drup-api with `TURN_SECRET` left empty (never the live one), tapping Call says "Calling in the app isn't set up yet. Call by phone instead.", never a code or raw text → AC-25
+
+## Value sourcing
+- [ ] The words on a refused call come from the server's own sentence when it reads like one, otherwise the app's fallback "Something went wrong with the call. Try again, or call by phone." (no underscores, Dart errors or code words reach the screen) → AC-25
+
+## Commands
+- [ ] drup-api: `NODE_OPTIONS='--experimental-vm-modules' NODE_ENV=test npx jest tests/regression/call --forceExit` → 93 pass (13 new in `callHardening.test.js`: check order, races, credentials, retention) → AC-1 to AC-4, AC-13, AC-14, AC-18, AC-21, AC-24
+- [ ] drupapp: `flutter test test/calls` → 104 pass (new: `call_screen_test.dart` for every call screen state, `call_errors_test.dart` for the error words) → AC-6, AC-9, AC-10, AC-11, AC-13, AC-15 to AC-19, AC-25
+- [ ] drupapp: `flutter test` → all pass; `flutter analyze lib test` → no new issues (201, the same as before)
+
+## Acceptance-criteria coverage (Slice 7)
+- AC-25: every call `ApiError` message checked against the AC wording (all match); the app runs call refusals through `plainServerMessage` with the call fallback, and a success with an unreadable body shows the fallback instead of the server's success words
+- AC-1 to AC-4, AC-13, AC-14: the start check order tested pair by pair (first rule that applies answers)
+- AC-13, AC-18: the two races from Critical test scenarios (two callers to one driver, both hanging up at once)
+- AC-21, AC-24: the 90 day TTL index, no audio fields, and relay credentials only in the start and accept answers
+- Call screen: every state and outcome, its buttons, and the 48 px minimum (widget tests)
+- Not covered by tests: the microphone refused sheet (it needs the system permission), and anything only real phones can show; those are in the two phone list above

@@ -254,8 +254,8 @@ Prerequisite (yours, done 2026-12-22): the VPS is up and `dig +short srv2274158.
 15. drup-api: `GET /api/v1/admin/rides/:rideId/calls` with `requirePermission(PERMISSIONS.RIDES_VIEW)`, paginated, including a host ride's passengers' rides, driver names from `Driver`; drup-admin: the Calls section on the ride detail page with its empty state, satisfies **AC-22** · **done 2026-12-23** (admin page built and type checked, not yet opened in a browser)
 
 *Slice 7: hardening*
-16. Errors: every new `ApiError` message checked against AC wording; the app maps unknown errors to the friendly fallback, satisfies **AC-25**
-17. Tests: Jest regression suite for `call.service.js` and the routes (rules, check order, races on the live call index, sweep); Flutter unit tests for `call_notifier.dart` with fake repository, socket and WebRTC session (including held early events and the glare path); widget tests for the call screen states; the manual two phone check list from Critical test scenarios, satisfies **AC-1** to **AC-25**
+16. Errors: every new `ApiError` message checked against AC wording; the app maps unknown errors to the friendly fallback, satisfies **AC-25** · **done 2026-12-24**
+17. Tests: Jest regression suite for `call.service.js` and the routes (rules, check order, races on the live call index, sweep); Flutter unit tests for `call_notifier.dart` with fake repository, socket and WebRTC session (including held early events and the glare path); widget tests for the call screen states; the manual two phone check list from Critical test scenarios, satisfies **AC-1** to **AC-25** · **tests written 2026-12-24** (Jest and Flutter green; the two phone list is in `verify.md`, not yet run)
 
 ## Consequences
 
