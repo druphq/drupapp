@@ -493,7 +493,7 @@ class CallNotifier extends StateNotifier<CallState> {
       final callId = data['callId']?.toString();
       if (callId == null) return;
       if (state.phase == CallPhase.incoming && state.callId == callId) {
-        _toIdle();
+        _ringGone();
       } else {
         unawaited(_stopRing(callId));
       }
@@ -575,7 +575,7 @@ class CallNotifier extends StateNotifier<CallState> {
         }
       case RingAction.timedOut:
         // The server marks it missed on its own clock (AC-8).
-        if (current && state.phase == CallPhase.incoming) _toIdle();
+        if (current && state.phase == CallPhase.incoming) _ringGone();
       case RingAction.ended:
         // Our own stop coming back, or Hang up on the ongoing notification.
         if (_stoppedHere.remove(callId)) return;
@@ -587,7 +587,7 @@ class CallNotifier extends StateNotifier<CallState> {
           case CallPhase.reconnecting:
             unawaited(hangUp());
           case CallPhase.incoming:
-            _toIdle();
+            _ringGone();
           case CallPhase.idle:
           case CallPhase.ended:
             break;
@@ -671,10 +671,10 @@ class CallNotifier extends StateNotifier<CallState> {
         if (state.phase == CallPhase.outgoing) {
           _finish(CallOutcome.noAnswer);
         } else if (state.phase == CallPhase.incoming) {
-          _toIdle();
+          _ringGone();
         }
       case SocketEvents.callCancelled:
-        if (state.phase == CallPhase.incoming) _toIdle();
+        if (state.phase == CallPhase.incoming) _ringGone();
       case SocketEvents.callEnded:
         _onRemoteEnded(event.data);
       case SocketEvents.callSignal:
@@ -1016,6 +1016,28 @@ class CallNotifier extends StateNotifier<CallState> {
         if (mounted && state.phase == CallPhase.ended) _toIdle();
       });
     }
+  }
+
+  /// The ring stopped before this phone answered: nobody picked up in time,
+  /// or the caller gave up. Someone who already tapped Accept (and may still
+  /// be deciding about the microphone) sees "You missed this call." with
+  /// Call back, never an empty screen (AC-5). A ring nobody touched just
+  /// goes away.
+  void _ringGone() {
+    if (!state.answering) {
+      _toIdle();
+      return;
+    }
+    _endHere();
+    _stopTimers();
+    state = CallState(
+      phase: CallPhase.ended,
+      callId: state.callId,
+      rideId: state.rideId,
+      calleeId: state.calleeId,
+      peer: state.peer,
+      outcome: CallOutcome.missedHere,
+    );
   }
 
   void _toIdle({bool keepCancelPending = false}) {

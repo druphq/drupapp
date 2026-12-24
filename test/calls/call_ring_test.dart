@@ -227,6 +227,56 @@ void main() {
     },
   );
 
+  group('the ring ends while they are answering (AC-5, found on a phone)', () {
+    Future<void> answering() async {
+      await event('call:incoming', incomingEvent('c1'));
+      await ringEvent(RingAction.accept, 'c1');
+      expect(notifier.state.answering, isTrue);
+    }
+
+    void expectMissedHere() {
+      expect(notifier.state.phase, CallPhase.ended);
+      expect(notifier.state.outcome, CallOutcome.missedHere);
+      expect(callStatusText(notifier.state), 'You missed this call.');
+      expect(notifier.state.canCallAgain, isTrue);
+      expect(notifier.state.peer?.firstName, 'Chinedu');
+    }
+
+    test('nobody answered in time: the server says missed', () async {
+      await answering();
+      await event('call:missed', {'callId': 'c1'});
+      expectMissedHere();
+
+      // Call back calls the person who rang, on the same ride.
+      await notifier.callAgain();
+      expect(repo.started, [('r1', 'u2')]);
+    });
+
+    test('the caller hung up first: the socket says cancelled', () async {
+      await answering();
+      await event('call:cancelled', {'callId': 'c1'});
+      expectMissedHere();
+    });
+
+    test('the caller hung up first: the push says cancelled', () async {
+      await answering();
+      notifier.onPush({'type': 'call_cancelled', 'callId': 'c1'});
+      expectMissedHere();
+    });
+
+    test("the phone's own ring ran out", () async {
+      await answering();
+      await ringEvent(RingAction.timedOut, 'c1');
+      expectMissedHere();
+    });
+
+    test('a ring nobody touched still just goes away', () async {
+      await event('call:incoming', incomingEvent('c1'));
+      await event('call:missed', {'callId': 'c1'});
+      expect(notifier.state.isIdle, isTrue);
+    });
+  });
+
   test(
     'a call the app was swiped away from is ended as dropped on launch (AC-19)',
     () async {

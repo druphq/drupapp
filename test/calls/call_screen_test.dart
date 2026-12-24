@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/provider/call_notifier.dart';
@@ -344,6 +346,53 @@ void main() {
       calling.copyWith(phase: CallPhase.ended, outcome: CallOutcome.noAnswer),
     );
     expect(tester.widget<PopScope>(find.byType(PopScope)).canPop, isTrue);
+  });
+
+  testWidgets('closing takes a sheet open over the call with it, never '
+      'leaving an empty call screen (found on a phone)', (tester) async {
+    await open(tester, calling);
+    unawaited(
+      showModalBottomSheet<bool>(
+        context: tester.element(find.byType(CallScreen)),
+        builder: (_) => const Text('Allow your microphone'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Allow your microphone'), findsOneWidget);
+
+    await show(tester, const CallState());
+
+    expect(find.text('Allow your microphone'), findsNothing);
+    expect(find.byType(CallScreen), findsNothing);
+    expect(find.text('Ride screen'), findsOneWidget);
+  });
+
+  testWidgets('a ring that runs out while a sheet is open closes the sheet '
+      'and says You missed this call (AC-5, found on a phone)', (tester) async {
+    const ringing = CallState(
+      phase: CallPhase.incoming,
+      callId: 'c1',
+      rideId: 'r1',
+      calleeId: 'u2',
+      peer: driver,
+    );
+    await open(tester, ringing);
+    unawaited(
+      showModalBottomSheet<bool>(
+        context: tester.element(find.byType(CallScreen)),
+        builder: (_) => const Text('Allow your microphone'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await show(
+      tester,
+      ringing.copyWith(phase: CallPhase.ended, outcome: CallOutcome.missedHere),
+    );
+
+    expect(find.text('Allow your microphone'), findsNothing);
+    expect(find.text('You missed this call.'), findsOneWidget);
+    expect(find.text('Call back'), findsOneWidget);
   });
 
   testWidgets('the screen closes itself when the call goes back to idle', (

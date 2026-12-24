@@ -118,8 +118,20 @@ class _CallScreenState extends ConsumerState<CallScreen> {
     super.dispose();
   }
 
+  /// Leaves the call screen. A sheet open over it (the microphone explainer)
+  /// closes with it: popping only the top route would close the sheet and
+  /// leave an empty call screen behind.
   void _close() {
+    _closeSheetsAbove();
     if (context.canPop()) context.pop();
+  }
+
+  /// Closes any sheet open over the call screen.
+  void _closeSheetsAbove() {
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) {
+      Navigator.of(context).popUntil((top) => top == route);
+    }
   }
 
   Future<void> _accept(CallState state) async {
@@ -138,12 +150,18 @@ class _CallScreenState extends ConsumerState<CallScreen> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(callNotifierProvider, (_, next) {
+    ref.listen(callNotifierProvider, (previous, next) {
       if (next.isIdle) {
         _close();
-      } else {
-        _answerIfAccepted(next);
+        return;
       }
+      // The ring ran out (or the caller gave up) while they were still
+      // deciding about the microphone: that question is moot now (AC-5).
+      if (previous?.phase == CallPhase.incoming &&
+          next.phase == CallPhase.ended) {
+        _closeSheetsAbove();
+      }
+      _answerIfAccepted(next);
     });
     final state = ref.watch(callNotifierProvider);
     final notifier = ref.read(callNotifierProvider.notifier);
