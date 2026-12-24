@@ -100,6 +100,16 @@ void main() {
   });
 
   test(
+    'once the phone shows the ring it tells the caller, once (AC-6)',
+    () async {
+      await event('call:incoming', incomingEvent('c1'));
+      notifier.onPush(incomingPush('c1'));
+      await tick();
+      expect(repo.reached, ['c1']);
+    },
+  );
+
+  test(
     'a push that beats the socket rings with the caller from the push',
     () async {
       notifier.onPush(incomingPush('c1'));
@@ -447,6 +457,14 @@ class _FakeRinger implements CallRinger {
 }
 
 class _FakeRepo implements CallsRepository {
+  final reached = <String>[];
+
+  @override
+  Future<ApiResponse<CallInfo>> markReached(String callId) async {
+    reached.add(callId);
+    return ApiResponse.success(data: null);
+  }
+
   Future<ApiResponse<CallSession>> Function()? onStart;
   Future<ApiResponse<CallSession>> Function(String callId)? onGet;
   final accepted = <String>[];

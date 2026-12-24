@@ -16,16 +16,19 @@ void main() {
   late List<Map<String, dynamic>> sent;
   late List<_FakeMedia> medias;
   late CallNotifier notifier;
+  late List<bool> ringbacks;
 
   setUp(() {
     repo = _FakeRepo();
     socket = StreamController<CallSocketEvent>.broadcast();
     sent = [];
     medias = [];
+    ringbacks = [];
     notifier = CallNotifier(
       repository: repo,
       events: socket.stream,
       emit: (event, data) => sent.add({'event': event, ...data}),
+      ringback: ringbacks.add,
       mediaFactory: () {
         final media = _FakeMedia();
         medias.add(media);
@@ -55,7 +58,7 @@ void main() {
 
   group('caller', () {
     test(
-      'shows Calling at once, then Ringing when the server confirms (AC-6)',
+      'shows Calling until the other phone shows the ring, then Ringing (AC-6)',
       () async {
         final started = Completer<ApiResponse<CallSession>>();
         repo.onStart = () => started.future;
@@ -68,9 +71,60 @@ void main() {
         started.complete(ApiResponse.success(data: _session('c1')));
         await future;
         expect(notifier.state.callId, 'c1');
+        expect(
+          callStatusText(notifier.state),
+          'Calling…',
+          reason: 'the server has the call, but the other phone is not reached',
+        );
+
+        await event('call:ringing', {'callId': 'c1'});
         expect(callStatusText(notifier.state), 'Ringing…');
       },
     );
+
+    test('a call the other phone already shows starts on Ringing', () async {
+      repo.onStart = () async =>
+          ApiResponse.success(data: _session('c1', reached: true));
+      await notifier.startCall(rideId: 'r1', peer: _driverPeer);
+      expect(callStatusText(notifier.state), 'Ringing…');
+    });
+
+    test('the ringback plays only while it says Ringing, and stops when they '
+        'answer (AC-6)', () async {
+      await notifier.startCall(rideId: 'r1', peer: _driverPeer);
+      expect(ringbacks, isEmpty, reason: 'silent while Calling');
+      await event('call:ringing', {'callId': 'c1'});
+      expect(ringbacks, [true]);
+      await event('call:ringing', {'callId': 'c1'});
+      expect(ringbacks, [true], reason: 'a repeat changes nothing');
+      await event('call:accepted', {'callId': 'c1'});
+      expect(ringbacks, [true, false]);
+    });
+
+    test('the ringback stops when they decline, nobody answers or the caller '
+        'hangs up (AC-6)', () async {
+      for (final end in ['declined', 'missed', 'hangup']) {
+        ringbacks.clear();
+        await notifier.startCall(rideId: 'r1', peer: _driverPeer);
+        await event('call:ringing', {'callId': 'c1'});
+        if (end == 'hangup') {
+          await notifier.hangUp();
+        } else {
+          await event('call:$end', {'callId': 'c1'});
+        }
+        await tick();
+        expect(ringbacks, [true, false], reason: end);
+        notifier.dismiss();
+        await Future<void>.delayed(const Duration(milliseconds: 40));
+      }
+    });
+
+    test("another call's ringing does not change this one", () async {
+      await notifier.startCall(rideId: 'r1', peer: _driverPeer);
+      await event('call:ringing', {'callId': 'other'});
+      expect(callStatusText(notifier.state), 'Calling…');
+      expect(ringbacks, isEmpty);
+    });
 
     test('waits for ready before the offer, then connects (AC-9)', () async {
       await notifier.startCall(rideId: 'r1', peer: _driverPeer);
@@ -323,7 +377,7 @@ void main() {
       expect(repo.started, [('host', 'p2'), ('host', 'p2')]);
       // Calling again after a decline isn't a Call back: no badge to clear.
       expect(repo.seen, isEmpty);
-      expect(callStatusText(notifier.state), 'Ringing…');
+      expect(callStatusText(notifier.state), 'Calling…');
     });
 
     test(
@@ -424,7 +478,11 @@ const _driverPeer = CallPeer(
   roleLabel: 'Your driver',
 );
 
-CallSession _session(String id, {String status = 'ringing'}) => CallSession(
+CallSession _session(
+  String id, {
+  String status = 'ringing',
+  bool reached = false,
+}) => CallSession(
   call: CallInfo(
     id: id,
     rideId: 'r1',
@@ -433,6 +491,7 @@ CallSession _session(String id, {String status = 'ringing'}) => CallSession(
     callerId: 'u1',
     calleeId: 'u2',
     ringSecondsLeft: 30,
+    reached: reached,
   ),
   peer: _driverPeer,
   iceServers: const [
@@ -445,6 +504,14 @@ CallSession _session(String id, {String status = 'ringing'}) => CallSession(
 );
 
 class _FakeRepo implements CallsRepository {
+  final reached = <String>[];
+
+  @override
+  Future<ApiResponse<CallInfo>> markReached(String callId) async {
+    reached.add(callId);
+    return ApiResponse.success(data: null);
+  }
+
   Future<ApiResponse<CallSession>> Function()? onStart;
   Future<ApiResponse<CallSession>> Function()? onAccept;
   final accepted = <String>[];

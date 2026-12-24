@@ -1,7 +1,9 @@
 package com.drup.app
 
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.PowerManager
 import android.telecom.CallAudioState
@@ -29,6 +31,9 @@ class MainActivity : FlutterActivity() {
 
         /** Turns the screen off while the phone is at the ear; outlives activities. */
         private var nearEarLock: PowerManager.WakeLock? = null
+
+        /** The caller's ringback while the other phone rings; outlives activities. */
+        private var ringback: MediaPlayer? = null
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -62,6 +67,12 @@ class MainActivity : FlutterActivity() {
                     "hasBluetoothAudio" -> result.success(hasBluetoothAudio())
                     // Like a phone call: the screen goes dark at the ear so a cheek can't
                     // press anything, and lights up when the phone comes away (spec 0009, AC-15).
+                    // "ring ring … ring ring" for the caller while the other phone
+                    // rings (spec 0009, AC-6).
+                    "setRingback" -> {
+                        setRingback(call.arguments as? Boolean ?: false)
+                        result.success(null)
+                    }
                     "setScreenOffNearEar" -> {
                         setScreenOffNearEar(call.arguments as? Boolean ?: false)
                         result.success(null)
@@ -77,6 +88,32 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun setRingback(on: Boolean) {
+        ringback?.run {
+            try {
+                stop()
+            } catch (_: IllegalStateException) {
+            }
+            release()
+        }
+        ringback = null
+        if (!on) return
+        // Played like the network's own ringback: on the call's audio path (the
+        // earpiece during a call, unless Speaker or Bluetooth is picked).
+        ringback = MediaPlayer.create(
+            applicationContext,
+            R.raw.drup_ringback,
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION_SIGNALLING)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build(),
+            0,
+        )?.apply {
+            isLooping = true
+            start()
+        }
     }
 
     private fun setScreenOffNearEar(on: Boolean) {
@@ -131,6 +168,7 @@ class MainActivity : FlutterActivity() {
         // destroys this activity while the service would carry on alone.
         if (callLive && isFinishing && !isChangingConfigurations) {
             setScreenOffNearEar(false)
+            setRingback(false)
             CallkitNotificationService.stopService(applicationContext)
         }
         super.onDestroy()

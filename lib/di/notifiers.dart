@@ -49,6 +49,7 @@ final callNotifierProvider = StateNotifierProvider<CallNotifier, CallState>((
     bluetoothAudio: bluetoothAudioOnAndroid,
     callSystemRoute: setCallRouteOnAndroid,
     screenOffNearEar: setScreenOffNearEarOnAndroid,
+    ringback: setRingbackOnAndroid,
     networkChanges: Connectivity().onConnectivityChanged.map((_) {}),
     reconnectSocket: socket.reconnectNow,
   );

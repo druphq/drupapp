@@ -437,6 +437,10 @@ class _Ringer extends SilentRinger {
 }
 
 class _FakeRepo implements CallsRepository {
+  @override
+  Future<ApiResponse<CallInfo>> markReached(String callId) async =>
+      ApiResponse.success(data: null);
+
   final accepted = <String>[];
   final ended = <(String, String)>[];
   final started = <(String, String?)>[];

@@ -57,6 +57,9 @@ class SocketEvents {
   /// Callee receives – someone is calling
   static const String callIncoming = 'call:incoming';
 
+  /// Caller receives – the callee's phone shows the ring ("Ringing…")
+  static const String callRinging = 'call:ringing';
+
   /// Caller receives – the callee answered
   static const String callAccepted = 'call:accepted';
 
@@ -78,6 +81,7 @@ class SocketEvents {
   /// Every call event the app listens for.
   static const List<String> callEvents = [
     callIncoming,
+    callRinging,
     callAccepted,
     callDeclined,
     callCancelled,

@@ -36,6 +36,12 @@ class CallsRepository {
     _apiService.post<Map<String, dynamic>>(ApiRoutes.acceptCall(callId)),
   );
 
+  /// This phone shows the ring: the caller's screen moves to "Ringing…"
+  /// (AC-6). Repeats and late reports are harmless on the server.
+  Future<ApiResponse<CallInfo>> markReached(String callId) => _call(
+    _apiService.post<Map<String, dynamic>>(ApiRoutes.callRinging(callId)),
+  );
+
   /// Decline a ringing call (AC-10).
   Future<ApiResponse<CallInfo>> decline(String callId) => _call(
     _apiService.post<Map<String, dynamic>>(ApiRoutes.declineCall(callId)),

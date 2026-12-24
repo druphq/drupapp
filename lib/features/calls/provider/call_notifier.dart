@@ -122,6 +122,9 @@ class CallState {
 
   /// The call has sound on the earpiece, so the phone is held to the ear:
   /// the screen goes dark near the face (AC-15).
+  /// The caller's screen says "Ringing…": the ringback plays (AC-6).
+  bool get ringingThere => phase == CallPhase.outgoing && ringConfirmed;
+
   bool get atEar =>
       hasAudio && (audioRoute == null || audioRoute == 'earpiece');
 
@@ -217,6 +220,7 @@ class CallNotifier extends StateNotifier<CallState> {
     Future<bool> Function()? bluetoothAudio,
     Future<void> Function(String callId, String routeId)? callSystemRoute,
     void Function(bool on)? screenOffNearEar,
+    void Function(bool on)? ringback,
     Stream<void> networkChanges = const Stream.empty(),
     void Function()? reconnectSocket,
     this.statsEvery = const Duration(seconds: 2),
@@ -234,17 +238,28 @@ class CallNotifier extends StateNotifier<CallState> {
        _bluetoothAudio = bluetoothAudio ?? _noBluetooth,
        _callSystemRoute = callSystemRoute,
        _screenOffNearEar = screenOffNearEar,
+       _ringback = ringback,
        super(const CallState()) {
     _events = events.listen(_onEvent);
     _ringEvents = ringer.events.listen(_onRingEvent);
     _holdChanges = holdChanges.listen((held) => _setHeld(focus: held));
     _networkChanges = networkChanges.listen((_) => _onNetworkChange());
     addListener((next) {
-      if (next.atEar == _atEar) return;
-      _atEar = next.atEar;
-      _screenOffNearEar?.call(_atEar);
+      if (next.atEar != _atEar) {
+        _atEar = next.atEar;
+        _screenOffNearEar?.call(_atEar);
+      }
+      if (next.ringingThere != _ringbackOn) {
+        _ringbackOn = next.ringingThere;
+        _ringback?.call(_ringbackOn);
+      }
     }, fireImmediately: false);
   }
+
+  final void Function(bool on)? _ringback;
+
+  /// What the ringback was last told.
+  bool _ringbackOn = false;
 
   final void Function(bool on)? _screenOffNearEar;
 
@@ -370,7 +385,8 @@ class CallNotifier extends StateNotifier<CallState> {
     state = state.copyWith(
       callId: session.call.id,
       peer: session.peer,
-      ringConfirmed: true,
+      // "Calling…" until the other phone shows the ring (AC-6).
+      ringConfirmed: session.call.reached,
     );
     _replayHeld();
     if (state.phase == CallPhase.outgoing && session.call.isActive) {
@@ -607,7 +623,22 @@ class CallNotifier extends StateNotifier<CallState> {
       );
     }
     if (state.phase == CallPhase.incoming && _rung.add(ring.callId)) {
-      unawaited(_ringer.ring(ring));
+      unawaited(_ringAndReport(ring));
+    }
+  }
+
+  /// Ring the phone, then tell the caller it rings here (AC-6).
+  Future<void> _ringAndReport(IncomingRing ring) async {
+    await _ringer.ring(ring);
+    await _repository.markReached(ring.callId);
+  }
+
+  /// Caller: the other phone shows the ring: "Ringing…" and the ringback.
+  void _onReached() {
+    if (state.isCaller &&
+        state.phase == CallPhase.outgoing &&
+        !state.ringConfirmed) {
+      state = state.copyWith(ringConfirmed: true);
     }
   }
 
@@ -728,6 +759,8 @@ class CallNotifier extends StateNotifier<CallState> {
     if (event.callId == null || event.callId != state.callId) return;
 
     switch (event.type) {
+      case SocketEvents.callRinging:
+        _onReached();
       case SocketEvents.callAccepted:
         if (state.isCaller && state.phase == CallPhase.outgoing) {
           unawaited(_onAccepted());
@@ -1002,6 +1035,7 @@ class CallNotifier extends StateNotifier<CallState> {
     final call = response.data?.call;
     if (!mounted || call == null || state.callId != callId) return;
     if (state.phase != CallPhase.outgoing) return;
+    if (call.reached) _onReached();
     switch (call.status) {
       case 'active':
         await _onAccepted();
@@ -1153,6 +1187,7 @@ class CallNotifier extends StateNotifier<CallState> {
     _stopTimers();
     unawaited(_closeMedia());
     if (_atEar) _screenOffNearEar?.call(false);
+    if (_ringbackOn) _ringback?.call(false);
     super.dispose();
   }
 }

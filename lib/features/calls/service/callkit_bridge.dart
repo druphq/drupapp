@@ -341,6 +341,8 @@ Future<void> handleCallPushInBackground(Map<String, dynamic> data) async {
       }
     }
     await bridge.ring(ring);
+    // The caller's screen moves to "Ringing…" (AC-6).
+    await reportRingingFromBackground(ring.callId);
   } else if (data['type'] == callCancelledPush) {
     final callId = data['callId']?.toString() ?? '';
     if (callId.isNotEmpty) await bridge.stop(callId);
@@ -359,7 +361,19 @@ Future<void> onCallkitEventInBackground(CallEvent event) async {
 }
 
 @visibleForTesting
-Future<void> declineFromBackground(String callId, {Dio? dio}) async {
+Future<void> declineFromBackground(String callId, {Dio? dio}) =>
+    _postFromBackground('/calls/$callId/decline', dio: dio);
+
+/// Tells the server this phone shows the ring, from the push isolate when
+/// the app is closed (AC-6). Sent once; if it fails the caller keeps
+/// "Calling…" until the call is answered or missed.
+@visibleForTesting
+Future<void> reportRingingFromBackground(String callId, {Dio? dio}) =>
+    _postFromBackground('/calls/$callId/ringing', dio: dio);
+
+/// One POST with the stored token, without a refresh (the refresh lock lives
+/// in the app's isolate). Never throws.
+Future<void> _postFromBackground(String path, {Dio? dio}) async {
   try {
     if (!dotenv.isInitialized) await dotenv.load(fileName: '.env');
     final prefs = await SharedPreferences.getInstance();
@@ -377,10 +391,10 @@ Future<void> declineFromBackground(String callId, {Dio? dio}) async {
           ),
         );
     await client.post<dynamic>(
-      '/calls/$callId/decline',
+      path,
       options: Options(headers: {'Authorization': 'Bearer $token'}),
     );
   } catch (e) {
-    debugPrint('Declining call $callId from the background failed: $e');
+    debugPrint('Call request $path from the background failed: $e');
   }
 }

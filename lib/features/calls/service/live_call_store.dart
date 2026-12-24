@@ -102,3 +102,12 @@ void setScreenOffNearEarOnAndroid(bool on) {
     debugPrint('Call task channel: $e');
   });
 }
+
+/// Plays the ringback ("ring ring … ring ring") the caller hears while the
+/// other phone rings, or stops it (AC-6). Android only.
+void setRingbackOnAndroid(bool on) {
+  if (!Platform.isAndroid) return;
+  _callTask.invokeMethod<void>('setRingback', on).catchError((Object e) {
+    debugPrint('Call task channel: $e');
+  });
+}

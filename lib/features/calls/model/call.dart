@@ -11,6 +11,7 @@ class CallInfo extends Equatable {
     required this.calleeId,
     this.ringSecondsLeft = 0,
     this.durationSeconds,
+    this.reached = false,
   });
 
   final String id;
@@ -28,6 +29,10 @@ class CallInfo extends Equatable {
   final int ringSecondsLeft;
   final int? durationSeconds;
 
+  /// The callee's phone showed the ring, so the caller sees "Ringing…"
+  /// rather than "Calling…" (AC-6).
+  final bool reached;
+
   bool get isRinging => status == 'ringing';
   bool get isActive => status == 'active';
   bool get isFinal => !isRinging && !isActive;
@@ -41,6 +46,7 @@ class CallInfo extends Equatable {
     calleeId: (json['calleeId'] ?? '').toString(),
     ringSecondsLeft: (json['ringSecondsLeft'] as num?)?.toInt() ?? 0,
     durationSeconds: (json['durationSeconds'] as num?)?.toInt(),
+    reached: json['reachedAt'] != null,
   );
 
   @override
@@ -53,6 +59,7 @@ class CallInfo extends Equatable {
     calleeId,
     ringSecondsLeft,
     durationSeconds,
+    reached,
   ];
 }
 

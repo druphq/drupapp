@@ -150,6 +150,7 @@ class ApiRoutes {
   static String startCall(String rideId) => '/rides/$rideId/calls';
   static String call(String callId) => '/calls/$callId';
   static String acceptCall(String callId) => '/calls/$callId/accept';
+  static String callRinging(String callId) => '/calls/$callId/ringing';
   static String declineCall(String callId) => '/calls/$callId/decline';
   static String endCall(String callId) => '/calls/$callId/end';
   static String missedCalls(String rideId) => '/rides/$rideId/calls/missed';
