@@ -160,62 +160,67 @@ class _CallScreenState extends ConsumerState<CallScreen> {
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              children: [
-                const Spacer(flex: 2),
-                _Avatar(peer: state.peer),
-                const Gap(24),
-                Text(
-                  state.peer?.displayName ?? '',
-                  textAlign: TextAlign.center,
-                  style: TextStyles.h1.copyWith(color: colors.textPrimary),
-                ),
-                const Gap(6),
-                Text(
-                  state.peer?.roleLabel ?? '',
-                  textAlign: TextAlign.center,
-                  style: TextStyles.t2.copyWith(color: colors.textSecondary),
-                ),
-                const Gap(20),
-                AnimatedSwitcher(
-                  duration: reduceMotion
-                      ? Duration.zero
-                      : const Duration(milliseconds: 200),
-                  switchInCurve: Curves.easeOut,
-                  switchOutCurve: Curves.easeIn,
-                  child: Text(
-                    callStatusText(state),
-                    // Only the phase change animates, not every timer tick.
-                    key: ValueKey((state.phase, state.held)),
+            // Full width, so everything sits in the middle even when no
+            // child is as wide as the screen (calling, in a call).
+            child: SizedBox(
+              width: double.infinity,
+              child: Column(
+                children: [
+                  const Spacer(flex: 2),
+                  _Avatar(peer: state.peer),
+                  const Gap(24),
+                  Text(
+                    state.peer?.displayName ?? '',
                     textAlign: TextAlign.center,
-                    style: TextStyles.t1.copyWith(
-                      color:
-                          state.phase == CallPhase.ended &&
-                              state.outcome != CallOutcome.ended
-                          ? colors.errorText
-                          : colors.textPrimary,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                    style: TextStyles.h1.copyWith(color: colors.textPrimary),
+                  ),
+                  const Gap(6),
+                  Text(
+                    state.peer?.roleLabel ?? '',
+                    textAlign: TextAlign.center,
+                    style: TextStyles.t2.copyWith(color: colors.textSecondary),
+                  ),
+                  const Gap(20),
+                  AnimatedSwitcher(
+                    duration: reduceMotion
+                        ? Duration.zero
+                        : const Duration(milliseconds: 200),
+                    switchInCurve: Curves.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    child: Text(
+                      callStatusText(state),
+                      // Only the phase change animates, not every timer tick.
+                      key: ValueKey((state.phase, state.held)),
+                      textAlign: TextAlign.center,
+                      style: TextStyles.t1.copyWith(
+                        color:
+                            state.phase == CallPhase.ended &&
+                                state.outcome != CallOutcome.ended
+                            ? colors.errorText
+                            : colors.textPrimary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ),
-                ),
-                const Gap(12),
-                _WeakConnection(
-                  visible:
-                      state.weakConnection && state.phase == CallPhase.inCall,
-                ),
-                const Spacer(flex: 3),
-                _Controls(
-                  state: state,
-                  onDecline: notifier.decline,
-                  onHangUp: notifier.hangUp,
-                  onMute: notifier.toggleMute,
-                  onAudioOutput: () => showAudioOutputSheet(context, ref),
-                  onClose: notifier.dismiss,
-                  onCallAgain: notifier.callAgain,
-                  onCallByPhone: _callByPhone,
-                ),
-                const Gap(32),
-              ],
+                  const Gap(12),
+                  _WeakConnection(
+                    visible:
+                        state.weakConnection && state.phase == CallPhase.inCall,
+                  ),
+                  const Spacer(flex: 3),
+                  _Controls(
+                    state: state,
+                    onDecline: notifier.decline,
+                    onHangUp: notifier.hangUp,
+                    onMute: notifier.toggleMute,
+                    onAudioOutput: () => showAudioOutputSheet(context, ref),
+                    onClose: notifier.dismiss,
+                    onCallAgain: notifier.callAgain,
+                    onCallByPhone: _callByPhone,
+                  ),
+                  const Gap(32),
+                ],
+              ),
             ),
           ),
         ),

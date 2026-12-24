@@ -86,6 +86,20 @@ void main() {
     expect(stub.taps, ['hangUp']);
   });
 
+  testWidgets('everything sits in the middle of the screen, even with no '
+      'wide button (found on a phone)', (tester) async {
+    await open(tester, calling);
+    final middle = tester.getSize(find.byType(CallScreen)).width / 2;
+
+    for (final finder in [
+      find.text('Chinedu'),
+      find.text('Calling…'),
+      find.byIcon(Icons.call_end),
+    ]) {
+      expect(tester.getCenter(finder).dx, moreOrLessEquals(middle, epsilon: 1));
+    }
+  });
+
   testWidgets('connecting: Mute, Audio and Hang up, every one past 48 px and '
       'Hang up the biggest (AC-9, AC-15)', (tester) async {
     await open(
