@@ -239,3 +239,14 @@ _Steps for Slice 7: the error wording check and the test suites, plus the whole 
 - AC-21, AC-24: the 90 day TTL index, no audio fields, and relay credentials only in the start and accept answers
 - Call screen: every state and outcome, its buttons, and the 48 px minimum (widget tests)
 - Not covered by tests: the microphone refused sheet and the Audio output sheet with its Bluetooth permission (both need system permissions), and anything only real phones can show; those are in the two phone list above
+
+## Run on one phone plus an emulator · 2026-12-24
+_Your Samsung (SM-S938B) as driver Dan, an Android 35 emulator as rider Test, against a local drup-api with the relay on (every call is relay only). This does not replace the two real phone run above: both apps were open, the API was local, and the emulator's microphone is not a real one._
+- [x] The phone rings with a full screen "Incoming call" alert carrying Decline and Answer → AC-7
+- [x] No answer for 30 seconds: the server marks the call `missed` at exactly 30 s, the caller sees "No answer." with Call again, Call by phone and Close, and the phone shows "Missed call from your passenger · Open Drup to call back." → AC-11, AC-12
+- [x] Answer on the phone, then the app's microphone sheet, then Android's own prompt, then the call connects with the timer running on both screens → AC-5, AC-9 (before the 2026-12-24 fix, a ring that ended during the sheet left a blank screen)
+- [x] Sound through the relay: about 50 audio packets a second each way; the phone's microphone reached the emulator and was heard on the Mac's speakers → AC-23. The other way stayed silent because the emulator's microphone sent silence (a test setup limit, read from the call's own sound stats), so hearing the driver still needs two real phones
+- [x] Speaker: one tap moves the sound to the loudspeaker and lights the button; a second tap puts it back on the earpiece (checked in Android's audio routing, not by ear). Before the 2026-12-24 fix, Android's call system kept the earpiece and ignored the switch → AC-15
+- [x] Hang up from the emulator: both screens show "Call ended · 00:41" → AC-18
+- [ ] Not checked here: a car or headset (Audio opens the list), Mute heard from the other side, a closed app and locked phone, the drop test, busy, and the relay refusals from a laptop
+- Seen in passing, not chased: "Weak connection" showed once during a call between the debug build on the emulator and the phone on mobile data
