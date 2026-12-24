@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:drup/core/widgets/custom_button.dart';
+import 'package:drup/core/widgets/permission_explainer_sheet.dart';
 import 'package:drup/features/ads/model/ad.dart';
 import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/features/drivers/ui/widgets/accepted_rides_sheet.dart';
@@ -226,9 +227,27 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
       if (ref.read(driverNotifierProvider).isOnline) {
         ref.read(driverNotifierProvider.notifier).fetchActiveRide();
       }
-      // Fetch driver's current location (with permission check)
-      _initializeLocation();
+      // One sheet at a time: notifications first (the location sheets
+      // below don't wait), then the driver's current location.
+      _askForNotifications().then((_) {
+        if (mounted) _initializeLocation();
+      });
     });
+  }
+
+  /// First driver Home: notifications, so ride requests, calls from riders
+  /// and missed call notices reach this phone, even for a driver who never
+  /// applied on it (spec 0005 explainer, spec 0009 AC-11). Once per phone.
+  Future<void> _askForNotifications() async {
+    if (!mounted) return;
+    await maybeAskForNotifications(
+      context,
+      ref.read(userRepositoryProvider),
+      title: "Don't miss a ride or a call",
+      line:
+          "We'll tell you about new ride requests, ring you when a passenger calls, and show calls you missed.",
+      onAllowed: ref.read(driverNotifierProvider.notifier).registerDeviceToken,
+    );
   }
 
   // ---------------------------------------------------------------------------

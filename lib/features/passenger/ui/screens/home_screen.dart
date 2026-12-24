@@ -81,6 +81,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   // ── Nearby cars (spec 0004) ──
   ProviderSubscription<List<NearbyCar>>? _nearbySub;
   late final CarMotion _carMotion = CarMotion(onTick: _rebuildCarMarkers);
+
   /// Icons by vehicle type, and each nearby car's type (spec 0004).
   final Map<String, LiveMapIcon> _carIcons = {};
   final Map<String, String?> _carTypes = {};
@@ -118,7 +119,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
     WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _initializeLocation();
+      // One sheet at a time: location first, then notifications.
+      _initializeLocation().then((_) => _askForNotifications());
       _measureBottomSheetHeight();
       _loadTips();
     });
@@ -224,6 +226,21 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     await _refreshLocationState();
   }
 
+  /// First Home: notifications, so a ride update or a call from the driver
+  /// (and a missed call notice) can reach this phone even before a booking
+  /// (spec 0005 explainer, spec 0009 AC-11). Once per phone.
+  Future<void> _askForNotifications() async {
+    if (!mounted) return;
+    await maybeAskForNotifications(
+      context,
+      ref.read(userRepositoryProvider),
+      title: 'Know when your driver calls',
+      line:
+          "We'll tell you when a driver accepts, arrives or calls you, and when you miss a call.",
+      onAllowed: ref.read(authRepositoryProvider).registerDeviceToken,
+    );
+  }
+
   /// Reads the permission again: fetches the location when allowed, else
   /// shows the banner. Never asks the phone.
   Future<void> _refreshLocationState() async {
@@ -308,7 +325,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     setState(() {
       _carMarkers = {
         for (final id in _carMotion.ids)
-          if (_carIcons[MapHelper.vehicleIconAsset(_carTypes[id])] case final icon?)
+          if (_carIcons[MapHelper.vehicleIconAsset(_carTypes[id])]
+              case final icon?)
             MapHelper.createCarMarker(
               'car_$id',
               _carMotion.positionOf(id)!,

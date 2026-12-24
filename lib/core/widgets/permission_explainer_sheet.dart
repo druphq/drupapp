@@ -4,6 +4,7 @@ import 'package:drup/features/passenger/repository/user_repository.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:gap/gap.dart';
 import '../animation/reduce_motion.dart';
@@ -149,6 +150,8 @@ Future<void> maybeAskForNotifications(
   if (await userRepo.getFlag(UserRepository.notificationExplainerShownKey)) {
     return;
   }
+  // Already allowed (on an older Android, or in Settings): nothing to ask.
+  if (await _notificationsAllowed()) return;
   if (!context.mounted) return;
   // Marked as shown whatever the answer: never shown twice on this phone.
   await userRepo.storeFlag(UserRepository.notificationExplainerShownKey);
@@ -162,4 +165,16 @@ Future<void> maybeAskForNotifications(
   if (!allowed) return;
   await ApiService.requestNotificationPermission();
   await onAllowed?.call();
+}
+
+/// Whether the phone already shows this app's notifications. False when it
+/// can't tell (no Firebase, as in tests), so the explainer still shows.
+Future<bool> _notificationsAllowed() async {
+  try {
+    final settings = await FirebaseMessaging.instance.getNotificationSettings();
+    return settings.authorizationStatus == AuthorizationStatus.authorized ||
+        settings.authorizationStatus == AuthorizationStatus.provisional;
+  } catch (_) {
+    return false;
+  }
 }
