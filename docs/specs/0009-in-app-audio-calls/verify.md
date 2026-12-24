@@ -175,3 +175,34 @@ _Steps for Slice 5: the missed call badges, Call back from the missed call notic
 - AC-12: server tests (per caller counts, host ride across passengers' rides, seen per caller, access), notifier and widget tests, phone steps above
 - AC-11 (missed call notice with Call back): tap handling tests (before and after sign in, rider and driver, Call back), phone steps above. The notice's Call back button and the cold launch path can only be checked on a real phone.
 - AC-20 (Call by phone instead): widget tests (shown with a number, 48 px target, hidden with the Call button), phone step above
+
+---
+
+# Verify: in app audio calls, Slice 6 (safety net and admin) · spec 0009 · updated 2026-12-23
+_Steps for Slice 6: presence, the minute sweep, and the admin Calls list. Server and drup-admin only; nothing changes in the app, so no patch or install is needed. The sweep ends orphaned and over long calls with `reason: dropped`, so the phones show "Call dropped."_
+
+## UI / manual
+- [ ] Start a call, then restart drup-api while it rings → within about a minute of the restart the call is `missed`, the caller sees "No answer." and the callee gets the missed call notice → AC-11
+- [ ] Mid call, turn on airplane mode on **both** phones for 2 minutes → within about a minute after both went quiet the record is `ended` (no `endedBy`, a duration set); turn the phones back on → both can start a new call → AC-17, AC-19
+- [ ] Mid call, turn on airplane mode on **one** phone only → the sweep leaves the call alone (the other phone's own 15 second reconnect ends it as "Call dropped.") → AC-17
+- [ ] drup-admin, a ride with calls → a **Calls** card under the ride details: who called whom (name and Rider or Driver), when it rang, the outcome (Answered, Missed, Declined, Busy, Cancelled, Couldn't connect) and the duration for answered calls, newest first → AC-22
+- [ ] A shared host ride's page lists the calls on its passengers' own rides too → AC-22
+- [ ] A ride with no calls → "No calls on this ride." → AC-22
+- [ ] A ride with more than 20 calls → pages of 20 at the bottom of the card → AC-22
+- [ ] Sign in as an admin whose role lacks **rides.view** → no Calls card, and `GET /api/v1/admin/rides/:rideId/calls` answers 403 → AC-22
+
+## Value sourcing
+- [ ] Presence is the person's socket in either mode: a driver who switches to rider mode mid call still counts as connected, and the sweep leaves the call alone → AC-17
+- [ ] The 2 hour cap counts from `answeredAt`: an active call answered 1 h 59 min ago stays; one answered over 2 h ago is ended at the next minute, even with both phones connected → AC-19
+- [ ] Admin names follow the role on the call: a driver riding as a passenger shows by their rider name and role Rider, not their driver profile → AC-22
+- [ ] Outcome words come from `status` in drup-admin: `ended` shows Answered, `failed` shows Couldn't connect; a call still ringing or live shows "Ringing now" or "On the call now" → AC-22
+
+## Commands
+- [ ] drup-api: `NODE_OPTIONS='--experimental-vm-modules' NODE_ENV=test npx jest tests/regression/callSweep.test.js tests/regression/callAdmin.test.js --forceExit` → 17 pass → AC-11, AC-17, AC-19, AC-22
+- [ ] drup-api: `NODE_OPTIONS='--experimental-vm-modules' NODE_ENV=test npx jest tests/regression/call --forceExit` → 80 pass
+- [ ] drup-admin: `npm run build` and `npx eslint src/features/rides` → clean
+
+## Acceptance-criteria coverage (Slice 6)
+- AC-11, AC-17, AC-19: sweep tests (stale ring, one phone still connected, both gone 30 s versus 61 s, the 2 hour cap, calling again after), plus the phone steps above
+- AC-21: the sweep clears `live` on every call it ends, so nobody is stuck in a call; records still expire after 90 days through the TTL index from Slice 1
+- AC-22: admin endpoint tests (names, host ride, paging, empty, 404, 403); the drup-admin card is built and type checked but needs a look in a browser

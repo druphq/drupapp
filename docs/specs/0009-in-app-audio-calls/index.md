@@ -250,8 +250,8 @@ Prerequisite (yours, done 2026-12-22): the VPS is up and `dig +short srv2274158.
 13. drupapp: the missed badges per caller and their refresh triggers, the missed notification with Call back (sending `calleeId`), "Call by phone instead" on both sides, satisfies **AC-11**, **AC-12**, **AC-20** · **built 2026-12-23, phone check pending**
 
 *Slice 6: safety net and admin*
-14. drup-api: `lastSeenAt` presence and the minute sweep in `server.js` (stale `ringing` to `missed`, orphaned `active` to `ended`, the 2 hour cap), satisfies **AC-11**, **AC-17**, **AC-19**, **AC-21**
-15. drup-api: `GET /api/v1/admin/rides/:rideId/calls` with `requirePermission(PERMISSIONS.RIDES_VIEW)`, paginated, including a host ride's passengers' rides, driver names from `Driver`; drup-admin: the Calls section on the ride detail page with its empty state, satisfies **AC-22**
+14. drup-api: `lastSeenAt` presence and the minute sweep in `server.js` (stale `ringing` to `missed`, orphaned `active` to `ended`, the 2 hour cap), satisfies **AC-11**, **AC-17**, **AC-19**, **AC-21** · **done 2026-12-23**
+15. drup-api: `GET /api/v1/admin/rides/:rideId/calls` with `requirePermission(PERMISSIONS.RIDES_VIEW)`, paginated, including a host ride's passengers' rides, driver names from `Driver`; drup-admin: the Calls section on the ride detail page with its empty state, satisfies **AC-22** · **done 2026-12-23** (admin page built and type checked, not yet opened in a browser)
 
 *Slice 7: hardening*
 16. Errors: every new `ApiError` message checked against AC wording; the app maps unknown errors to the friendly fallback, satisfies **AC-25**
