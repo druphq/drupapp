@@ -231,7 +231,7 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                     onDecline: notifier.decline,
                     onHangUp: notifier.hangUp,
                     onMute: notifier.toggleMute,
-                    onAudioOutput: () => showAudioOutputSheet(context, ref),
+                    onAudioOutput: () => _onAudioButton(context, ref),
                     onClose: notifier.dismiss,
                     onCallAgain: notifier.callAgain,
                     onCallByPhone: _callByPhone,
@@ -356,14 +356,31 @@ class _Controls extends StatelessWidget {
                   selected: state.muted,
                   onPressed: onMute,
                 ),
-                _RoundButton(
-                  icon: audioRouteIcon(state.audioRoute),
-                  label: 'Audio',
-                  color: colors.surfaceMuted,
-                  iconColor: colors.textPrimary,
-                  size: 60,
-                  onPressed: onAudioOutput,
-                ),
+                // With a car or headset connected: the list. Without one:
+                // a one tap Speaker switch, lit while on (AC-15).
+                if (state.bluetoothAudio)
+                  _RoundButton(
+                    icon: audioRouteIcon(state.audioRoute),
+                    label: 'Audio',
+                    color: colors.surfaceMuted,
+                    iconColor: colors.textPrimary,
+                    size: 60,
+                    onPressed: onAudioOutput,
+                  )
+                else
+                  _RoundButton(
+                    icon: Icons.volume_up,
+                    label: 'Speaker',
+                    color: state.onSpeaker
+                        ? colors.textPrimary
+                        : colors.surfaceMuted,
+                    iconColor: state.onSpeaker
+                        ? colors.background
+                        : colors.textPrimary,
+                    size: 60,
+                    selected: state.onSpeaker,
+                    onPressed: onAudioOutput,
+                  ),
               ],
             ),
             const Gap(28),
@@ -435,6 +452,18 @@ String audioRouteLabel(AudioRoute route) => switch (route.id) {
   'wired-headset' => 'Headphones',
   _ => route.label.trim().isEmpty ? 'Bluetooth' : route.label,
 };
+
+/// The Audio button: the list when a car or headset is connected (checked
+/// again on each tap, since one may connect mid call), otherwise the
+/// loudspeaker on or off in one tap (AC-15).
+Future<void> _onAudioButton(BuildContext context, WidgetRef ref) async {
+  final notifier = ref.read(callNotifierProvider.notifier);
+  if (await notifier.refreshBluetoothAudio()) {
+    if (context.mounted) await showAudioOutputSheet(context, ref);
+  } else {
+    await notifier.toggleSpeaker();
+  }
+}
 
 /// The Audio output list: Phone, Speaker and any connected Bluetooth device
 /// (AC-15). The first time, Android 12 and later ask for the Bluetooth

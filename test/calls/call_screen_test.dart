@@ -102,7 +102,7 @@ void main() {
     }
   });
 
-  testWidgets('connecting: Mute, Audio and Hang up, every one past 48 px and '
+  testWidgets('connecting: Mute, Speaker and Hang up, every one past 48 px and '
       'Hang up the biggest (AC-9, AC-15)', (tester) async {
     await open(
       tester,
@@ -111,8 +111,8 @@ void main() {
 
     expect(find.text('Connecting…'), findsOneWidget);
     expect(find.text('Mute'), findsOneWidget);
-    expect(find.text('Audio'), findsOneWidget);
-    for (final icon in [Icons.mic, Icons.phone_in_talk, Icons.call_end]) {
+    expect(find.text('Speaker'), findsOneWidget);
+    for (final icon in [Icons.mic, Icons.volume_up, Icons.call_end]) {
       final size = circle(tester, icon);
       expect(size.width, greaterThanOrEqualTo(48), reason: '$icon');
       expect(size.height, greaterThanOrEqualTo(48), reason: '$icon');
@@ -126,6 +126,65 @@ void main() {
       greaterThan(tester.getCenter(find.text('Mute')).dy),
       reason: 'Hang up sits at the bottom',
     );
+  });
+
+  /// The Audio list first asks the permission plugin, whose answer needs
+  /// real time in a test.
+  Future<void> tapAndWaitForPlugins(WidgetTester tester, Finder target) async {
+    await tester.tap(target);
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 100)),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  group('the Speaker button (AC-15)', () {
+    final inCall = calling.copyWith(
+      phase: CallPhase.inCall,
+      callId: 'c1',
+      connectedAt: DateTime.now(),
+    );
+    final toggledOn = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.toggled == true,
+    );
+
+    testWidgets('no car or headset: one tap switches the loudspeaker, and '
+        'the button is lit while it is on', (tester) async {
+      await open(tester, inCall);
+      expect(find.text('Speaker'), findsOneWidget);
+      expect(find.text('Audio'), findsNothing);
+      expect(toggledOn, findsNothing);
+
+      await tester.tap(find.byIcon(Icons.volume_up));
+      await tester.pumpAndSettle();
+      expect(stub.taps, ['toggleSpeaker']);
+      expect(find.text('Play the call on'), findsNothing);
+
+      await show(tester, inCall.copyWith(audioRoute: 'speaker'));
+      expect(toggledOn, findsOneWidget);
+    });
+
+    testWidgets('a car or headset connected: Audio opens the list', (
+      tester,
+    ) async {
+      await open(tester, inCall.copyWith(bluetoothAudio: true));
+      expect(find.text('Audio'), findsOneWidget);
+      expect(find.text('Speaker'), findsNothing);
+
+      await tapAndWaitForPlugins(tester, find.byIcon(Icons.phone_in_talk));
+      expect(find.text('Play the call on'), findsOneWidget);
+      expect(stub.taps, isEmpty);
+    });
+
+    testWidgets('a car that connects mid call: tapping Speaker opens the '
+        'list instead', (tester) async {
+      await open(tester, inCall);
+      stub.bluetoothOnTap = true;
+
+      await tapAndWaitForPlugins(tester, find.byIcon(Icons.volume_up));
+      expect(find.text('Play the call on'), findsOneWidget);
+      expect(stub.taps, isEmpty);
+    });
   });
 
   testWidgets('in call: the running timer, and Mute turns into Unmute '
@@ -421,7 +480,17 @@ class _StubNotifier extends CallNotifier {
 
   final taps = <String>[];
 
+  /// What the Bluetooth check finds on a tap; null keeps the state's value.
+  bool? bluetoothOnTap;
+
   void show(CallState next) => state = next;
+
+  @override
+  Future<bool> refreshBluetoothAudio() async =>
+      bluetoothOnTap ?? state.bluetoothAudio;
+
+  @override
+  Future<void> toggleSpeaker() async => taps.add('toggleSpeaker');
 
   @override
   Future<void> hangUp() async => taps.add('hangUp');

@@ -63,3 +63,16 @@ void setCallLiveOnAndroid(bool live) {
     debugPrint('Call task channel: $e');
   });
 }
+
+/// True when a Bluetooth car kit, headset or speaker is connected, so the
+/// Audio button opens the list instead of switching the speaker (AC-15).
+/// Read from Android's audio system, which needs no Bluetooth permission.
+Future<bool> bluetoothAudioOnAndroid() async {
+  if (!Platform.isAndroid) return false;
+  try {
+    return await _callTask.invokeMethod<bool>('hasBluetoothAudio') ?? false;
+  } catch (e) {
+    debugPrint('Call task channel: $e');
+    return false;
+  }
+}

@@ -1,6 +1,8 @@
 package com.drup.app
 
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import android.os.Build
 import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
 import com.hiennv.flutter_callkit_incoming.CallkitNotificationService
 import io.flutter.embedding.android.FlutterActivity
@@ -49,9 +51,25 @@ class MainActivity : FlutterActivity() {
                         liveForFocus = callLive
                         result.success(null)
                     }
+                    // A car or headset is connected, read from the audio system so it
+                    // works before the Bluetooth permission is granted (spec 0009, AC-15).
+                    "hasBluetoothAudio" -> result.success(hasBluetoothAudio())
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun hasBluetoothAudio(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return false
+        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+        val bluetooth = setOf(
+            AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+            23, // TYPE_HEARING_AID
+            26, // TYPE_BLE_HEADSET
+            27, // TYPE_BLE_SPEAKER
+        )
+        return audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any { it.type in bluetooth }
     }
 
     override fun onDestroy() {

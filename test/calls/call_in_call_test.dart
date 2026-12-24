@@ -64,6 +64,7 @@ void main() {
     late List<Map<String, dynamic>> sent;
     late List<_FakeMedia> medias;
     late int socketReconnects;
+    late bool carConnected;
     late CallNotifier notifier;
 
     setUp(() {
@@ -75,6 +76,7 @@ void main() {
       sent = [];
       medias = [];
       socketReconnects = 0;
+      carConnected = false;
       notifier = CallNotifier(
         repository: repo,
         events: socket.stream,
@@ -86,6 +88,7 @@ void main() {
         },
         ringer: _Ringer(ring.stream),
         holdChanges: hold.stream,
+        bluetoothAudio: () async => carConnected,
         networkChanges: network.stream,
         reconnectSocket: () => socketReconnects++,
         statsEvery: const Duration(milliseconds: 10),
@@ -321,6 +324,41 @@ void main() {
       await notifier.selectAudioRoute('speaker');
       expect(notifier.state.audioRoute, 'speaker');
       expect(audioRouteLabel(media.routes.last), 'Car audio');
+    });
+
+    test('Speaker goes on in one tap, and off back to the earpiece '
+        '(AC-15)', () async {
+      final media = await callerInCall();
+      await notifier.toggleSpeaker();
+      expect(notifier.state.audioRoute, 'speaker');
+      expect(notifier.state.onSpeaker, isTrue);
+      await notifier.toggleSpeaker();
+      expect(notifier.state.audioRoute, 'earpiece');
+      expect(notifier.state.onSpeaker, isFalse);
+      expect(media.selected.sublist(media.selected.length - 2), [
+        'speaker',
+        'earpiece',
+      ]);
+    });
+
+    test('Speaker off goes back to the headphones the call was on', () async {
+      await callerInCall();
+      await notifier.selectAudioRoute('wired-headset');
+      await notifier.toggleSpeaker();
+      expect(notifier.state.audioRoute, 'speaker');
+      await notifier.toggleSpeaker();
+      expect(notifier.state.audioRoute, 'wired-headset');
+    });
+
+    test('the call knows when a car or headset is connected, checked when '
+        'the audio opens and again on request (AC-15)', () async {
+      carConnected = true;
+      await callerInCall();
+      await tick();
+      expect(notifier.state.bluetoothAudio, isTrue);
+      carConnected = false;
+      expect(await notifier.refreshBluetoothAudio(), isFalse);
+      expect(notifier.state.bluetoothAudio, isFalse);
     });
 
     test(

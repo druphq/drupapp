@@ -66,6 +66,7 @@ class CallState {
     this.held = false,
     this.weakConnection = false,
     this.audioRoute,
+    this.bluetoothAudio = false,
   });
 
   final CallPhase phase;
@@ -112,6 +113,13 @@ class CallState {
   /// Where the call plays: an [AudioRoute.id] (AC-15).
   final String? audioRoute;
 
+  /// A Bluetooth car kit or headset is connected: the Audio button opens the
+  /// list. Without one it is a one tap Speaker switch (AC-15).
+  final bool bluetoothAudio;
+
+  /// The call plays on the loudspeaker.
+  bool get onSpeaker => audioRoute == 'speaker';
+
   bool get isIdle => phase == CallPhase.idle;
 
   /// The audio is set up: Mute and Audio output apply.
@@ -147,6 +155,7 @@ class CallState {
     bool? held,
     bool? weakConnection,
     String? audioRoute,
+    bool? bluetoothAudio,
   }) => CallState(
     phase: phase ?? this.phase,
     callId: callId ?? this.callId,
@@ -165,6 +174,7 @@ class CallState {
     held: held ?? this.held,
     weakConnection: weakConnection ?? this.weakConnection,
     audioRoute: audioRoute ?? this.audioRoute,
+    bluetoothAudio: bluetoothAudio ?? this.bluetoothAudio,
   );
 }
 
@@ -199,6 +209,7 @@ class CallNotifier extends StateNotifier<CallState> {
     LiveCallStore? liveStore,
     void Function(bool live)? onLiveChanged,
     Stream<bool> holdChanges = const Stream.empty(),
+    Future<bool> Function()? bluetoothAudio,
     Stream<void> networkChanges = const Stream.empty(),
     void Function()? reconnectSocket,
     this.statsEvery = const Duration(seconds: 2),
@@ -213,6 +224,7 @@ class CallNotifier extends StateNotifier<CallState> {
        _liveStore = liveStore ?? MemoryLiveCallStore(),
        _onLiveChanged = onLiveChanged,
        _reconnectSocket = reconnectSocket,
+       _bluetoothAudio = bluetoothAudio ?? _noBluetooth,
        super(const CallState()) {
     _events = events.listen(_onEvent);
     _ringEvents = ringer.events.listen(_onRingEvent);
@@ -221,6 +233,11 @@ class CallNotifier extends StateNotifier<CallState> {
   }
 
   final void Function()? _reconnectSocket;
+  final Future<bool> Function() _bluetoothAudio;
+  static Future<bool> _noBluetooth() async => false;
+
+  /// Where the call played before the speaker went on, to go back to.
+  String? _routeBeforeSpeaker;
   late final StreamSubscription<bool> _holdChanges;
   late final StreamSubscription<void> _networkChanges;
 
@@ -438,6 +455,32 @@ class CallNotifier extends StateNotifier<CallState> {
     await media.selectRoute(routeId);
     if (mounted)
       state = state.copyWith(audioRoute: media.currentRoute ?? routeId);
+  }
+
+  /// Checks again whether a Bluetooth car kit or headset is connected, for
+  /// the Audio button (AC-15).
+  Future<bool> refreshBluetoothAudio() async {
+    final connected = await _bluetoothAudio();
+    if (mounted && connected != state.bluetoothAudio) {
+      state = state.copyWith(bluetoothAudio: connected);
+    }
+    return connected;
+  }
+
+  /// Turns the loudspeaker on, or off back to where the call played before
+  /// (the earpiece unless headphones were in) (AC-15).
+  Future<void> toggleSpeaker() async {
+    if (!state.hasAudio) return;
+    if (state.onSpeaker) {
+      final back = _routeBeforeSpeaker;
+      _routeBeforeSpeaker = null;
+      await selectAudioRoute(
+        back == null || back == 'speaker' ? 'earpiece' : back,
+      );
+    } else {
+      _routeBeforeSpeaker = state.audioRoute;
+      await selectAudioRoute('speaker');
+    }
   }
 
   Future<void> _applyMicrophone() async {
@@ -796,6 +839,7 @@ class CallNotifier extends StateNotifier<CallState> {
   Future<bool> _openMedia() async {
     final media = _mediaFactory();
     _media = media;
+    _routeBeforeSpeaker = null;
     media.onLocalCandidate = (candidate) => _signal('candidate', candidate);
     media.onLinkState = _onLinkState;
     try {
@@ -803,6 +847,7 @@ class CallNotifier extends StateNotifier<CallState> {
       _mediaReady = true;
       if (mounted) {
         state = state.copyWith(audioRoute: media.currentRoute);
+        unawaited(refreshBluetoothAudio());
         // A phone call may already hold the audio.
         _setHeld();
       }

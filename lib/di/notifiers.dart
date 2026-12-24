@@ -46,6 +46,7 @@ final callNotifierProvider = StateNotifierProvider<CallNotifier, CallState>((
     onLiveChanged: setCallLiveOnAndroid,
     // Slice 4: "On hold", and a quick socket reconnect on a network change.
     holdChanges: androidHoldChanges(),
+    bluetoothAudio: bluetoothAudioOnAndroid,
     networkChanges: Connectivity().onConnectivityChanged.map((_) {}),
     reconnectSocket: socket.reconnectNow,
   );
