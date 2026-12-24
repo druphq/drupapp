@@ -37,7 +37,13 @@
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${googleMapsApiKey}"/>
-        
+
+        <!-- Older Google Play services load the map with the legacy Apache
+             HTTP client; without this the app crashes when a map opens. -->
+        <uses-library
+            android:name="org.apache.http.legacy"
+            android:required="false"/>
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
