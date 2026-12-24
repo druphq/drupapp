@@ -255,4 +255,6 @@ _Your Samsung (SM-S938B) as driver Dan, an Android 35 emulator as rider Test, ag
 - [x] Screen off at the ear: during an earpiece call the screen went off when the phone reached the ear and came back on when lowered (read from Android's display state); released when the call ended → AC-15
 - [x] Ring with Drup in the background: it rang, Answer brought Drup to the front, the call connected and ended cleanly → AC-7
 - [x] Ring with Drup fully closed (swiped away): the push woke the app and it rang; answering connected the call → AC-7. Bug found: the call screen was lost (the splash's `go()` replaced it), so the call looked dropped; fixed in b572880 with a call screen opener and its tests
-- [ ] Recheck on the phone: answer from a closed app and see the call screen stay, and hear the new Drup ring (the kalimba groove, cd95ff8)
+- [x] Recheck on the phone: from a fully closed app it rang with the Drup ring, the phone answered and sent `ready` within half a second, the call connected in about 3 seconds and the call screen stayed with the timer running → AC-7, AC-9 (b572880, cd95ff8)
+- [x] With the app open the same call connected in about 3 seconds
+- Two "We couldn't connect the call." failures on the way were the emulator's: first its address lookup broke (no relay route), then once its borrowed Mac microphone took 17 seconds to open, past the 15 second limit. Restarting the emulator with public DNS fixed the first; the second did not repeat
