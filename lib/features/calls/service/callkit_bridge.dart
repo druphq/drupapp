@@ -305,8 +305,10 @@ CallKitParams _params(IncomingRing ring) => CallKitParams(
     isShowLogo: false,
     isShowCallID: false,
     isShowFullLockedScreen: true,
-    // The phone's own ringtone (AC-7).
-    ringtonePath: 'system_ringtone_default',
+    // Drup's own ring, so people know the call is from Drup, not the phone
+    // (AC-7). The file is res/raw/drup_call_ring.wav; it plays on the ring
+    // volume and follows silent mode.
+    ringtonePath: 'drup_call_ring',
     backgroundColor: '#14171C',
     actionColor: '#2E7D32',
     textColor: '#FFFFFF',

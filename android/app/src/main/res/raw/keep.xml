@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Keep the ride request ring tone: notification channels refer to it by name,
-     so the release build's resource shrinker cannot see that it is used. -->
+<!-- Keep the ride request ring tone and the call ring: they are looked up by
+     name (notification channels and the call plugin), so the release build's
+     resource shrinker cannot see that they are used. -->
 <resources xmlns:tools="http://schemas.android.com/tools"
-    tools:keep="@raw/ride_request" />
+    tools:keep="@raw/ride_request,@raw/drup_call_ring" />
