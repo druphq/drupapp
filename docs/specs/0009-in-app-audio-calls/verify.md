@@ -279,9 +279,9 @@ _Your phone (driver Dan) and the emulator (sender Test Rider), against a local d
 - [x] Call back from the driver's notice rang the sender, with "Sender" on the driver's call screen → AC-11, AC-27, AC-29
 - [x] Driver cancels back to matching: the sender's screen refreshed by itself to "Confirmed" and the driver card went away; the driver's app returned to its home map → AC-26, AC-28 (the refresh saw no driver, so `ride:cancelled` now lands after the requeue save)
 - [x] With Drup fully closed (task removed, process gone, not force stopped): Dan's call woke the app and it rang; left to ring out, Android showed the push's own "Missed call from your driver", and tapping it opened the delivery's details, which stayed after the splash → AC-7, AC-29
-- [ ] Not run: the ride status screen's Call button for a delivery reached from the matched push. The requeued delivery found no nearby driver (the fixture's pickup is far from the phone), and Dan has used his 5 free rides
+- [x] The matched push, with a real accept: Dan was given the 14 day ID grace (`identityGraceUntil`, it had none) and the delivery was put back in the queue with its pickup next to the phone; Dan saw "1 ride request waiting", opened it and tapped Accept Ride (`POST /rides/:id/accept` 200). The sender, with Drup in the background, got "Driver Found! 🚗"; tapping it opened the ride status screen ("Your trip", "Driver on the way") with Dan, the car, the plate, Call and "Call by phone instead". Call from there rang Dan, who answered and saw "Sender" → AC-26, AC-27, AC-28
+- [x] After that accept, the sender's delivery details showed the driver card with Call (opened after the accept, not watched appearing) → AC-28
 - [ ] Not seen: the ring itself saying "Sender" (Android's heads up ring shows only the name; the push's `roleLabel` comes from the same server helper the call screen showed, covered by `callDelivery.test.js`)
-- [ ] Not seen: the driver card appearing on a live accept (the fixture was put in already matched; the card's own tests cover it)
 - [ ] Not seen: the microphone explainer on answer saying "the sender" (both phones already had the permission; the words come from the label helper, covered by `test/calls/call_labels_test.dart`)
 - [ ] Not run here: a multi stop delivery with a return stop, and 16 minutes after a completed delivery (both covered by `tests/regression/callDelivery.test.js`)
 - Seen in passing: the fixture's first cancel answered 422 because the fixture had a payment method and status the Ride model refuses; fixed in the fixture, not a code bug
@@ -295,5 +295,5 @@ _Your phone (driver Dan) and the emulator (sender Test Rider), against a local d
 - AC-26: who, both ways, window, driver cancel → phone run plus `callDelivery.test.js`
 - AC-27: "Sender" on the card, call screen, badge, missed notice, Call back → phone run plus `driver_delivery_sender_test.dart`, `call_labels_test.dart`, `callDelivery.test.js`
 - AC-28: the sender's driver card, its badge, hiding after a driver cancel → phone run plus `delivery_driver_card_test.dart`
-- AC-29: `rideType` on the missed push, tap opens delivery details, Call back carries it → phone run plus `missed_call_tap_test.dart`, `callDelivery.test.js`; the matched push path is not run
+- AC-29: `rideType` on the missed push, tap opens delivery details (app open and fully closed), Call back carries it → phone run plus `missed_call_tap_test.dart`, `callDelivery.test.js`; the matched push opens the ride status screen with its Call button (phone run)
 
