@@ -47,6 +47,8 @@ void main() {
     "type 'int' is not a subtype of type 'String' in type cast",
     "NoSuchMethodError: The method '[]' was called on null.",
     'FormatException: Unexpected character (at character 1)',
+    'Bad state: No element',
+    'RangeError (index): Invalid value: Not in inclusive range 0..2: 5',
     'call_not_found',
     '',
   ]) {
