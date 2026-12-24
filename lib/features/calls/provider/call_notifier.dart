@@ -120,6 +120,11 @@ class CallState {
   /// The call plays on the loudspeaker.
   bool get onSpeaker => audioRoute == 'speaker';
 
+  /// The call has sound on the earpiece, so the phone is held to the ear:
+  /// the screen goes dark near the face (AC-15).
+  bool get atEar =>
+      hasAudio && (audioRoute == null || audioRoute == 'earpiece');
+
   bool get isIdle => phase == CallPhase.idle;
 
   /// The audio is set up: Mute and Audio output apply.
@@ -211,6 +216,7 @@ class CallNotifier extends StateNotifier<CallState> {
     Stream<bool> holdChanges = const Stream.empty(),
     Future<bool> Function()? bluetoothAudio,
     Future<void> Function(String callId, String routeId)? callSystemRoute,
+    void Function(bool on)? screenOffNearEar,
     Stream<void> networkChanges = const Stream.empty(),
     void Function()? reconnectSocket,
     this.statsEvery = const Duration(seconds: 2),
@@ -227,12 +233,23 @@ class CallNotifier extends StateNotifier<CallState> {
        _reconnectSocket = reconnectSocket,
        _bluetoothAudio = bluetoothAudio ?? _noBluetooth,
        _callSystemRoute = callSystemRoute,
+       _screenOffNearEar = screenOffNearEar,
        super(const CallState()) {
     _events = events.listen(_onEvent);
     _ringEvents = ringer.events.listen(_onRingEvent);
     _holdChanges = holdChanges.listen((held) => _setHeld(focus: held));
     _networkChanges = networkChanges.listen((_) => _onNetworkChange());
+    addListener((next) {
+      if (next.atEar == _atEar) return;
+      _atEar = next.atEar;
+      _screenOffNearEar?.call(_atEar);
+    }, fireImmediately: false);
   }
+
+  final void Function(bool on)? _screenOffNearEar;
+
+  /// What the screen off near the ear was last told.
+  bool _atEar = false;
 
   final void Function()? _reconnectSocket;
   final Future<bool> Function() _bluetoothAudio;
@@ -1135,6 +1152,7 @@ class CallNotifier extends StateNotifier<CallState> {
     _networkChanges.cancel();
     _stopTimers();
     unawaited(_closeMedia());
+    if (_atEar) _screenOffNearEar?.call(false);
     super.dispose();
   }
 }

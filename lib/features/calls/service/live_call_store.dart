@@ -91,3 +91,14 @@ Future<void> setCallRouteOnAndroid(String callId, String routeId) async {
     debugPrint('Call task channel: $e');
   }
 }
+
+/// Turns the screen off while the phone is at the ear during a call, like a
+/// phone call, so a cheek can't press anything (AC-15). Android only.
+void setScreenOffNearEarOnAndroid(bool on) {
+  if (!Platform.isAndroid) return;
+  _callTask.invokeMethod<void>('setScreenOffNearEar', on).catchError((
+    Object e,
+  ) {
+    debugPrint('Call task channel: $e');
+  });
+}

@@ -3,6 +3,7 @@ package com.drup.app
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.PowerManager
 import android.telecom.CallAudioState
 import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
 import com.hiennv.flutter_callkit_incoming.CallkitConnection
@@ -25,6 +26,9 @@ class MainActivity : FlutterActivity() {
         /** The current engine's channel; the audio focus listener outlives activities. */
         private var callChannel: MethodChannel? = null
         private var liveForFocus = false
+
+        /** Turns the screen off while the phone is at the ear; outlives activities. */
+        private var nearEarLock: PowerManager.WakeLock? = null
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -56,6 +60,12 @@ class MainActivity : FlutterActivity() {
                     // A car or headset is connected, read from the audio system so it
                     // works before the Bluetooth permission is granted (spec 0009, AC-15).
                     "hasBluetoothAudio" -> result.success(hasBluetoothAudio())
+                    // Like a phone call: the screen goes dark at the ear so a cheek can't
+                    // press anything, and lights up when the phone comes away (spec 0009, AC-15).
+                    "setScreenOffNearEar" -> {
+                        setScreenOffNearEar(call.arguments as? Boolean ?: false)
+                        result.success(null)
+                    }
                     // Android's call system owns the audio route of a call it hosts and
                     // ignores the app's own speaker switch, so the route goes through the
                     // call's Connection (spec 0009, AC-15).
@@ -66,6 +76,25 @@ class MainActivity : FlutterActivity() {
                     }
                     else -> result.notImplemented()
                 }
+            }
+    }
+
+    private fun setScreenOffNearEar(on: Boolean) {
+        val held = nearEarLock
+        if (!on) {
+            // Keep the screen dark until the phone leaves the face.
+            if (held?.isHeld == true) held.release(PowerManager.RELEASE_FLAG_WAIT_FOR_NO_PROXIMITY)
+            nearEarLock = null
+            return
+        }
+        if (held?.isHeld == true) return
+        val power = applicationContext.getSystemService(POWER_SERVICE) as PowerManager
+        if (!power.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return
+        nearEarLock = power.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "drup:call-near-ear")
+            .apply {
+                setReferenceCounted(false)
+                // A call lasts at most 2 hours (spec 0009); never hold it past that.
+                acquire(2 * 60 * 60 * 1000L)
             }
     }
 
@@ -101,6 +130,7 @@ class MainActivity : FlutterActivity() {
         // The ongoing call service keeps the process alive, so swiping the app away
         // destroys this activity while the service would carry on alone.
         if (callLive && isFinishing && !isChangingConfigurations) {
+            setScreenOffNearEar(false)
             CallkitNotificationService.stopService(applicationContext)
         }
         super.onDestroy()

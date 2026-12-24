@@ -66,6 +66,7 @@ void main() {
     late int socketReconnects;
     late bool carConnected;
     late List<String> callSystemRoutes;
+    late List<bool> screenOff;
     late CallNotifier notifier;
 
     setUp(() {
@@ -79,6 +80,7 @@ void main() {
       socketReconnects = 0;
       carConnected = false;
       callSystemRoutes = [];
+      screenOff = [];
       notifier = CallNotifier(
         repository: repo,
         events: socket.stream,
@@ -93,6 +95,7 @@ void main() {
         bluetoothAudio: () async => carConnected,
         callSystemRoute: (callId, routeId) async =>
             callSystemRoutes.add('$callId $routeId'),
+        screenOffNearEar: screenOff.add,
         networkChanges: network.stream,
         reconnectSocket: () => socketReconnects++,
         statsEvery: const Duration(milliseconds: 10),
@@ -354,6 +357,22 @@ void main() {
         'c1 speaker',
         'c1 earpiece',
       ]);
+    });
+
+    test('the screen goes dark at the ear only while the call plays on the '
+        'earpiece, and that stops when it ends (AC-15)', () async {
+      await callerInCall();
+      expect(screenOff, [true], reason: 'on the earpiece once the audio opens');
+      await notifier.toggleSpeaker();
+      expect(screenOff, [true, false], reason: 'on speaker it stays lit');
+      await notifier.toggleSpeaker();
+      expect(screenOff, [true, false, true]);
+      await notifier.selectAudioRoute('bluetooth');
+      expect(screenOff, [true, false, true, false], reason: 'car or headset');
+      await notifier.selectAudioRoute('earpiece');
+      await notifier.hangUp();
+      await tick();
+      expect(screenOff.last, isFalse, reason: 'off once the call is over');
     });
 
     test('Speaker off goes back to the headphones the call was on', () async {
