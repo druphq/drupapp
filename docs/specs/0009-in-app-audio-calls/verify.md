@@ -216,7 +216,7 @@ _Steps for Slice 7: the error wording check and the test suites, plus the whole 
 - [ ] Missed across a restart: restart drup-api while it rings → it still ends as `missed` within about a minute (the sweep) → AC-11
 - [ ] Both at once: rider and driver tap Call at the same moment → one call, both land in it, and neither phone keeps ringing → AC-14
 - [ ] Busy: A calls B while B is on a call with C → A sees "They're on another call. Try again in a moment.", B gets a missed call notice, and C's call carries on → AC-13
-- [ ] Window and who: a shared passenger tries to call another passenger (no Call button for them, and the API answers 403); 16 minutes after `completedAt` the Call button is gone; a driver who cancelled loses the button at once; a delivery has no Call button → AC-2, AC-3
+- [ ] Window and who: a shared passenger tries to call another passenger (no Call button for them, and the API answers 403); 16 minutes after `completedAt` the Call button is gone; a driver who cancelled loses the button at once; a partner delivery has no Call button (an app delivery has one since Slice 8) → AC-2, AC-3, AC-26
 - [ ] Rate limit: call and hang up 7 times within 10 minutes → the 7th says "You've called a lot in a short time. Please wait a few minutes." → AC-4
 - [ ] Drop: mid call, put the caller's phone out of signal for about 5 seconds → "Reconnecting…", then the audio comes back; for about 20 seconds → both see "Call dropped." and the record is `ended` → AC-17
 - [ ] Asleep callee: with the callee's app fully closed, the call still connects (the offer waits for the callee's `ready`) → AC-9
@@ -265,3 +265,32 @@ _Your phone (driver Dan) calling the emulator (rider Test), against a local drup
 - [x] The ringback stopped the moment the call became "No answer." (played 20:02:08 to 20:02:34) → AC-6, AC-11
 - [x] Unreachable: with Drup stopped on the emulator, the phone stayed on "Calling…", silent, for the full 30 seconds, then "No answer."; the call has no `reachedAt` → AC-6
 - [ ] By ear on two real phones: the ringback's sound on the earpiece, and it stopping on answer and decline (covered by tests, not heard here)
+
+# Verify: in app audio calls, Slice 8 (deliveries) · spec 0009 · updated 2026-12-24
+
+## Deliveries on one phone plus an emulator · 2026-12-24
+_Your phone (driver Dan) and the emulator (sender Test Rider), against a local drup-api on the Slice 8 code (drup-api b7e4af8, drupapp e6d9b6d). The delivery was a local fixture: a copy of an earlier single delivery, given to Test Rider and matched to Dan in the database. Every call, missed call and the cancel went through the real apps and API. An earlier session's leftover test ride for the same two accounts (`TEST-CALLS-my1buyef`) was marked completed so the delivery became Dan's active ride._
+- [x] Sender's delivery details: a "Your driver" card under the map with Dan's name, car, plate, Call and "Call by phone instead" → AC-28
+- [x] Driver's ride detail: the card is titled "Sender", with Call and "Call by phone instead" → AC-27
+- [x] Sender calls driver: the phone rang with Decline and Answer; answered, the driver's call screen said "Sender" and the sender's "Your driver", timer running on both; hang up returned both to their screens → AC-26, AC-27
+- [x] Driver calls sender: the emulator rang; left for 30 seconds, the driver saw "No answer." with Call again and Call by phone, and the sender got "Missed call from your driver" → AC-11, AC-26
+- [x] With the sender on the home screen, tapping that notice opened the delivery's details, not the ride status screen → AC-29 (a first tap landed on the shade's group header for two stacked notices and only opened the app)
+- [x] Sender calls, driver ignores: the driver got "Missed call from the sender", and the Call button's badge read "1 missed call from the sender"; the sender's card had its own badge ("1 missed call from your driver") → AC-12, AC-27, AC-28
+- [x] Call back from the driver's notice rang the sender, with "Sender" on the driver's call screen → AC-11, AC-27, AC-29
+- [x] Driver cancels back to matching: the sender's screen refreshed by itself to "Confirmed" and the driver card went away; the driver's app returned to its home map → AC-26, AC-28 (the refresh saw no driver, so `ride:cancelled` now lands after the requeue save)
+- [ ] Not run: the ride status screen's Call button for a delivery reached from the matched push. The requeued delivery found no nearby driver (the fixture's pickup is far from the phone), and Dan has used his 5 free rides
+- [ ] Not seen: the microphone explainer on answer saying "the sender" (both phones already had the permission; the words come from the label helper, covered by `test/calls/call_labels_test.dart`)
+- [ ] Not run here: a multi stop delivery with a return stop, and 16 minutes after a completed delivery (both covered by `tests/regression/callDelivery.test.js`)
+- Seen in passing: the fixture's first cancel answered 422 because the fixture had a payment method and status the Ride model refuses; fixed in the fixture, not a code bug
+
+## Commands
+- [x] `npm run test:regression` in drup-api → all pass (including `callDelivery.test.js`, 21 cases)
+- [x] `flutter test` in drupapp → 581 pass
+- [ ] `jest tests/driver` in drup-api → 3 failures (`driver.endpoints`, `driver.rides`, `admin.drivers`) that fail the same way without the Slice 8 changes
+
+## Acceptance-criteria coverage (Slice 8)
+- AC-26: who, both ways, window, driver cancel → phone run plus `callDelivery.test.js`
+- AC-27: "Sender" on the card, call screen, badge, missed notice, Call back → phone run plus `driver_delivery_sender_test.dart`, `call_labels_test.dart`, `callDelivery.test.js`
+- AC-28: the sender's driver card, its badge, hiding after a driver cancel → phone run plus `delivery_driver_card_test.dart`
+- AC-29: `rideType` on the missed push, tap opens delivery details, Call back carries it → phone run plus `missed_call_tap_test.dart`, `callDelivery.test.js`; the matched push path is not run
+
