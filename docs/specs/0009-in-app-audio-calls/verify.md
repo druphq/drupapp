@@ -250,3 +250,9 @@ _Your Samsung (SM-S938B) as driver Dan, an Android 35 emulator as rider Test, ag
 - [x] Hang up from the emulator: both screens show "Call ended · 00:41" → AC-18
 - [ ] Not checked here: a car or headset (Audio opens the list), Mute heard from the other side, a closed app and locked phone, the drop test, busy, and the relay refusals from a laptop
 - Seen in passing, not chased: "Weak connection" showed once during a call between the debug build on the emulator and the phone on mobile data
+
+## Run on one phone plus an emulator, later on 2026-12-24
+- [x] Screen off at the ear: during an earpiece call the screen went off when the phone reached the ear and came back on when lowered (read from Android's display state); released when the call ended → AC-15
+- [x] Ring with Drup in the background: it rang, Answer brought Drup to the front, the call connected and ended cleanly → AC-7
+- [x] Ring with Drup fully closed (swiped away): the push woke the app and it rang; answering connected the call → AC-7. Bug found: the call screen was lost (the splash's `go()` replaced it), so the call looked dropped; fixed in b572880 with a call screen opener and its tests
+- [ ] Recheck on the phone: answer from a closed app and see the call screen stay, and hear the new Drup ring (the kalimba groove, cd95ff8)
