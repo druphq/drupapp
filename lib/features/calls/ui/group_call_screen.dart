@@ -166,7 +166,8 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
       notifier.dismiss();
       return;
     }
-    notifier.dismiss();
+    // `start` resets the ended call itself; dismissing first would go idle
+    // and close this screen under the new call.
     await notifier.start(rideId: rideId, group: group);
   }
 

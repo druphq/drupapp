@@ -207,6 +207,13 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
   /// their rings alone.
   final _known = <String>{};
 
+  /// The call whose ring showed on this phone: its phone call entry is
+  /// cleared when the call ends here.
+  String? _rungHere;
+
+  /// Ring stops this notifier asked for, so their echo is not a Hang up.
+  final _stoppedHere = <String>{};
+
   /// This rider's user id for the call in hand.
   String? _me;
 
@@ -259,8 +266,15 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
       ],
     );
     final response = await _repository.startGroup(rideId);
-    if (!mounted || state.phase != GroupCallPhase.starting) return;
     final session = response.data;
+    if (!mounted || state.phase != GroupCallPhase.starting) {
+      // Hung up before the server answered: leave the call it made or joined,
+      // so nobody keeps ringing for it.
+      if (response.success && session != null) {
+        unawaited(_repository.end(session.call.id));
+      }
+      return;
+    }
     if (!response.success || session == null) {
       _finish(response.message ?? groupCallErrorFallback, canCallAgain: true);
       return;
@@ -277,7 +291,7 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
     if (!mounted || state.callId != callId) return;
     final session = response.data;
     if (!response.success || session == null) {
-      await _ringer.stop(callId);
+      await _stopRing(callId);
       _finish(response.message ?? groupCallErrorFallback);
       return;
     }
@@ -290,7 +304,7 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
     if (callId == null || state.phase != GroupCallPhase.incoming) return;
     _reset();
     state = const GroupCallState();
-    await _ringer.stop(callId);
+    await _stopRing(callId);
     unawaited(_repository.decline(callId));
   }
 
@@ -448,6 +462,7 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
       ),
     );
     _applyMembers(members, [info.callerId]);
+    _rungHere = info.id;
     unawaited(_ringer.ring(IncomingRing.fromCall(info, starter)));
   }
 
@@ -605,6 +620,9 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
       case RingAction.timedOut:
         if (state.phase == GroupCallPhase.incoming) _ringGone();
       case RingAction.ended:
+        // Our own stop coming back, or Hang up on the phone's call entry.
+        if (_stoppedHere.remove(event.callId)) return;
+        if (state.isLive) unawaited(hangUp());
       case RingAction.callBack:
       case RingAction.hold:
       case RingAction.unhold:
@@ -617,7 +635,16 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
     final callId = state.callId;
     _reset();
     state = const GroupCallState();
-    if (callId != null) unawaited(_ringer.stop(callId));
+    if (callId != null) unawaited(_stopRing(callId));
+  }
+
+  /// Clear this call's ring or phone call entry, if it showed here.
+  Future<void> _stopRing(String callId) async {
+    if (_rungHere != callId) return;
+    _rungHere = null;
+    _stoppedHere.add(callId);
+    final wasShowing = await _ringer.stop(callId);
+    if (!wasShowing) _stoppedHere.remove(callId);
   }
 
   // ── Ending ──────────────────────────────────────────────────
@@ -641,6 +668,8 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
   }
 
   Future<void> _closeMedia() async {
+    final callId = state.callId;
+    if (callId != null) unawaited(_stopRing(callId));
     final mesh = _mesh;
     _mesh = null;
     _micReady = null;
