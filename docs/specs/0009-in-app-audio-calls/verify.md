@@ -258,3 +258,10 @@ _Your Samsung (SM-S938B) as driver Dan, an Android 35 emulator as rider Test, ag
 - [x] Recheck on the phone: from a fully closed app it rang with the Drup ring, the phone answered and sent `ready` within half a second, the call connected in about 3 seconds and the call screen stayed with the timer running → AC-7, AC-9 (b572880, cd95ff8)
 - [x] With the app open the same call connected in about 3 seconds
 - Two "We couldn't connect the call." failures on the way were the emulator's: first its address lookup broke (no relay route), then once its borrowed Mac microphone took 17 seconds to open, past the 15 second limit. Restarting the emulator with public DNS fixed the first; the second did not repeat
+
+## Calling, Ringing and the ringback · 2026-12-24
+_Your phone (driver Dan) calling the emulator (rider Test), against a local drup-api with the new ringing endpoint (drup-api 8e32cf1, drupapp 994ac7f)._
+- [x] Reached: "Calling…" in silence, then the emulator showed the ring and reported it (`reachedAt`), and the phone moved to "Ringing…" and started the ringback within a fraction of a second → AC-6
+- [x] The ringback stopped the moment the call became "No answer." (played 20:02:08 to 20:02:34) → AC-6, AC-11
+- [x] Unreachable: with Drup stopped on the emulator, the phone stayed on "Calling…", silent, for the full 30 seconds, then "No answer."; the call has no `reachedAt` → AC-6
+- [ ] By ear on two real phones: the ringback's sound on the earpiece, and it stopping on answer and decline (covered by tests, not heard here)
