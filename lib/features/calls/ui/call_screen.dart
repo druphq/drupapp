@@ -4,6 +4,7 @@ import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/provider/call_notifier.dart';
+import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/service/call_media.dart';
 import 'package:drup/features/calls/service/microphone_permission.dart';
 import 'package:drup/theme/app_style.dart';
@@ -57,9 +58,7 @@ String callStatusText(CallState state, {DateTime? now}) {
         CallOutcome.busy => "They're on another call. Try again in a moment.",
         CallOutcome.notOnRide => "They're no longer on this ride.",
         CallOutcome.missedHere => 'You missed this call.',
-        CallOutcome.error || null =>
-          state.message ??
-              'Something went wrong with the call. Try again, or call by phone.',
+        CallOutcome.error || null => state.message ?? callErrorFallback,
       };
   }
 }

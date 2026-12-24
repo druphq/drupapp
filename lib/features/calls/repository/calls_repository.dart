@@ -154,12 +154,14 @@ class CallsRepository {
     return data is Map ? Map<String, dynamic>.from(data) : null;
   }
 
+  /// A refusal keeps the server's own sentence when it reads like one; raw
+  /// text (a Dart error, a code word) and a success whose body we couldn't
+  /// read both become [callErrorFallback] (AC-25).
   ApiResponse<T> _failure<T>(ApiResponse<Map<String, dynamic>> response) {
-    final message = response.message;
     return ApiResponse.failure(
-      message: (message == null || message.trim().isEmpty)
+      message: response.success
           ? callErrorFallback
-          : message,
+          : plainServerMessage(response.message, callErrorFallback),
       statusCode: response.statusCode,
       errorCode: response.errorCode,
     );

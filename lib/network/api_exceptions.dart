@@ -137,7 +137,7 @@ String plainServerMessage(Object? raw, String fallback) {
       text.contains('_') ||
       RegExp(r'[{}\[\]<>]').hasMatch(text) ||
       RegExp(
-        r'exception|stack|mongo|cast to|\bundefined\b|\bnull\b|typeerror|econn|enotfound',
+        r'exception|stack|mongo|cast to|\bundefined\b|\bnull\b|typeerror|econn|enotfound|subtype|nosuchmethod',
         caseSensitive: false,
       ).hasMatch(text);
   return looksTechnical ? fallback : text;
