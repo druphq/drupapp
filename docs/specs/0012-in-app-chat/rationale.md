@@ -1,0 +1,93 @@
+# 0012. In app chat: decision record
+
+This is the reasoning behind [index.md](index.md). You don't need it to build; it explains why.
+
+## Context
+
+Riders and drivers already call each other inside Drup (drupapp spec 0009), and riders on one shared trip can call as a group (drupapp spec 0010). A call isn't always the right tool. At a loud airport kerb, while driving, or when a picture says it faster ("this is the gate"), people reach for a chat app. Today that means swapping phone numbers and moving to WhatsApp, which takes the conversation out of Drup: no record if something goes wrong, no way to step in on harassment, and riders' numbers end up with drivers for good.
+
+The forces in play:
+- **Who and when is already decided.** `src/utils/callWindow.js` holds the rules for who may contact whom and for how long (from driver matched until 15 minutes after the trip, per seat on shared rides, with spec 0010's group membership). A second, separate rule set for chat would drift from it.
+- **Retention is a product promise.** Messages must disappear after 30 days, files included, which matters under Nigeria's data protection rules (the NDPA) for names, photos, voice and location.
+- **The network is poor where it matters most.** Airports and roads mean dropped signal, so sending must survive going offline, and the chat must open without waiting on the server.
+- **The team is small and the VPS is one box.** Every new service, account or bill has a real operating cost. drup-api already runs Socket.IO, MongoDB, Cloudinary and Firebase push.
+- **Something already exists.** drup-api has an unused, ride scoped `Message` model (text and image), REST routes and socket handlers, with no app screens. It keys chat by ride alone, which can't tell a host rider's driver chat from the shared ride group (both would use the host ride id), and it has no read state per member, no media beyond an image URL, and no deletion.
+- **WhatsApp is the reference.** People expect ticks, typing, voice notes, replies, reactions and answering from the notification. Anything less feels broken.
+
+If nothing is decided, people keep moving to WhatsApp with their phone numbers, and the unused chat code rots.
+
+## Options considered
+
+### Option 1: Extend Drup's own stack
+
+Chat lives in drup-api: a `Chat` record per conversation (keyed by ride, kind and driver), a reshaped `Message` collection with a 30 day TTL index (MongoDB deletes expired documents by itself), media as private Cloudinary files in dated folders that a daily job deletes, Socket.IO for live events, Firebase for push, and a drift (SQLite) database on the phone with an outbox.
+
+**Pros**:
+- No new vendor, account or monthly bill; it reuses what drup-api already runs and its conventions (`ApiError`, `asyncHandler`, `recordAudit`, `callWindow.js`).
+- Who can chat, and when, comes from the same code as calling, so the two features always agree.
+- Full control of deletion: TTL indexes for messages and chats, a dated folder sweep for files.
+- Admin reading and reports fit the existing admin API and audit log.
+
+**Cons**:
+- The most code to write and own: receipts, typing, the outbox and the notification reply are all yours.
+- Media passes through the VPS on upload (up to 25 MB per video).
+- Not end to end encrypted.
+
+### Option 2: Firebase Firestore chat
+
+The app already has `cloud_firestore` and `firebase_storage`. Messages would live in Firestore with a TTL policy, files in Firebase Storage with a 30 day bucket lifecycle rule, and Firestore's offline cache would replace drift.
+
+**Pros**:
+- Live sync and offline cache come built in; no socket code for messages.
+- File deletion at 30 days is a bucket rule, with no job to run.
+
+**Cons**:
+- Drup signs people in with its own codes, not Firebase Auth, so Firestore security rules would need custom tokens minted by drup-api and a copy of the who and when rules written again in rules language. That second rule set is exactly the drift risk above.
+- Ride data lives in MongoDB, so membership and window changes would have to be mirrored into Firestore.
+- Admin reading and the audit log would sit outside the admin API.
+- Firestore is billed per document read, which grows with every chat opened.
+
+### Option 3: A hosted chat service (an in app chat SDK)
+
+Use a hosted chat provider's SDK and backend: channels per ride, their push, moderation tools and Flutter UI kit.
+
+**Pros**:
+- Ticks, typing, reactions, media and moderation come ready made; the fastest route to a polished chat.
+- Their servers carry the load and the media.
+
+**Cons**:
+- A monthly bill per active user, in dollars, for a Naira business.
+- Ride membership and windows must be synced into their channels from drup-api, so the rules live in two places anyway.
+- Messages and media sit with a third party, which adds a data processing agreement and makes "deleted after 30 days" depend on their retention settings.
+- Their UI kits fight the app's own design system (`context.colors`, `prefersLessMotion`).
+
+### Option 4: Keep the existing ride scoped `Message` model as it is
+
+Build app screens on today's `/chat/:rideId` routes and socket handlers, adding fields only where needed.
+
+**Pros**:
+- The least server change; routes and handlers already exist.
+
+**Cons**:
+- It keys chat by ride alone, so a host rider's chat with the driver and the shared ride group would share one channel.
+- No per member read state (needed for group ticks), mute, chat list, or idempotent sends; adding them means reshaping it anyway.
+- No retention or media deletion at all.
+
+## Rationale
+
+Option 1 wins because the hardest part of this feature isn't messaging; it's the rule for who may talk to whom and for how long, and that rule already exists, tested, in `callWindow.js`. Every other option either writes it again somewhere else (Firestore rules, a vendor's channel membership) or can't express it (the old ride scoped model). Keeping chat next to calling means a driver who is replaced, a rider dropped off, or a no show is cut off from chat by exactly the same code that cuts off calls.
+
+The rest follows from the forces in Context. Thirty day deletion is two TTL indexes plus a daily job that deletes whole dated Cloudinary folders, which also clears uploads that never became messages, with no tracking of each file. Poor signal is handled by a phone database and an outbox, with a `clientId` on every send so a retry can never duplicate. Media stays private with links that expire after an hour. Cloudinary's own expiring links for "authenticated" files need its paid token feature, so the build uses Cloudinary's `private` files with expiring download links, the pattern `privateImageLink` already uses. That keeps your intent (private files, links that go dead) on the plan you're on. Because links expire, the phone downloads each file once and shows it from its own storage, which also makes media work offline.
+
+Some answers were refined while designing. The voice note bubble needs a waveform, so `media.waveform` (up to 48 numbers) joins the media fields. Upload first, then send needs a way to tie an upload to a message without a new collection, so the upload returns a signed `mediaToken` carrying the file's details. One to one chats are keyed by driver as well as ride, so a replacement driver gets a fresh chat (your answer to the new driver question). End to end encryption was weighed and set aside: it rules out admin reading and report copies, which you chose, and it would add key handling across devices that a small team shouldn't take on for 30 day trip chats.
+
+A cross check by a second model (2026-12-25) found 28 groups of details the first draft left open, and all were closed with the recommended fixes. The main ones: every position (paging, read and delivered) compares message ids rather than dates, to avoid ties; push background code never opens drift and never refreshes the login, to avoid a locked database and a token rotation race; the retention job takes a lock and remembers where it stopped, because every API instance runs the cron; a media token works for one message only; and reports copy their media before they are saved. The suggestion to replace the media token with stored pending uploads was declined, because the unique `media.publicId` index closes the reuse gap without a new collection and its own cleanup.
+
+## Evidence
+
+**Existing code this builds on** (read during design, 2026-12-25):
+- drup-api `src/models/message.model.js`, `src/services/chat.service.js`, `src/routes/chat.route.js`, `src/validators/chat.validator.js` and the `chat:*` handlers in `src/services/socket.service.js`: the unused ride scoped chat being replaced.
+- drup-api `src/utils/callWindow.js`: `seatCalling`, `rideCalling`, `callingForRide`, `groupSeatCalling`, `groupMembers`, `hostRideFor`, `groupFor`.
+- drup-api `src/utils/cloudinaryUpload.js` (`uploadToCloudinary`, `deleteFromCloudinary`, `privateImageLink`), `src/partner/mediaSweep.js` (a batched media sweep to copy), `src/middleware/upload.middleware.js` (multer limits per upload kind).
+- drup-api `src/services/push.service.js` (`buildMessage`, channels), `src/config/socket.config.js` (`emitToUser`), `src/admin/utils/auditLogger.js` (`recordAudit`), `src/admin/constants/permissions.js` (`RIDES_*`).
+- drupapp `lib/features/calls/` (layout to mirror; `CallButton`, `RidingWithCard`), `lib/core/notifications/push_notifications.dart` (channels and the missed call notification), `lib/features/app_config/app_config_repository.dart` (fail closed switches).
