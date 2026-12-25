@@ -83,6 +83,18 @@ Some answers were refined while designing. The voice note bubble needs a wavefor
 
 A cross check by a second model (2026-12-25) found 28 groups of details the first draft left open, and all were closed with the recommended fixes. The main ones: every position (paging, read and delivered) compares message ids rather than dates, to avoid ties; push background code never opens drift and never refreshes the login, to avoid a locked database and a token rotation race; the retention job takes a lock and remembers where it stopped, because every API instance runs the cron; a media token works for one message only; and reports copy their media before they are saved. The suggestion to replace the media token with stored pending uploads was declined, because the unique `media.publicId` index closes the reuse gap without a new collection and its own cleanup.
 
+
+### Calls made while building slice 3 (confirmed 2026-12-25)
+
+Four details the spec left open were settled in the build, then confirmed by you:
+
+- **Chats with no message stay out of the Chats list.** A tap on Chat and back would otherwise leave an empty row with no preview or time. That's not how chat apps people already use behave. The chat is still reached from its ride's Chat button. Runner up: list them after the rest.
+- **The last message's id is looked up per row, not stored.** Ticks on a row need it. Reading the newest message by `_id` costs one indexed read per row (20 a page), needs no data model change, and can't drift from the real newest message. Runner up: store `lastMessage.id` on every send, which saves the read but changes the model and leaves older chats without it.
+- **`call` is null while sending is closed.** Calling and sending share one window (AC-4), so a null call means no Call icon. The phone still checks the calls switch and `closesAt`. Runner up: always send the target and let the phone decide, which shows the same result with more data on the wire.
+- **The driver's passengers read returns each passenger's `rideId`.** Each passenger's chat is keyed by their own ride (AC-2), and the driver already sees that seat. Runner up: a separate route to resolve it, which adds a request per passenger for nothing.
+
+The list's `before` cursor carries the chat id as well as `lastMessageAt`, so chats with the same last message time are never skipped between pages.
+
 ## Evidence
 
 **Existing code this builds on** (read during design, 2026-12-25):
