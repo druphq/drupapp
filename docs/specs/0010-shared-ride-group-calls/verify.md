@@ -63,6 +63,44 @@ _Setup as above, plus a third rider C (shared_3) on a second emulator for the bu
 - [ ] `cd ../drup-api && npx jest tests/regression/groupCallRules` → all pass → AC-1, AC-6, AC-7, AC-9, AC-10, AC-11
 - [ ] `flutter test test/calls/group_call_notifier_test.dart` → all pass → AC-6, AC-8, AC-9, AC-10, AC-11
 
+## Slice 3: the in call experience (drupapp `1806b67`)
+
+### UI / manual
+- [ ] In a three way call, A taps Mute → B and C see "Muted" on A's tile; C joins late while A is muted → C sees A as Muted at once → AC-12
+- [ ] B's Wi Fi drops for a few seconds mid call → A sees "Reconnecting…" on B's tile, then "In the call" again once it repairs → AC-15
+- [ ] One connection never comes up (block one phone's relay port, or a poor network) → that tile reads "Can't connect" after 15 s while the others still hear each other → AC-15
+- [ ] A phone loses every connection for 15 s → it leaves with "Call dropped." (or "We couldn't connect the call." if it never connected) and Call again; the call goes on for the others → AC-15
+- [ ] A bad network on one connection → "Weak connection" on that rider's tile → AC-15
+- [ ] With the screen locked or the app in the background, the call keeps going and Android shows the ongoing call notification "Shared ride call · N in call" with Hang up (N is the count when it was shown; it does not update) → AC-16
+- [ ] Swipe the app away mid call, open it again → the server no longer lists that rider in the call (the others see "Left") → AC-16
+- [ ] Toggle airplane mode briefly mid call (on the emulator) → the socket comes back and the phone rejoins with a fresh connection instead of hanging up → AC-16
+
+## Slice 4: the call log (drupapp `dde0f9a`; drup-api `9f1cf76`)
+
+### UI / manual
+- [ ] Rider menu and driver menu show Calls right after Messages, with a red count of unseen missed calls for that mode → AC-18
+- [ ] Opening Calls clears the menu count and the Call button badges → AC-18
+- [ ] All tab: newest first; each row shows the photo or first letter (a group icon for group calls), "Dan · Your driver" or "Shared ride call · Ada, Chi", the arrow, "Today 14:05" style time, and the outcome (Answered · 02:10 own time for group calls); missed rows are red → AC-19
+- [ ] Missed tab shows only missed calls; empty tabs say "No calls yet. Your in app calls show here for 90 days." / "No missed calls."; with the API stopped, "We couldn't load your calls. Pull down to try again." with Try again → AC-19, AC-21
+- [ ] Scroll past 20 rows → the next 20 load; pull to refresh works → AC-19
+- [ ] Call back shows while the window is open and the switches allow it, and starts the call (a group row starts a group call); after the window closes it reads "Calling closed" → AC-20
+- [ ] A live group call row reads "In progress" with Join for a rider not in it → AC-19
+- [ ] A driver's log shows only their one to one calls, including "Ada · Sender" on a delivery → AC-19
+
+### Commands
+- [ ] `cd ../drup-api && npx jest tests/regression/callLog` → all pass → AC-18 to AC-20, AC-23
+- [ ] `flutter test test/call_log` → all pass → AC-19, AC-21
+
+## Slice 5: admin and hardening (drup-api `70291fb`; drup-admin `814f255`; drupapp `ed1e247`)
+
+### UI / manual
+- [ ] drup-admin ride detail page of a host ride lists its group calls: who started it, each other rider with their state (Joined, Missed, Declined, Busy), when it rang, the outcome (Answered, No one joined, Cancelled, Busy) and the duration → AC-22
+- [ ] Every error seen during these checks is plain words; none offers Call by phone for a group call → AC-24
+
+### Commands
+- [ ] `cd ../drup-api && npm run test:regression` → all pass → AC-1 to AC-23
+- [ ] `flutter test` and `flutter analyze lib test` → all pass, no errors → AC-24
+
 ## Acceptance-criteria coverage (slice 1)
 - AC-2: Jest group membership and seat fixes; value sourcing membership steps
 - AC-3: Jest rider reads; card and driver view steps

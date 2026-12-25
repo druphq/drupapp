@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/core/widgets/custom_shimmer_widget.dart';
-import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/app_config/app_config_repository.dart';
 import 'package:drup/features/call_log/model/call_log_entry.dart';
 import 'package:drup/features/call_log/provider/call_log_notifier.dart';
