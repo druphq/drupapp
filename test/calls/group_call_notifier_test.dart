@@ -485,6 +485,37 @@ void main() {
     expect(notifier.state.isIdle, isTrue);
     notifier.dispose();
   });
+
+  test(
+    'Accept on a group ring the app never saw opens the call to answer (AC-6, AC-8)',
+    () async {
+      final notifier = build();
+      repo.groupCallReply = session(inCall: [ada]);
+
+      ringer.emit(const RingEvent(RingAction.accept, 'call-1', isGroup: true));
+      await pumpEventQueue();
+
+      expect(notifier.state.phase, GroupCallPhase.incoming);
+      expect(notifier.state.answering, isTrue);
+      expect(notifier.owns('call-1'), isTrue);
+
+      // A one to one ring's accept is not ours
+      final other = build();
+      ringer.emit(const RingEvent(RingAction.accept, 'direct-call'));
+      await pumpEventQueue();
+      expect(other.state.isIdle, isTrue);
+      notifier.dispose();
+      other.dispose();
+    },
+  );
+
+  test('Decline on a group ring the app never saw turns it down', () async {
+    final notifier = build();
+    ringer.emit(const RingEvent(RingAction.decline, 'call-9', isGroup: true));
+    await pumpEventQueue();
+    expect(repo.declined, ['call-9']);
+    notifier.dispose();
+  });
 }
 
 class _FakeRepo implements CallsRepository {

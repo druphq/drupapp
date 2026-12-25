@@ -659,7 +659,7 @@ class CallNotifier extends StateNotifier<CallState> {
 
   void _onRingEvent(RingEvent event) {
     if (!mounted) return;
-    if (_isGroupCall?.call(event.callId) ?? false) return;
+    if (event.isGroup || (_isGroupCall?.call(event.callId) ?? false)) return;
     final callId = event.callId;
     final current = state.callId == callId;
     switch (event.action) {

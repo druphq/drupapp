@@ -232,8 +232,11 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
   /// Ring stops this notifier asked for, so their echo is not a Hang up.
   final _stoppedHere = <String>{};
 
-  /// This rider's user id for the call in hand.
-  String? _me;
+  /// This rider's user id for the call in hand, read again while unknown
+  /// (the profile may load after a ring from a closed app).
+  String? _meValue;
+  String? get _me => _meValue ??= _myUserId();
+  set _me(String? value) => _meValue = value;
 
   CallMesh? _mesh;
 
@@ -329,6 +332,13 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
   Future<bool> recoverOnLaunch() async {
     final accepted = await _ringer.acceptedCallId();
     if (accepted == null) return false;
+    return _adoptAccepted(accepted);
+  }
+
+  /// Accept tapped on a group ring this notifier did not show (the push
+  /// isolate did, with the app in the background or closed): read the call
+  /// and open the screen to answer it. False when it is not a group call.
+  Future<bool> _adoptAccepted(String accepted) async {
     final session = await _repository.groupCall(accepted);
     if (session == null || !mounted) return false;
     _known.add(accepted);
@@ -726,7 +736,18 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
   // ── The phone's ring ────────────────────────────────────────
 
   void _onRingEvent(RingEvent event) {
-    if (!mounted || event.callId != state.callId) return;
+    if (!mounted) return;
+    if (event.callId != state.callId) {
+      // A group ring the push isolate showed while the app was away.
+      if (!event.isGroup) return;
+      if (event.action == RingAction.accept &&
+          (state.isIdle || state.phase == GroupCallPhase.ended)) {
+        unawaited(_adoptAccepted(event.callId));
+      } else if (event.action == RingAction.decline) {
+        unawaited(_repository.decline(event.callId));
+      }
+      return;
+    }
     switch (event.action) {
       case RingAction.accept:
         if (state.phase == GroupCallPhase.incoming) {

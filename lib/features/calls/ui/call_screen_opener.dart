@@ -1,4 +1,5 @@
 import 'package:drup/features/calls/provider/call_notifier.dart';
+import 'package:drup/features/calls/provider/group_call_notifier.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
@@ -20,17 +21,56 @@ bool callScreenWanted(CallState state) =>
 /// navigation took it away. It waits while [waitOn] (the splash) shows,
 /// since that screen is about to be replaced anyway.
 class CallScreenOpener {
+  /// The one to one call screen (spec 0009).
   CallScreenOpener(
-    this.router,
-    this.readState, {
-    this.waitOn = const {AppRoutes.splashRoute},
-  }) {
+    GoRouter router,
+    CallState Function() readState, {
+    Set<String> waitOn = const {AppRoutes.splashRoute},
+  }) : this._(
+         router,
+         route: AppRoutes.callRoute,
+         wanted: () => callScreenWanted(readState()),
+         ended: () => readState().phase == CallPhase.ended,
+         callId: () => readState().callId,
+         waitOn: waitOn,
+       );
+
+  /// The group call screen (drupapp spec 0010): answering, in the call, or
+  /// its ended line.
+  CallScreenOpener.group(
+    GoRouter router,
+    GroupCallState Function() readState, {
+    Set<String> waitOn = const {AppRoutes.splashRoute},
+  }) : this._(
+         router,
+         route: AppRoutes.groupCallRoute,
+         wanted: () => readState().wantsScreen,
+         ended: () => readState().phase == GroupCallPhase.ended,
+         callId: () => readState().callId,
+         waitOn: waitOn,
+       );
+
+  CallScreenOpener._(
+    this.router, {
+    required this.route,
+    required bool Function() wanted,
+    required bool Function() ended,
+    required String? Function() callId,
+    required this.waitOn,
+  }) : _wanted = wanted,
+       _ended = ended,
+       _callId = callId {
     router.routerDelegate.addListener(check);
   }
 
   final GoRouter router;
-  final CallState Function() readState;
+
+  /// The screen this opener keeps on top.
+  final String route;
   final Set<String> waitOn;
+  final bool Function() _wanted;
+  final bool Function() _ended;
+  final String? Function() _callId;
   bool _pending = false;
 
   RouteMatchList get _config => router.routerDelegate.currentConfiguration;
@@ -44,7 +84,7 @@ class CallScreenOpener {
         (match is ImperativeRouteMatch
             ? match.matches.uri.path
             : match.matchedLocation) ==
-        AppRoutes.callRoute,
+        route,
   );
 
   /// The ended call whose screen was already shown: leaving it with Back
@@ -52,27 +92,23 @@ class CallScreenOpener {
   String? _seenEnded;
 
   bool get _needed {
-    final state = readState();
-    if (!callScreenWanted(state) || _callShowing || waitOn.contains(_path)) {
+    if (!_wanted() || _callShowing || waitOn.contains(_path)) {
       return false;
     }
-    return !(state.phase == CallPhase.ended &&
-        _seenEnded != null &&
-        state.callId == _seenEnded);
+    return !(_ended() && _seenEnded != null && _callId() == _seenEnded);
   }
 
   /// Call when the call state changes; navigation changes call it too.
   void check() {
-    final state = readState();
-    if (state.phase == CallPhase.ended && _callShowing) {
-      _seenEnded = state.callId;
+    if (_ended() && _callShowing) {
+      _seenEnded = _callId();
     }
     if (_pending || !_needed) return;
     _pending = true;
     // Never navigate in the middle of a build or another navigation.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _pending = false;
-      if (_needed) router.push(AppRoutes.callRoute);
+      if (_needed) router.push(route);
     });
     WidgetsBinding.instance.ensureVisualUpdate();
   }

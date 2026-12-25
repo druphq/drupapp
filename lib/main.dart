@@ -110,6 +110,7 @@ class DrupApp extends ConsumerStatefulWidget {
 
 class _DrupAppState extends ConsumerState<DrupApp> {
   CallScreenOpener? _callOpener;
+  CallScreenOpener? _groupCallOpener;
   StreamSubscription<String>? _tokenRefresh;
 
   /// Back in the foreground: refetch ads if the cache is 15 minutes old
@@ -236,6 +237,7 @@ class _DrupAppState extends ConsumerState<DrupApp> {
   void dispose() {
     _tokenRefresh?.cancel();
     _callOpener?.dispose();
+    _groupCallOpener?.dispose();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -263,15 +265,16 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     }
     ref.listen(callNotifierProvider, (_, _) => _callOpener?.check());
     // Group calls (drupapp spec 0010): Accept on the phone's ring opens the
-    // group call screen, which checks the microphone and answers. Call group
-    // opens it itself.
-    ref.listen(groupCallNotifierProvider, (previous, next) {
-      if (next.answering && previous?.answering != true) {
-        WidgetsBinding.instance.addPostFrameCallback(
-          (_) => router.push(AppRoutes.groupCallRoute),
-        );
-      }
-    });
+    // group call screen, which checks the microphone and answers, and brings
+    // it back if a navigation (the splash moving on) took it away.
+    if (_groupCallOpener?.router != router) {
+      _groupCallOpener?.dispose();
+      _groupCallOpener = CallScreenOpener.group(
+        router,
+        () => ref.read(groupCallNotifierProvider),
+      );
+    }
+    ref.listen(groupCallNotifierProvider, (_, _) => _groupCallOpener?.check());
 
     // Switching looks fades over 200 ms, or is instant when the phone asks
     // for reduced motion (AC-5).

@@ -154,6 +154,8 @@ Future<void> placeCall(
   if (!allowed || !context.mounted) return;
   final notifier = ref.read(callNotifierProvider.notifier);
   if (!ref.read(callNotifierProvider).isIdle) return;
+  // One call at a time: not while in a group call (drupapp spec 0010, AC-7).
+  if (ref.read(groupCallNotifierProvider).isLive) return;
   context.push(AppRoutes.callRoute);
   await notifier.startCall(
     rideId: rideId,

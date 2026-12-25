@@ -139,11 +139,17 @@ class IncomingRing extends Equatable {
 enum RingAction { accept, decline, timedOut, ended, callBack, hold, unhold }
 
 class RingEvent {
-  const RingEvent(this.action, this.callId);
+  const RingEvent(this.action, this.callId, {this.isGroup = false});
 
   final RingAction action;
   final String callId;
+
+  /// The ring was for a group call, from its `extra` (drupapp spec 0010). A
+  /// ring the push isolate showed is one the running app never saw.
+  final bool isGroup;
 }
+
+bool _isGroupRing(CallKitParams params) => params.extra?['kind'] == 'group';
 
 /// The phone's call surface, behind an interface so the notifier can be
 /// tested with a fake.
@@ -281,14 +287,17 @@ RingEvent? ringEventFrom(CallEvent? event) => switch (event) {
   CallEventActionCallAccept(:final callKitParams) => RingEvent(
     RingAction.accept,
     callKitParams.id,
+    isGroup: _isGroupRing(callKitParams),
   ),
   CallEventActionCallDecline(:final callKitParams) => RingEvent(
     RingAction.decline,
     callKitParams.id,
+    isGroup: _isGroupRing(callKitParams),
   ),
   CallEventActionCallEnded(:final callKitParams) => RingEvent(
     RingAction.ended,
     callKitParams.id,
+    isGroup: _isGroupRing(callKitParams),
   ),
   CallEventActionCallTimeout(:final id) => RingEvent(RingAction.timedOut, id),
   CallEventActionCallCallback(:final id) => RingEvent(RingAction.callBack, id),
