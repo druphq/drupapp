@@ -25,6 +25,7 @@ import 'network/socket_session.dart';
 import 'features/calls/service/callkit_bridge.dart';
 import 'features/calls/ui/call_screen_opener.dart';
 import 'features/calls/ui/widgets/call_button.dart';
+import 'features/calls/ui/widgets/riding_with_card.dart';
 import 'features/calls/model/call.dart';
 import 'features/calls/repository/calls_repository.dart';
 import 'features/calls/service/missed_call_tap.dart';
@@ -122,19 +123,21 @@ class _DrupAppState extends ConsumerState<DrupApp> {
       open: (route) =>
           PendingPush.handle(route, (r) => ref.read(routerProvider).push(r)),
       // Call pushes go to the call notifier, which rings once per call.
-      onCallPush: (data) =>
-          ref.read(callNotifierProvider.notifier).onPush(data),
+      onCallPush: (data) {
+        ref.read(callNotifierProvider.notifier).onPush(data);
+        // Group call rings and their stops (drupapp spec 0010).
+        ref.read(groupCallNotifierProvider.notifier).onPush(data);
+      },
       // A missed call: the badges reload, and a tap clears that caller's
       // badge or calls them back (spec 0009, AC-11, AC-12).
       onMissedCall: (_) => ref.read(callsRepositoryProvider).missedChanged(),
       onMissedCallTap: _openMissedCall,
+      onMissedGroupCallTap: _openMissedGroupCall,
     );
     // A call accepted from the ring while the app was closed, or one the app
     // was swiped away from (spec 0009, AC-5, AC-19).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        ref.read(callNotifierProvider.notifier).recoverOnLaunch();
-      }
+      if (mounted) unawaited(_recoverCallOnLaunch());
     });
     _lifecycle = AppLifecycleListener(
       onResume: () {
@@ -160,6 +163,38 @@ class _DrupAppState extends ConsumerState<DrupApp> {
             .read(userNotifierProvider.notifier)
             .updateDeviceToken(token, deviceType);
       }
+    });
+  }
+
+  /// A ring accepted while the app was closed: a group call's goes to the
+  /// group call code (drupapp spec 0010), anything else to the one to one.
+  Future<void> _recoverCallOnLaunch() async {
+    final group = ref.read(groupCallNotifierProvider.notifier);
+    if (await group.recoverOnLaunch()) return;
+    if (!mounted) return;
+    await ref.read(callNotifierProvider.notifier).recoverOnLaunch();
+  }
+
+  /// A missed group call notification was tapped, or its Join button
+  /// (drupapp spec 0010, AC-10). Waits for sign in like a missed call tap;
+  /// the Call group badge clears either way.
+  void _openMissedGroupCall(Map<String, dynamic> data, {required bool join}) {
+    final rideId = data['rideId']?.toString() ?? '';
+    final callId = data['callId']?.toString() ?? '';
+    if (rideId.isEmpty) return;
+    PendingPush.run(() {
+      if (ref.read(isDriverMode)) return;
+      unawaited(ref.read(callsRepositoryProvider).markGroupMissedSeen(rideId));
+      final context = rootNavigator.currentContext;
+      if (join && callId.isNotEmpty && context != null) {
+        unawaited(joinGroupCall(context, ref, rideId: rideId, callId: callId));
+        return;
+      }
+      ref
+          .read(routerProvider)
+          .push(
+            '${AppRoutes.rideStatusRoute}?rideId=${Uri.encodeQueryComponent(rideId)}',
+          );
     });
   }
 

@@ -49,7 +49,7 @@ class GroupCallTile extends Equatable {
 
   /// The state words under the name (AC-12).
   String get statusText => switch (member.state) {
-    GroupMemberState.ringing => 'Calling…',
+    GroupMemberState.ringing => member.reached ? 'Ringing…' : 'Calling…',
     GroupMemberState.joined => connected ? 'In the call' : 'Connecting…',
     GroupMemberState.declined => 'Declined',
     GroupMemberState.missed || GroupMemberState.busy => 'Missed',
@@ -180,6 +180,7 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
     required CallMesh Function() meshFactory,
     required String? Function() myUserId,
     CallRinger ringer = const SilentRinger(),
+    void Function(bool on)? ringback,
     this.readyResendAfter = const Duration(seconds: 5),
     this.endedHold = const Duration(milliseconds: 1500),
   }) : _repository = repository,
@@ -190,7 +191,24 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
        super(const GroupCallState()) {
     _events = events.listen(_onEvent);
     _ringEvents = ringer.events.listen(_onRingEvent);
+    // The ringback plays while a rider's phone rings and nobody has joined
+    // (AC-6).
+    addListener((next) {
+      final on =
+          next.phase == GroupCallPhase.calling &&
+          next.tiles.any(
+            (t) =>
+                t.member.state == GroupMemberState.ringing && t.member.reached,
+          ) &&
+          !next.tiles.any((t) => t.member.state == GroupMemberState.joined);
+      if (on != _ringbackOn) {
+        _ringbackOn = on;
+        ringback?.call(on);
+      }
+    }, fireImmediately: false);
   }
+
+  bool _ringbackOn = false;
 
   final CallsRepository _repository;
   final void Function(String event, Map<String, dynamic> data) _emit;
@@ -247,25 +265,47 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
   /// Tap on Call group (AC-5): the screen shows at once with a tile per other
   /// rider reading "Calling…", before the server answers. Starts the group's
   /// call, or joins the one already live.
-  Future<void> start({required String rideId, required RideGroup group}) async {
+  Future<void> start({required String rideId, required RideGroup group}) =>
+      _begin(
+        rideId: rideId,
+        me: group.members.where((m) => m.isYou).firstOrNull?.userId,
+        tiles: [
+          for (final rider in group.others)
+            GroupCallTile(
+              member: GroupCallMember(
+                userId: rider.userId,
+                firstName: rider.firstName,
+                photoUrl: rider.photoUrl,
+              ),
+            ),
+        ],
+      );
+
+  /// Join [callId] from the live call banner or a missed notice (AC-8,
+  /// AC-10, AC-14). Says "That call has ended." with Call again once it has.
+  Future<void> join({required String rideId, required String callId}) =>
+      _begin(rideId: rideId, callId: callId, me: _myUserId(), tiles: const []);
+
+  Future<void> _begin({
+    required String rideId,
+    required String? me,
+    required List<GroupCallTile> tiles,
+    String? callId,
+  }) async {
     if (state.isLive || state.phase == GroupCallPhase.starting) return;
+    // Joining by another path ends this phone's own ring for the call (AC-8).
+    final ringing = state.phase == GroupCallPhase.incoming
+        ? state.callId
+        : null;
+    if (ringing != null) unawaited(_stopRing(ringing));
     _reset();
-    _me = group.members.where((m) => m.isYou).firstOrNull?.userId;
+    _me = me;
     state = GroupCallState(
       phase: GroupCallPhase.starting,
       rideId: rideId,
-      tiles: [
-        for (final rider in group.others)
-          GroupCallTile(
-            member: GroupCallMember(
-              userId: rider.userId,
-              firstName: rider.firstName,
-              photoUrl: rider.photoUrl,
-            ),
-          ),
-      ],
+      tiles: tiles,
     );
-    final response = await _repository.startGroup(rideId);
+    final response = await _repository.startGroup(rideId, callId: callId);
     final session = response.data;
     if (!mounted || state.phase != GroupCallPhase.starting) {
       // Hung up before the server answered: leave the call it made or joined,
@@ -280,6 +320,73 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
       return;
     }
     await _enter(session);
+  }
+
+  /// When the app starts: a group call accepted from the ring while the app
+  /// was closed opens the group call screen, which checks the microphone and
+  /// answers (AC-6, AC-8). True when it was a group call, so the one to one
+  /// call code leaves it alone.
+  Future<bool> recoverOnLaunch() async {
+    final accepted = await _ringer.acceptedCallId();
+    if (accepted == null) return false;
+    final session = await _repository.groupCall(accepted);
+    if (session == null || !mounted) return false;
+    _known.add(accepted);
+    _rungHere = accepted;
+    if (session.call.isFinal || !state.isIdle) {
+      await _stopRing(accepted);
+      return true;
+    }
+    _me = _myUserId();
+    final starter = session.members
+        .where((m) => m.userId == session.call.callerId)
+        .firstOrNull;
+    state = GroupCallState(
+      phase: GroupCallPhase.incoming,
+      callId: accepted,
+      starter: starter?.rider,
+      answering: true,
+    );
+    _applyMembers(session.members, session.inCall);
+    return true;
+  }
+
+  /// A group call push that reached the open app: ring for
+  /// `incoming_group_call`, stop for `call_cancelled`. The socket event for
+  /// the same call rings only once.
+  void onPush(Map<String, dynamic> data) {
+    final ring = IncomingRing.fromGroupPush(data);
+    if (ring != null) {
+      if (!state.isIdle && state.phase != GroupCallPhase.ended) return;
+      _reset();
+      _known.add(ring.callId);
+      _me = _myUserId();
+      state = GroupCallState(
+        phase: GroupCallPhase.incoming,
+        callId: ring.callId,
+        starter: GroupRider(
+          userId: ring.callerId,
+          firstName: ring.callerName,
+          photoUrl: ring.photoUrl,
+        ),
+      );
+      _ringAndReport(ring);
+      return;
+    }
+    if (data['type'] == callCancelledPush &&
+        state.phase == GroupCallPhase.incoming &&
+        state.callId == data['callId']?.toString()) {
+      _ringGone();
+    }
+  }
+
+  /// Ring this phone once for the call and tell the others it rings (AC-6).
+  void _ringAndReport(IncomingRing ring) {
+    _rungHere = ring.callId;
+    unawaited(() async {
+      await _ringer.ring(ring);
+      await _repository.markReached(ring.callId);
+    }());
   }
 
   /// Answer this phone's ring, after the screen checked the microphone (AC-8).
@@ -438,7 +545,6 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
   /// Another rider's group call rings here (AC-6), unless this phone is
   /// already on a group call.
   void _onIncoming(Map<String, dynamic> data) {
-    if (!state.isIdle && state.phase != GroupCallPhase.ended) return;
     final call = data['call'];
     final peer = data['peer'];
     if (call is! Map || peer is! Map) return;
@@ -449,6 +555,12 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
         .whereType<Map>()
         .map((m) => GroupCallMember.fromJson(Map<String, dynamic>.from(m)))
         .toList();
+    // The push for this ring got here first: just fill in the tiles.
+    if (state.phase == GroupCallPhase.incoming && state.callId == info.id) {
+      _applyMembers(members, [info.callerId]);
+      return;
+    }
+    if (!state.isIdle && state.phase != GroupCallPhase.ended) return;
     _reset();
     _known.add(info.id);
     _me = _myUserId();
@@ -462,8 +574,7 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
       ),
     );
     _applyMembers(members, [info.callerId]);
-    _rungHere = info.id;
-    unawaited(_ringer.ring(IncomingRing.fromCall(info, starter)));
+    _ringAndReport(IncomingRing.fromCall(info, starter, isGroup: true));
   }
 
   void _onUpdate(GroupCallUpdate update) {
@@ -482,6 +593,7 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
       for (final tile in state.tiles)
         tile.member.withState(
           update.states[tile.member.userId] ?? tile.member.state,
+          reached: update.reached.contains(tile.member.userId),
         ),
     ];
     // Anyone no longer in the call: close our connection to them. A rejoin
@@ -511,7 +623,7 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
     if (update.status == 'active' && state.answeredAt == null) {
       state = state.copyWith(answeredAt: DateTime.now());
     }
-    if (update.isFinal) unawaited(_endedByServer(const {}));
+    if (update.isFinal) unawaited(_endedByServer({'status': update.status}));
   }
 
   /// The call ended on the server: only this rider was left (AC-13).
@@ -520,6 +632,11 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
     final seconds = (data['durationSeconds'] as num?)?.toInt();
     final answeredAt = state.answeredAt;
     await _closeMedia();
+    // Nobody joined in 30 seconds (AC-11).
+    if (data['status'] == 'missed') {
+      _finish('No one joined the call.', canCallAgain: true);
+      return;
+    }
     _finish(
       seconds != null
           ? 'Call ended · ${formatGroupCallTime(seconds)}'

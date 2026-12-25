@@ -18,6 +18,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 const incomingCallPush = 'incoming_call';
 const callCancelledPush = 'call_cancelled';
 
+/// A group call ringing a rider on a shared trip (drupapp spec 0010, AC-6).
+const incomingGroupCallPush = 'incoming_group_call';
+
 /// One ring: who is calling and for how long it may ring.
 class IncomingRing extends Equatable {
   const IncomingRing({
@@ -28,6 +31,7 @@ class IncomingRing extends Equatable {
     this.photoUrl,
     required this.roleLabel,
     required this.ringSeconds,
+    this.isGroup = false,
   });
 
   final String callId;
@@ -42,6 +46,9 @@ class IncomingRing extends Equatable {
   /// How long the phone rings, from the server's `ringSecondsLeft` (AC-8).
   final int ringSeconds;
 
+  /// A group call between the riders of a shared trip (drupapp spec 0010).
+  final bool isGroup;
+
   String get displayName {
     final name = callerName?.trim() ?? '';
     return name.isEmpty ? roleLabel : name;
@@ -49,8 +56,16 @@ class IncomingRing extends Equatable {
 
   /// From an `incoming_call` push. Null when it is not one, or too late to
   /// ring.
-  static IncomingRing? fromPush(Map<String, dynamic> data) {
-    if (data['type'] != incomingCallPush) return null;
+  static IncomingRing? fromPush(Map<String, dynamic> data) =>
+      _fromPush(data, incomingCallPush);
+
+  /// A group call's ring push (drupapp spec 0010); `rideId` is the rider's own
+  /// ride. Null for anything else.
+  static IncomingRing? fromGroupPush(Map<String, dynamic> data) =>
+      _fromPush(data, incomingGroupCallPush);
+
+  static IncomingRing? _fromPush(Map<String, dynamic> data, String type) {
+    if (data['type'] != type) return null;
     final callId = data['callId']?.toString() ?? '';
     final seconds =
         int.tryParse(data['ringSecondsLeft']?.toString() ?? '') ?? 0;
@@ -68,11 +83,16 @@ class IncomingRing extends Equatable {
       photoUrl: text('callerPhotoUrl'),
       roleLabel: text('roleLabel') ?? 'Drup call',
       ringSeconds: seconds,
+      isGroup: type == incomingGroupCallPush,
     );
   }
 
   /// From a `call:incoming` socket event.
-  factory IncomingRing.fromCall(CallInfo call, CallPeer peer) => IncomingRing(
+  factory IncomingRing.fromCall(
+    CallInfo call,
+    CallPeer peer, {
+    bool isGroup = false,
+  }) => IncomingRing(
     callId: call.id,
     rideId: call.rideId,
     callerId: call.callerId,
@@ -80,6 +100,7 @@ class IncomingRing extends Equatable {
     photoUrl: peer.photoUrl,
     roleLabel: peer.roleLabel,
     ringSeconds: call.ringSecondsLeft,
+    isGroup: isGroup,
   );
 
   /// The caller as the call screen shows them.
@@ -110,6 +131,7 @@ class IncomingRing extends Equatable {
     photoUrl,
     roleLabel,
     ringSeconds,
+    isGroup,
   ];
 }
 
@@ -299,6 +321,9 @@ CallKitParams _params(IncomingRing ring) => CallKitParams(
     'callId': ring.callId,
     'rideId': ring.rideId,
     'callerId': ring.callerId,
+    // A group call's ring, so the app picks it up as one after Accept from a
+    // closed app (drupapp spec 0010).
+    'kind': ring.isGroup ? 'group' : 'direct',
   },
   android: const AndroidParams(
     isCustomNotification: true,
@@ -326,7 +351,7 @@ CallKitParams _params(IncomingRing ring) => CallKitParams(
 /// a fresh isolate with no app state (spec 0009, App push handling).
 Future<void> handleCallPushInBackground(Map<String, dynamic> data) async {
   final bridge = CallkitBridge();
-  final ring = IncomingRing.fromPush(data);
+  final ring = IncomingRing.fromPush(data) ?? IncomingRing.fromGroupPush(data);
   if (ring != null) {
     // The plugin only hands ring actions to Dart once a handler is registered
     // in this process; after the app was killed that is this isolate, so

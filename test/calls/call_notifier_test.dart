@@ -515,6 +515,12 @@ class _FakeRepo implements CallsRepository {
   @override
   Future<ApiResponse<GroupCallSession>> acceptGroup(String callId) async =>
       ApiResponse.failure(message: groupCallErrorFallback);
+
+  @override
+  Future<GroupCallSession?> groupCall(String callId) async => null;
+
+  @override
+  Future<void> markGroupMissedSeen(String rideId) async {}
   final reached = <String>[];
 
   @override

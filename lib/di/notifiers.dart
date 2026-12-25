@@ -1,7 +1,9 @@
 // Provider instance
 import 'package:drup/di/providers.dart';
 import 'package:drup/features/calls/provider/call_notifier.dart';
+import 'package:drup/features/calls/model/group_call.dart';
 import 'package:drup/features/calls/provider/group_call_notifier.dart';
+import 'package:drup/features/calls/provider/live_group_call_notifier.dart';
 import 'package:drup/features/calls/service/call_mesh.dart';
 import 'package:drup/features/calls/provider/missed_calls_notifier.dart';
 import 'package:drup/features/calls/model/call.dart';
@@ -71,12 +73,23 @@ final groupCallNotifierProvider =
         emit: socket.emitWhenConnected,
         meshFactory: WebRtcCallMesh.new,
         ringer: ref.watch(callRingerProvider),
+        ringback: setRingbackOnAndroid,
         // The app knows who it is from the trip's group, else the profile.
         myUserId: () {
           final group = ref.read(rideNotifierProvider).bookedRide?.group;
           final me = group?.members.where((m) => m.isYou).firstOrNull;
           return me?.userId ?? ref.read(userNotifierProvider).user?.id;
         },
+      );
+    });
+
+/// The trip group's live call, for the banner on the "Riding with" card
+/// (drupapp spec 0010, AC-14).
+final liveGroupCallProvider = StateNotifierProvider.autoDispose
+    .family<LiveGroupCallNotifier, LiveGroupCall?, RideGroup>((ref, group) {
+      return LiveGroupCallNotifier(
+        group: group,
+        events: ref.watch(socketClientProvider).onCallEvent,
       );
     });
 

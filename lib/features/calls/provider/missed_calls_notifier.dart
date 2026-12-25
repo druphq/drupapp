@@ -56,6 +56,15 @@ class MissedCallsNotifier extends StateNotifier<MissedCalls> {
     );
   }
 
+  /// Call group, Join or the missed notice was tapped: clear the Call group
+  /// badge now and tell the server (drupapp spec 0010, AC-10).
+  Future<void> markGroupSeen() async {
+    if (state.groupCount == 0) return;
+    _reads++;
+    state = state.withoutGroup();
+    await _repository.markGroupMissedSeen(rideId);
+  }
+
   @override
   void dispose() {
     _events.cancel();

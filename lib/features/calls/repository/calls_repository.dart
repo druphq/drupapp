@@ -83,6 +83,40 @@ class CallsRepository {
         _apiService.post<Map<String, dynamic>>(ApiRoutes.acceptCall(callId)),
       );
 
+  /// A group call accepted from the ring while the app was closed, as the
+  /// server has it now; null when [callId] is not a group call or can't be
+  /// read (drupapp spec 0010).
+  Future<GroupCallSession?> groupCall(String callId) async {
+    try {
+      final response = await _apiService.get<Map<String, dynamic>>(
+        ApiRoutes.call(callId),
+        noCache: true,
+      );
+      final data = _data(response);
+      final call = data?['call'];
+      if (data == null || call is! Map || call['kind'] != 'group') return null;
+      return GroupCallSession.fromJson(data);
+    } catch (e) {
+      debugPrint('CallsRepository: group call: $e');
+      return null;
+    }
+  }
+
+  /// Clear the Call group badge for this rider's trip (drupapp spec 0010,
+  /// AC-10). Every badge reloads afterwards.
+  Future<void> markGroupMissedSeen(String rideId) async {
+    if (rideId.isEmpty) return;
+    try {
+      await _apiService.post<Map<String, dynamic>>(
+        ApiRoutes.missedCallsSeen(rideId),
+        data: {'group': true},
+      );
+    } catch (e) {
+      debugPrint('CallsRepository: clearing missed group calls: $e');
+    }
+    missedChanged();
+  }
+
   /// Unseen missed calls on [rideId], per caller (AC-12). None on any
   /// failure: a badge that doesn't show is better than a wrong one.
   Future<MissedCalls> missed(String rideId) async {

@@ -6,6 +6,7 @@ import 'package:drup/features/calls/provider/group_call_notifier.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/service/call_media.dart';
 import 'package:drup/features/calls/service/call_mesh.dart';
+import 'package:drup/features/calls/service/callkit_bridge.dart';
 import 'package:drup/network/api_response.dart';
 import 'package:drup/network/socket_events.dart';
 import 'package:fake_async/fake_async.dart';
@@ -13,15 +14,37 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Group calls, slice 1 (drupapp spec 0010): the screen state on Call group,
 /// who offers to whom in the mesh (AC-8), and leaving (AC-13).
+const me = 'u-me';
+const ada = 'u-ada';
+const chi = 'u-chi';
+
 void main() {
   late StreamController<CallSocketEvent> events;
+  Map<String, dynamic> ringData() => {
+    'call': {
+      'id': 'call-1',
+      'rideId': 'host-ride',
+      'status': 'ringing',
+      'callerRole': 'rider',
+      'callerId': ada,
+      'ringSecondsLeft': 30,
+    },
+    'peer': {
+      'userId': ada,
+      'firstName': 'Ada',
+      'roleLabel': 'Shared ride call',
+    },
+    'members': [
+      {'userId': ada, 'firstName': 'Ada', 'state': 'joined'},
+      {'userId': me, 'firstName': 'Bola', 'state': 'ringing'},
+      {'userId': chi, 'firstName': 'Chi', 'state': 'ringing'},
+    ],
+  };
   late List<Map<String, dynamic>> sent;
   late _FakeRepo repo;
   late _FakeMesh mesh;
-
-  const me = 'u-me';
-  const ada = 'u-ada';
-  const chi = 'u-chi';
+  late _Ringer ringer;
+  late List<bool> ringback;
 
   const group = RideGroup(
     id: 'host-ride',
@@ -38,6 +61,8 @@ void main() {
     emit: (event, data) => sent.add({'event': event, ...data}),
     meshFactory: () => mesh,
     myUserId: () => me,
+    ringer: ringer,
+    ringback: ringback.add,
     readyResendAfter: const Duration(seconds: 5),
     endedHold: const Duration(milliseconds: 1500),
   );
@@ -105,6 +130,8 @@ void main() {
     sent = [];
     repo = _FakeRepo();
     mesh = _FakeMesh();
+    ringer = _Ringer();
+    ringback = [];
   });
 
   tearDown(() => events.close());
@@ -295,12 +322,179 @@ void main() {
       notifier.dispose();
     },
   );
+
+  // ── Slice 2 ──
+  test(
+    'a tile reads Ringing… once that phone rings, and the ringback plays until someone joins (AC-6)',
+    () async {
+      final notifier = build();
+      repo.startReply = Future.value(
+        ApiResponse.success(data: session(inCall: [me])),
+      );
+      await notifier.start(rideId: 'my-ride', group: group);
+
+      update([me], {me: 'joined', ada: 'ringing', chi: 'ringing'}, 'ringing');
+      events.add(
+        CallSocketEvent(SocketEvents.callGroup, {
+          'callId': 'call-1',
+          'status': 'ringing',
+          'inCall': [me],
+          'members': [
+            {'userId': me, 'state': 'joined'},
+            {'userId': ada, 'state': 'ringing', 'reached': true},
+            {'userId': chi, 'state': 'ringing'},
+          ],
+        }),
+      );
+      await pumpEventQueue();
+      expect(notifier.state.tiles.map((t) => t.statusText), [
+        'Ringing…',
+        'Calling…',
+      ]);
+      expect(ringback, [true]);
+
+      update([me, ada], {me: 'joined', ada: 'joined', chi: 'ringing'});
+      await pumpEventQueue();
+      expect(ringback, [true, false]);
+      notifier.dispose();
+    },
+  );
+
+  test(
+    'nobody joined in time: No one joined the call, with Call again (AC-11)',
+    () async {
+      final notifier = build();
+      repo.startReply = Future.value(
+        ApiResponse.success(data: session(inCall: [me])),
+      );
+      await notifier.start(rideId: 'my-ride', group: group);
+
+      update([], {me: 'left', ada: 'missed', chi: 'missed'}, 'missed');
+      await pumpEventQueue();
+
+      expect(notifier.state.phase, GroupCallPhase.ended);
+      expect(notifier.state.endedText, 'No one joined the call.');
+      expect(notifier.state.canCallAgain, isTrue);
+      notifier.dispose();
+    },
+  );
+
+  test(
+    'joining a call that has ended says so, with Call again (AC-8, AC-10)',
+    () async {
+      final notifier = build();
+      repo.startReply = Future.value(
+        ApiResponse.failure(message: 'That call has ended.'),
+      );
+      await notifier.join(rideId: 'my-ride', callId: 'old-call');
+
+      expect(repo.joinedCallId, 'old-call');
+      expect(notifier.state.endedText, 'That call has ended.');
+      expect(notifier.state.canCallAgain, isTrue);
+      notifier.dispose();
+    },
+  );
+
+  test(
+    'the push and the socket ring once, and the ring is reported (AC-6)',
+    () async {
+      final notifier = build();
+      notifier.onPush({
+        'type': 'incoming_group_call',
+        'callId': 'call-1',
+        'rideId': 'my-ride',
+        'callerId': ada,
+        'callerName': 'Ada',
+        'roleLabel': 'Shared ride call',
+        'ringSecondsLeft': '30',
+      });
+      events.add(CallSocketEvent(SocketEvents.callGroupIncoming, ringData()));
+      await pumpEventQueue();
+
+      expect(ringer.rung.map((r) => (r.callId, r.isGroup, r.roleLabel)), [
+        ('call-1', true, 'Shared ride call'),
+      ]);
+      expect(repo.reached, ['call-1']);
+      expect(notifier.state.phase, GroupCallPhase.incoming);
+      expect(notifier.state.starter?.displayName, 'Ada');
+      // The socket filled in the other tiles, never this rider's own
+      expect(notifier.state.tiles.map((t) => t.rider.userId), [ada, chi]);
+      expect(notifier.owns('call-1'), isTrue);
+      notifier.dispose();
+    },
+  );
+
+  test(
+    'tapping Call group while rung joins that call and stops the ring (AC-8)',
+    () async {
+      final notifier = build();
+      events.add(CallSocketEvent(SocketEvents.callGroupIncoming, ringData()));
+      await pumpEventQueue();
+      repo.startReply = Future.value(
+        ApiResponse.success(
+          data: session(inCall: [ada, me], joined: true, status: 'active'),
+        ),
+      );
+
+      await notifier.start(rideId: 'my-ride', group: group);
+
+      expect(ringer.stopped, ['call-1']);
+      expect(notifier.state.phase, GroupCallPhase.inCall);
+      notifier.dispose();
+    },
+  );
+
+  test(
+    'Accept from a closed app opens the group call to answer (AC-6, AC-8)',
+    () async {
+      final notifier = build();
+      ringer.accepted = 'call-1';
+      repo.groupCallReply = session(inCall: [ada]);
+
+      expect(await notifier.recoverOnLaunch(), isTrue);
+
+      expect(notifier.state.phase, GroupCallPhase.incoming);
+      expect(notifier.state.answering, isTrue);
+      expect(notifier.state.starter?.userId, ada);
+      expect(notifier.owns('call-1'), isTrue);
+      notifier.dispose();
+    },
+  );
+
+  test(
+    'a one to one call accepted from a closed app is left to the call code',
+    () async {
+      final notifier = build();
+      ringer.accepted = 'direct-call';
+      repo.groupCallReply = null;
+      expect(await notifier.recoverOnLaunch(), isFalse);
+      expect(notifier.state.isIdle, isTrue);
+      notifier.dispose();
+    },
+  );
+
+  test('Decline on the ring turns it down on the server (AC-9)', () async {
+    final notifier = build();
+    events.add(CallSocketEvent(SocketEvents.callGroupIncoming, ringData()));
+    await pumpEventQueue();
+
+    ringer.emit(const RingEvent(RingAction.decline, 'call-1'));
+    await pumpEventQueue();
+
+    expect(repo.declined, ['call-1']);
+    expect(notifier.state.isIdle, isTrue);
+    notifier.dispose();
+  });
 }
 
 class _FakeRepo implements CallsRepository {
   Future<ApiResponse<GroupCallSession>>? startReply;
   String? startedWith;
+  String? joinedCallId;
+  GroupCallSession? groupCallReply;
   final ended = <String>[];
+  final reached = <String>[];
+  final declined = <String>[];
 
   @override
   Future<ApiResponse<GroupCallSession>> startGroup(
@@ -308,7 +502,23 @@ class _FakeRepo implements CallsRepository {
     String? callId,
   }) {
     startedWith = rideId;
+    joinedCallId = callId;
     return startReply!;
+  }
+
+  @override
+  Future<GroupCallSession?> groupCall(String callId) async => groupCallReply;
+
+  @override
+  Future<ApiResponse<CallInfo>> markReached(String callId) async {
+    reached.add(callId);
+    return ApiResponse.failure(message: '');
+  }
+
+  @override
+  Future<ApiResponse<CallInfo>> decline(String callId) async {
+    declined.add(callId);
+    return ApiResponse.failure(message: '');
   }
 
   @override
@@ -400,4 +610,38 @@ class _FakeMesh implements CallMesh {
   Future<void> close() async {
     closed = true;
   }
+}
+
+class _Ringer implements CallRinger {
+  final _events = StreamController<RingEvent>.broadcast();
+  final rung = <IncomingRing>[];
+  final stopped = <String>[];
+  final _showing = <String>{};
+  String? accepted;
+
+  void emit(RingEvent event) => _events.add(event);
+
+  @override
+  Stream<RingEvent> get events => _events.stream;
+
+  @override
+  Future<void> ring(IncomingRing ring) async {
+    if (!_showing.add(ring.callId)) return;
+    rung.add(ring);
+  }
+
+  @override
+  Future<bool> stop(String callId) async {
+    stopped.add(callId);
+    return _showing.remove(callId);
+  }
+
+  @override
+  Future<void> showOngoing(String callId, CallPeer peer) async {}
+
+  @override
+  Future<String?> acceptedCallId() async => accepted;
+
+  @override
+  Future<void> stopAll() async {}
 }

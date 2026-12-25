@@ -25,6 +25,12 @@ const missedCallType = 'missed_call';
 /// The Call back button on a missed call notification the app built itself.
 const callBackActionId = 'call_back';
 
+/// The push left when someone missed a group call (drupapp spec 0010, AC-10).
+const missedGroupCallType = 'missed_group_call';
+
+/// The Join button on a missed group call notification the app built itself.
+const joinGroupActionId = 'join_group';
+
 /// Push types that are a driver being offered a ride right now.
 const _ringingTypes = {'ride_new', 'scheduled_ride_urgent'};
 
@@ -205,16 +211,24 @@ class PushNotifications {
   static void Function(Map<String, dynamic> data, {required bool callBack})?
   _onMissedCallTap;
 
+  /// A missed group call notification was tapped, or its Join button
+  /// ([join]) (drupapp spec 0010, AC-10).
+  static void Function(Map<String, dynamic> data, {required bool join})?
+  _onMissedGroupCallTap;
+
   static Future<void> init({
     required void Function(String route) open,
     void Function(Map<String, dynamic> data)? onCallPush,
     void Function(Map<String, dynamic> data)? onMissedCall,
     void Function(Map<String, dynamic> data, {required bool callBack})?
     onMissedCallTap,
+    void Function(Map<String, dynamic> data, {required bool join})?
+    onMissedGroupCallTap,
   }) async {
     _onCallPush = onCallPush;
     _onMissedCall = onMissedCall;
     _onMissedCallTap = onMissedCallTap;
+    _onMissedGroupCallTap = onMissedGroupCallTap;
     try {
       await _local.initialize(
         settings: const InitializationSettings(
@@ -230,6 +244,7 @@ class PushNotifications {
           _decode(response.payload),
           open,
           callBack: response.actionId == callBackActionId,
+          join: response.actionId == joinGroupActionId,
         ),
       );
 
@@ -260,11 +275,13 @@ class PushNotifications {
       final launch = await _local.getNotificationAppLaunchDetails();
       final tapped = _decode(launch?.notificationResponse?.payload);
       if (launch?.didNotificationLaunchApp == true &&
-          tapped['type'] == missedCallType) {
+          (tapped['type'] == missedCallType ||
+              tapped['type'] == missedGroupCallType)) {
         _openFrom(
           tapped,
           open,
           callBack: launch?.notificationResponse?.actionId == callBackActionId,
+          join: launch?.notificationResponse?.actionId == joinGroupActionId,
         );
       }
     } catch (e) {
@@ -276,7 +293,9 @@ class PushNotifications {
   static Future<void> _showWhileOpen(RemoteMessage message) async {
     // A call ring or its stop: data only, handled by the call notifier.
     final type = message.data['type'];
-    if (type == 'incoming_call' || type == 'call_cancelled') {
+    if (type == 'incoming_call' ||
+        type == 'call_cancelled' ||
+        type == 'incoming_group_call') {
       _onCallPush?.call(message.data);
       return;
     }
@@ -285,6 +304,19 @@ class PushNotifications {
     if (type == missedCallType) {
       _onMissedCall?.call(message.data);
       await _showMissedCall(message, notification);
+      return;
+    }
+    if (type == missedGroupCallType) {
+      _onMissedCall?.call(message.data);
+      await _showMissedCall(
+        message,
+        notification,
+        action: const AndroidNotificationAction(
+          joinGroupActionId,
+          'Join',
+          showsUserInterface: true,
+        ),
+      );
       return;
     }
     // The app is in front: a ride request shows as a popup card, which rings
@@ -336,8 +368,14 @@ class PushNotifications {
   /// closed, Android shows the push as it came.
   static Future<void> _showMissedCall(
     RemoteMessage message,
-    RemoteNotification notification,
-  ) async {
+    RemoteNotification notification, {
+    // Opens the app, so the microphone can be asked for (AC-5).
+    AndroidNotificationAction action = const AndroidNotificationAction(
+      callBackActionId,
+      'Call back',
+      showsUserInterface: true,
+    ),
+  }) async {
     await _local.show(
       id:
           (message.data['callId'] ?? message.messageId)?.hashCode ??
@@ -353,14 +391,7 @@ class PushNotifications {
           importance: _defaultChannel.importance,
           priority: Priority.high,
           category: AndroidNotificationCategory.missedCall,
-          actions: const [
-            // Opens the app, so the microphone can be asked for (AC-5).
-            AndroidNotificationAction(
-              callBackActionId,
-              'Call back',
-              showsUserInterface: true,
-            ),
-          ],
+          actions: [action],
         ),
         iOS: const DarwinNotificationDetails(
           presentAlert: true,
@@ -471,9 +502,14 @@ class PushNotifications {
     Map<String, dynamic> data,
     void Function(String) open, {
     bool callBack = false,
+    bool join = false,
   }) {
     if (data['type'] == missedCallType) {
       _onMissedCallTap?.call(data, callBack: callBack);
+      return;
+    }
+    if (data['type'] == missedGroupCallType) {
+      _onMissedGroupCallTap?.call(data, join: join);
       return;
     }
     final route = routeFor(data);

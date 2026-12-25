@@ -188,12 +188,16 @@ class CallingWindow extends Equatable {
 /// Missed calls on a ride this person hasn't looked at yet, counted per
 /// caller, for the badges on the Call buttons (spec 0009, AC-12).
 class MissedCalls extends Equatable {
-  const MissedCalls([this.byCaller = const {}]);
+  const MissedCalls([this.byCaller = const {}, this.groupCount = 0]);
 
   static const none = MissedCalls();
 
   /// Caller's user id → how many of their calls were missed.
   final Map<String, int> byCaller;
+
+  /// This rider's unseen missed or busy group calls in their shared trip's
+  /// group, for the Call group badge (drupapp spec 0010, AC-10).
+  final int groupCount;
 
   /// The badge for calls from [callerId]. A rider's screen doesn't know its
   /// driver's user id, and only drivers call a rider on their own ride, so an
@@ -210,22 +214,28 @@ class MissedCalls extends Equatable {
 
   MissedCalls without(Iterable<String> callerIds) => MissedCalls(
     Map.of(byCaller)..removeWhere((id, _) => callerIds.contains(id)),
+    groupCount,
   );
+
+  /// The Call group badge cleared.
+  MissedCalls withoutGroup() => MissedCalls(byCaller, 0);
 
   /// Reads `{byCaller: [{callerId, count}]}`; anything unreadable is none.
   factory MissedCalls.fromJson(Object? json) {
-    final list = json is Map ? json['byCaller'] : null;
-    if (list is! List) return none;
+    if (json is! Map) return none;
+    final list = json['byCaller'];
+    final group = (json['groupCount'] as num?)?.toInt() ?? 0;
     return MissedCalls({
-      for (final entry in list.whereType<Map>())
-        if ((entry['callerId'] ?? '').toString().isNotEmpty &&
-            ((entry['count'] as num?)?.toInt() ?? 0) > 0)
-          entry['callerId'].toString(): (entry['count'] as num).toInt(),
-    });
+      if (list is List)
+        for (final entry in list.whereType<Map>())
+          if ((entry['callerId'] ?? '').toString().isNotEmpty &&
+              ((entry['count'] as num?)?.toInt() ?? 0) > 0)
+            entry['callerId'].toString(): (entry['count'] as num).toInt(),
+    }, group > 0 ? group : 0);
   }
 
   @override
-  List<Object?> get props => [byCaller];
+  List<Object?> get props => [byCaller, groupCount];
 }
 
 /// A call event from the socket: its name (such as `call:accepted`) and data.

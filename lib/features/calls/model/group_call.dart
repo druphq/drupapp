@@ -111,6 +111,7 @@ class GroupCallMember extends Equatable {
     this.firstName,
     this.photoUrl,
     this.state = GroupMemberState.ringing,
+    this.reached = false,
   });
 
   final String userId;
@@ -118,15 +119,20 @@ class GroupCallMember extends Equatable {
   final String? photoUrl;
   final GroupMemberState state;
 
+  /// Their phone shows the ring, so the tile reads "Ringing…" (AC-6).
+  final bool reached;
+
   GroupRider get rider =>
       GroupRider(userId: userId, firstName: firstName, photoUrl: photoUrl);
 
-  GroupCallMember withState(GroupMemberState next) => GroupCallMember(
-    userId: userId,
-    firstName: firstName,
-    photoUrl: photoUrl,
-    state: next,
-  );
+  GroupCallMember withState(GroupMemberState next, {bool? reached}) =>
+      GroupCallMember(
+        userId: userId,
+        firstName: firstName,
+        photoUrl: photoUrl,
+        state: next,
+        reached: reached ?? this.reached,
+      );
 
   factory GroupCallMember.fromJson(Map<String, dynamic> json) =>
       GroupCallMember(
@@ -134,10 +140,11 @@ class GroupCallMember extends Equatable {
         firstName: json['firstName'] as String?,
         photoUrl: json['photoUrl'] as String?,
         state: _memberState(json['state']),
+        reached: json['reached'] == true,
       );
 
   @override
-  List<Object?> get props => [userId, firstName, photoUrl, state];
+  List<Object?> get props => [userId, firstName, photoUrl, state, reached];
 }
 
 /// The answer to starting, joining or accepting a group call: the call, its
@@ -185,6 +192,7 @@ class GroupCallUpdate {
     required this.status,
     required this.inCall,
     required this.states,
+    this.reached = const {},
   });
 
   final String callId;
@@ -194,19 +202,26 @@ class GroupCallUpdate {
   /// Member user id → state.
   final Map<String, GroupMemberState> states;
 
+  /// Members whose phone shows the ring.
+  final Set<String> reached;
+
   bool get isFinal => status != 'ringing' && status != 'active';
 
-  factory GroupCallUpdate.fromJson(Map<String, dynamic> json) =>
-      GroupCallUpdate(
-        callId: json['callId']?.toString() ?? '',
-        status: json['status']?.toString() ?? '',
-        inCall: ((json['inCall'] as List?) ?? const [])
-            .map((id) => id.toString())
-            .toList(),
-        states: {
-          for (final m
-              in ((json['members'] as List?) ?? const []).whereType<Map>())
-            m['userId'].toString(): _memberState(m['state']),
-        },
-      );
+  factory GroupCallUpdate.fromJson(
+    Map<String, dynamic> json,
+  ) => GroupCallUpdate(
+    callId: json['callId']?.toString() ?? '',
+    status: json['status']?.toString() ?? '',
+    inCall: ((json['inCall'] as List?) ?? const [])
+        .map((id) => id.toString())
+        .toList(),
+    states: {
+      for (final m in ((json['members'] as List?) ?? const []).whereType<Map>())
+        m['userId'].toString(): _memberState(m['state']),
+    },
+    reached: {
+      for (final m in ((json['members'] as List?) ?? const []).whereType<Map>())
+        if (m['reached'] == true) m['userId'].toString(),
+    },
+  );
 }

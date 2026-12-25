@@ -20,6 +20,10 @@ class AppConfigRepository {
   /// and false while loading or on any error, like [multiStopDeliveries].
   Future<bool> audioCalls() => _flag('audioCalls');
 
+  /// Whether group calls on shared rides may show (drupapp spec 0010, AC-1).
+  /// They also need [audioCalls]. Read fresh, false while loading or on error.
+  Future<bool> groupCalls() => _flag('groupCalls');
+
   Future<bool> _flag(String field) async {
     try {
       final response = await _apiService.get<Map<String, dynamic>>(
@@ -49,3 +53,14 @@ final appConfigRepositoryProvider = Provider<AppConfigRepository>(
 final audioCallsEnabledProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.watch(appConfigRepositoryProvider).audioCalls(),
 );
+
+/// Both switches group calls need, read each time the trip screen opens
+/// (drupapp spec 0010, AC-1): false while either loads, fails or is off.
+final groupCallsEnabledProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final repository = ref.watch(appConfigRepositoryProvider);
+  final results = await Future.wait([
+    repository.audioCalls(),
+    repository.groupCalls(),
+  ]);
+  return results.every((on) => on);
+});
