@@ -1208,12 +1208,233 @@ class OutboxRowsCompanion extends UpdateCompanion<OutboxRow> {
   }
 }
 
+class $ChatSyncRowsTable extends ChatSyncRows
+    with TableInfo<$ChatSyncRowsTable, ChatSyncRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ChatSyncRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _chatIdMeta = const VerificationMeta('chatId');
+  @override
+  late final GeneratedColumn<String> chatId = GeneratedColumn<String>(
+    'chat_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _syncedUpToMeta = const VerificationMeta(
+    'syncedUpTo',
+  );
+  @override
+  late final GeneratedColumn<String> syncedUpTo = GeneratedColumn<String>(
+    'synced_up_to',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [chatId, syncedUpTo];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'chat_sync';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<ChatSyncRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('chat_id')) {
+      context.handle(
+        _chatIdMeta,
+        chatId.isAcceptableOrUnknown(data['chat_id']!, _chatIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_chatIdMeta);
+    }
+    if (data.containsKey('synced_up_to')) {
+      context.handle(
+        _syncedUpToMeta,
+        syncedUpTo.isAcceptableOrUnknown(
+          data['synced_up_to']!,
+          _syncedUpToMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_syncedUpToMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {chatId};
+  @override
+  ChatSyncRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return ChatSyncRow(
+      chatId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}chat_id'],
+      )!,
+      syncedUpTo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}synced_up_to'],
+      )!,
+    );
+  }
+
+  @override
+  $ChatSyncRowsTable createAlias(String alias) {
+    return $ChatSyncRowsTable(attachedDatabase, alias);
+  }
+}
+
+class ChatSyncRow extends DataClass implements Insertable<ChatSyncRow> {
+  final String chatId;
+  final String syncedUpTo;
+  const ChatSyncRow({required this.chatId, required this.syncedUpTo});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['chat_id'] = Variable<String>(chatId);
+    map['synced_up_to'] = Variable<String>(syncedUpTo);
+    return map;
+  }
+
+  ChatSyncRowsCompanion toCompanion(bool nullToAbsent) {
+    return ChatSyncRowsCompanion(
+      chatId: Value(chatId),
+      syncedUpTo: Value(syncedUpTo),
+    );
+  }
+
+  factory ChatSyncRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return ChatSyncRow(
+      chatId: serializer.fromJson<String>(json['chatId']),
+      syncedUpTo: serializer.fromJson<String>(json['syncedUpTo']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'chatId': serializer.toJson<String>(chatId),
+      'syncedUpTo': serializer.toJson<String>(syncedUpTo),
+    };
+  }
+
+  ChatSyncRow copyWith({String? chatId, String? syncedUpTo}) => ChatSyncRow(
+    chatId: chatId ?? this.chatId,
+    syncedUpTo: syncedUpTo ?? this.syncedUpTo,
+  );
+  ChatSyncRow copyWithCompanion(ChatSyncRowsCompanion data) {
+    return ChatSyncRow(
+      chatId: data.chatId.present ? data.chatId.value : this.chatId,
+      syncedUpTo: data.syncedUpTo.present
+          ? data.syncedUpTo.value
+          : this.syncedUpTo,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChatSyncRow(')
+          ..write('chatId: $chatId, ')
+          ..write('syncedUpTo: $syncedUpTo')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(chatId, syncedUpTo);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is ChatSyncRow &&
+          other.chatId == this.chatId &&
+          other.syncedUpTo == this.syncedUpTo);
+}
+
+class ChatSyncRowsCompanion extends UpdateCompanion<ChatSyncRow> {
+  final Value<String> chatId;
+  final Value<String> syncedUpTo;
+  final Value<int> rowid;
+  const ChatSyncRowsCompanion({
+    this.chatId = const Value.absent(),
+    this.syncedUpTo = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ChatSyncRowsCompanion.insert({
+    required String chatId,
+    required String syncedUpTo,
+    this.rowid = const Value.absent(),
+  }) : chatId = Value(chatId),
+       syncedUpTo = Value(syncedUpTo);
+  static Insertable<ChatSyncRow> custom({
+    Expression<String>? chatId,
+    Expression<String>? syncedUpTo,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (chatId != null) 'chat_id': chatId,
+      if (syncedUpTo != null) 'synced_up_to': syncedUpTo,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ChatSyncRowsCompanion copyWith({
+    Value<String>? chatId,
+    Value<String>? syncedUpTo,
+    Value<int>? rowid,
+  }) {
+    return ChatSyncRowsCompanion(
+      chatId: chatId ?? this.chatId,
+      syncedUpTo: syncedUpTo ?? this.syncedUpTo,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (chatId.present) {
+      map['chat_id'] = Variable<String>(chatId.value);
+    }
+    if (syncedUpTo.present) {
+      map['synced_up_to'] = Variable<String>(syncedUpTo.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ChatSyncRowsCompanion(')
+          ..write('chatId: $chatId, ')
+          ..write('syncedUpTo: $syncedUpTo, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$ChatDatabase extends GeneratedDatabase {
   _$ChatDatabase(QueryExecutor e) : super(e);
   $ChatDatabaseManager get managers => $ChatDatabaseManager(this);
   late final $ChatRowsTable chatRows = $ChatRowsTable(this);
   late final $MessageRowsTable messageRows = $MessageRowsTable(this);
   late final $OutboxRowsTable outboxRows = $OutboxRowsTable(this);
+  late final $ChatSyncRowsTable chatSyncRows = $ChatSyncRowsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -1222,6 +1443,7 @@ abstract class _$ChatDatabase extends GeneratedDatabase {
     chatRows,
     messageRows,
     outboxRows,
+    chatSyncRows,
   ];
 }
 
@@ -1886,6 +2108,160 @@ typedef $$OutboxRowsTableProcessedTableManager =
       OutboxRow,
       PrefetchHooks Function()
     >;
+typedef $$ChatSyncRowsTableCreateCompanionBuilder =
+    ChatSyncRowsCompanion Function({
+      required String chatId,
+      required String syncedUpTo,
+      Value<int> rowid,
+    });
+typedef $$ChatSyncRowsTableUpdateCompanionBuilder =
+    ChatSyncRowsCompanion Function({
+      Value<String> chatId,
+      Value<String> syncedUpTo,
+      Value<int> rowid,
+    });
+
+class $$ChatSyncRowsTableFilterComposer
+    extends Composer<_$ChatDatabase, $ChatSyncRowsTable> {
+  $$ChatSyncRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get chatId => $composableBuilder(
+    column: $table.chatId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get syncedUpTo => $composableBuilder(
+    column: $table.syncedUpTo,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$ChatSyncRowsTableOrderingComposer
+    extends Composer<_$ChatDatabase, $ChatSyncRowsTable> {
+  $$ChatSyncRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get chatId => $composableBuilder(
+    column: $table.chatId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get syncedUpTo => $composableBuilder(
+    column: $table.syncedUpTo,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$ChatSyncRowsTableAnnotationComposer
+    extends Composer<_$ChatDatabase, $ChatSyncRowsTable> {
+  $$ChatSyncRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get chatId =>
+      $composableBuilder(column: $table.chatId, builder: (column) => column);
+
+  GeneratedColumn<String> get syncedUpTo => $composableBuilder(
+    column: $table.syncedUpTo,
+    builder: (column) => column,
+  );
+}
+
+class $$ChatSyncRowsTableTableManager
+    extends
+        RootTableManager<
+          _$ChatDatabase,
+          $ChatSyncRowsTable,
+          ChatSyncRow,
+          $$ChatSyncRowsTableFilterComposer,
+          $$ChatSyncRowsTableOrderingComposer,
+          $$ChatSyncRowsTableAnnotationComposer,
+          $$ChatSyncRowsTableCreateCompanionBuilder,
+          $$ChatSyncRowsTableUpdateCompanionBuilder,
+          (
+            ChatSyncRow,
+            BaseReferences<_$ChatDatabase, $ChatSyncRowsTable, ChatSyncRow>,
+          ),
+          ChatSyncRow,
+          PrefetchHooks Function()
+        > {
+  $$ChatSyncRowsTableTableManager(_$ChatDatabase db, $ChatSyncRowsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ChatSyncRowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ChatSyncRowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ChatSyncRowsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> chatId = const Value.absent(),
+                Value<String> syncedUpTo = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ChatSyncRowsCompanion(
+                chatId: chatId,
+                syncedUpTo: syncedUpTo,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String chatId,
+                required String syncedUpTo,
+                Value<int> rowid = const Value.absent(),
+              }) => ChatSyncRowsCompanion.insert(
+                chatId: chatId,
+                syncedUpTo: syncedUpTo,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ChatSyncRowsTable, ChatSyncRow>(table),
+                  BaseReferences<
+                    _$ChatDatabase,
+                    $ChatSyncRowsTable,
+                    ChatSyncRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$ChatSyncRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$ChatDatabase,
+      $ChatSyncRowsTable,
+      ChatSyncRow,
+      $$ChatSyncRowsTableFilterComposer,
+      $$ChatSyncRowsTableOrderingComposer,
+      $$ChatSyncRowsTableAnnotationComposer,
+      $$ChatSyncRowsTableCreateCompanionBuilder,
+      $$ChatSyncRowsTableUpdateCompanionBuilder,
+      (
+        ChatSyncRow,
+        BaseReferences<_$ChatDatabase, $ChatSyncRowsTable, ChatSyncRow>,
+      ),
+      ChatSyncRow,
+      PrefetchHooks Function()
+    >;
 
 class $ChatDatabaseManager {
   final _$ChatDatabase _db;
@@ -1896,4 +2272,6 @@ class $ChatDatabaseManager {
       $$MessageRowsTableTableManager(_db, _db.messageRows);
   $$OutboxRowsTableTableManager get outboxRows =>
       $$OutboxRowsTableTableManager(_db, _db.outboxRows);
+  $$ChatSyncRowsTableTableManager get chatSyncRows =>
+      $$ChatSyncRowsTableTableManager(_db, _db.chatSyncRows);
 }

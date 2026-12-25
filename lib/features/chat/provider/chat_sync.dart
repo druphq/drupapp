@@ -35,8 +35,9 @@ abstract class ChatSource {
   /// Read the chat again from the server. Returns plain words on failure.
   Future<String?> refreshChat(String chatId);
 
-  /// Fetch messages after the newest one the phone has (AC-12).
-  Future<void> catchUp(String chatId);
+  /// Fetch the messages the phone is missing (AC-12). True once the chat is
+  /// complete on the phone.
+  Future<bool> catchUp(String chatId);
 
   /// Fetch messages before the oldest one the phone has. False once there
   /// are no more.
@@ -73,7 +74,7 @@ class ChatSync implements ChatSource {
        _socket = socket,
        _onlineChanges = online {
     _outbox = ChatOutbox(
-      store: _DatabaseOutboxStore(db),
+      store: _DatabaseOutboxStore(db, onSaved: _arrived),
       ownerId: viewerId,
       send: (item) => _repository.sendText(
         item.chatId,
@@ -99,7 +100,13 @@ class ChatSync implements ChatSource {
   static const _maxCatchUpPages = 20;
 
   final _open = <String, int>{};
-  final _catchUps = <String, Future<void>>{};
+  final _catchUps = <String, Future<bool>>{};
+
+  /// Chats caught up since the socket last connected: a message arriving
+  /// for one of them carries on an unbroken run, so the sync cursor may move
+  /// to it. Emptied whenever the connection changes.
+  final _caughtUp = <String>{};
+  int _connection = 0;
   final _subscriptions = <StreamSubscription<Object?>>[];
   AppLifecycleListener? _lifecycle;
   bool _started = false;
@@ -108,11 +115,7 @@ class ChatSync implements ChatSource {
     if (_started) return;
     _started = true;
     _subscriptions.add(_socket.onChatEvent.listen(handleEvent));
-    _subscriptions.add(
-      _socket.onConnectionChange.listen((connected) {
-        if (connected) _comeBack();
-      }),
-    );
+    _subscriptions.add(_socket.onConnectionChange.listen(connectionChanged));
     final online = _onlineChanges;
     if (online != null) {
       _subscriptions.add(online.listen(_outbox.setOnline));
@@ -120,6 +123,15 @@ class ChatSync implements ChatSource {
     _lifecycle = AppLifecycleListener(onResume: _comeBack);
     // Anything left waiting from before the app closed sends now.
     _outbox.kick(fresh: true);
+  }
+
+  /// The socket connected or dropped: messages may have been missed in
+  /// between, so no chat counts as caught up any more.
+  @visibleForTesting
+  void connectionChanged(bool connected) {
+    _connection++;
+    _caughtUp.clear();
+    if (connected) _comeBack();
   }
 
   /// The connection or the app came back: send what waits and catch up the
@@ -145,12 +157,12 @@ class ChatSync implements ChatSource {
         case SocketEvents.chatMessage:
           final message = event.data['message'];
           if (message is! Map) return;
-          await saveMessages([
+          await _arrived(
             ChatMessage.fromJson({
               'chatId': chatId,
               ...Map<String, dynamic>.from(message),
             }),
-          ]);
+          );
         case SocketEvents.chatUpdated:
           if (_open.containsKey(chatId) || await _db.chat(chatId) != null) {
             await refreshChat(chatId);
@@ -158,6 +170,22 @@ class ChatSync implements ChatSource {
       }
     } catch (e) {
       debugPrint('ChatSync: ${event.type}: $e');
+    }
+  }
+
+  /// A message that arrived on its own: live from the socket, or this
+  /// phone's own send once saved. It is kept at once. The sync cursor moves
+  /// to it only when the chat is caught up; otherwise a catch up runs from
+  /// where the phone left off, so nothing missed before it is skipped.
+  Future<void> _arrived(ChatMessage message) async {
+    final id = message.id;
+    if (id == null || id.isEmpty) return;
+    final chatId = message.chatId;
+    await saveMessages([message]);
+    if (_caughtUp.contains(chatId)) {
+      await _db.advanceSyncedUpTo(chatId, id);
+    } else {
+      unawaited(catchUp(chatId));
     }
   }
 
@@ -242,20 +270,35 @@ class ChatSync implements ChatSource {
   }
 
   @override
-  Future<void> catchUp(String chatId) =>
+  Future<bool> catchUp(String chatId) =>
       _catchUps[chatId] ??= _catchUp(chatId).whenComplete(() {
         // A block body: returning the removed future would wait on itself.
         _catchUps.remove(chatId);
       });
 
-  Future<void> _catchUp(String chatId) async {
-    var after = await _db.newestMessageId(chatId);
+  /// Pages after the sync cursor until a short page (AC-12), moving the
+  /// cursor with each page. A chat with no cursor yet gets its newest page;
+  /// earlier ones load as the person scrolls up.
+  Future<bool> _catchUp(String chatId) async {
+    final connection = _connection;
+    void done() {
+      // Only if the socket stayed up the whole time.
+      if (connection == _connection) _caughtUp.add(chatId);
+    }
+
+    var after = await _db.syncedUpTo(chatId);
     if (after == null) {
-      // Nothing on the phone yet: the newest page, and earlier ones load as
-      // the person scrolls up.
       final response = await _repository.messages(chatId, limit: _pageSize);
-      if (response.success) await saveMessages(response.data ?? const []);
-      return;
+      final messages = response.data;
+      if (!response.success || messages == null) return false;
+      await saveMessages(messages);
+      final ids = [
+        for (final m in messages)
+          if (m.id != null) m.id!,
+      ]..sort();
+      if (ids.isNotEmpty) await _db.advanceSyncedUpTo(chatId, ids.last);
+      done();
+      return true;
     }
     for (var page = 0; page < _maxCatchUpPages; page++) {
       final response = await _repository.messages(
@@ -264,12 +307,18 @@ class ChatSync implements ChatSource {
         limit: _pageSize,
       );
       final messages = response.data;
-      if (!response.success || messages == null) return;
+      if (!response.success || messages == null) return false;
       await saveMessages(messages);
-      if (messages.length < _pageSize) return;
-      after = messages.last.id;
-      if (after == null) return;
+      final last = messages.isEmpty ? null : messages.last.id;
+      if (last != null) await _db.advanceSyncedUpTo(chatId, last);
+      if (messages.length < _pageSize || last == null) {
+        done();
+        return true;
+      }
+      after = last;
     }
+    // Still more after the page cap: the next catch up carries on.
+    return false;
   }
 
   @override
@@ -379,9 +428,12 @@ List<ChatMessage> mergeMessages(
 }
 
 class _DatabaseOutboxStore implements OutboxStore {
-  _DatabaseOutboxStore(this._db);
+  _DatabaseOutboxStore(this._db, {required this.onSaved});
 
   final ChatDatabase _db;
+
+  /// Keeps the saved message the way a live one is kept.
+  final Future<void> Function(ChatMessage message) onSaved;
 
   @override
   Future<List<OutboxItem>> waiting(String ownerId) async => [
@@ -391,9 +443,7 @@ class _DatabaseOutboxStore implements OutboxStore {
 
   @override
   Future<void> saved(String clientId, ChatMessage message) async {
-    if (message.id != null && message.id!.isNotEmpty) {
-      await _db.saveMessages([ChatSync._row(message)]);
-    }
+    await onSaved(message);
     await _db.removeFromOutbox(clientId);
   }
 

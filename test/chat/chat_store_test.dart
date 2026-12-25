@@ -109,8 +109,11 @@ void main() {
     expect(messages.map((m) => m.id), ['a1', 'a2']);
   });
 
-  test('catch up pages after the newest message until a short page', () async {
-    await sync.handleEvent(messageEvent(wire('a00')));
+  test('catch up pages after the cursor until a short page', () async {
+    repo.pages = [
+      [wire('a00')],
+    ];
+    await sync.catchUp('c1');
     repo.pages = [
       [for (var i = 1; i <= 50; i++) wire('b${i.toString().padLeft(2, '0')}')],
       [wire('c1'), wire('c2')],
@@ -118,12 +121,68 @@ void main() {
 
     await sync.catchUp('c1');
 
-    expect(repo.calls, [
+    expect(repo.calls.skip(1), [
       (after: 'a00', before: null),
       (after: 'b50', before: null),
     ]);
     final messages = await sync.watchMessages('c1').first;
     expect(messages, hasLength(53));
+  });
+
+  test('a live message never hides messages missed before it', () async {
+    repo.pages = [
+      [wire('a1')],
+    ];
+    await sync.catchUp('c1');
+    // The socket dropped: the driver sent a2 and a3 meanwhile, then a4
+    // arrives live once it is back.
+    sync.connectionChanged(false);
+    repo.pages = [
+      [wire('a2'), wire('a3'), wire('a4')],
+    ];
+
+    await sync.handleEvent(messageEvent(wire('a4')));
+    await sync.catchUp('c1');
+
+    expect(repo.calls.last, (after: 'a1', before: null));
+    final messages = await sync.watchMessages('c1').first;
+    expect(messages.map((m) => m.id), ['a1', 'a2', 'a3', 'a4']);
+  });
+
+  test('a failed catch up leaves the cursor where it was', () async {
+    repo.pages = [
+      [wire('a1')],
+    ];
+    await sync.catchUp('c1');
+    sync.connectionChanged(false);
+    repo.fail = true;
+
+    await sync.handleEvent(messageEvent(wire('a4')));
+    expect(await sync.catchUp('c1'), isFalse);
+
+    repo.fail = false;
+    repo.pages = [
+      [wire('a2'), wire('a3'), wire('a4')],
+    ];
+    expect(await sync.catchUp('c1'), isTrue);
+    expect(repo.calls.last, (after: 'a1', before: null));
+    final messages = await sync.watchMessages('c1').first;
+    expect(messages.map((m) => m.id), ['a1', 'a2', 'a3', 'a4']);
+  });
+
+  test('while caught up, a live message moves the cursor on', () async {
+    repo.pages = [
+      [wire('a1')],
+    ];
+    await sync.catchUp('c1');
+    await sync.handleEvent(messageEvent(wire('a2')));
+    repo.pages = [
+      [wire('a3')],
+    ];
+
+    await sync.catchUp('c1');
+
+    expect(repo.calls.last, (after: 'a2', before: null));
   });
 
   test('two catch ups at once share one request', () async {
@@ -185,6 +244,7 @@ class _FakeRepo extends ChatRepository {
   final calls = <({String? after, String? before})>[];
   ChatInfo? chatReply;
   int chatReads = 0;
+  bool fail = false;
 
   @override
   Future<ApiResponse<List<ChatMessage>>> messages(
@@ -194,6 +254,7 @@ class _FakeRepo extends ChatRepository {
     int limit = 50,
   }) async {
     calls.add((after: after, before: before));
+    if (fail) return ApiResponse.failure(message: chatErrorFallback);
     final page = pages.isEmpty ? <Map<String, dynamic>>[] : pages.removeAt(0);
     return ApiResponse.success(
       data: [

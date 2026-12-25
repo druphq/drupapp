@@ -242,8 +242,9 @@ class SocketClient {
     final held = List.of(_held);
     _held.clear();
     for (final message in held) {
-      if (message.at.isAfter(cutoff))
+      if (message.at.isAfter(cutoff)) {
         _socket?.emit(message.event, message.data);
+      }
     }
   }
 

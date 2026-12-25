@@ -255,7 +255,7 @@ class _FakeSource implements ChatSource {
   }
 
   @override
-  Future<void> catchUp(String chatId) async {}
+  Future<bool> catchUp(String chatId) async => true;
 
   @override
   Future<bool> loadOlder(String chatId) async => false;

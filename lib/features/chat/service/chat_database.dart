@@ -61,9 +61,25 @@ class OutboxRows extends Table {
   TextColumn get error => text().nullable()();
 }
 
+/// How far each chat's messages are known to be complete (AC-12): every
+/// message up to [syncedUpTo] is on the phone. It moves only along an unbroken
+/// run (a catch up, or a live message while the chat is caught up), so a
+/// message saved on its own never hides older ones the phone missed.
+@DataClassName('ChatSyncRow')
+class ChatSyncRows extends Table {
+  @override
+  String get tableName => 'chat_sync';
+
+  TextColumn get chatId => text()();
+  TextColumn get syncedUpTo => text()();
+
+  @override
+  Set<Column> get primaryKey => {chatId};
+}
+
 /// The phone's own copy of its chats (drupapp spec 0012). Opened only by the
 /// main app, never by push background code.
-@DriftDatabase(tables: [ChatRows, MessageRows, OutboxRows])
+@DriftDatabase(tables: [ChatRows, MessageRows, OutboxRows, ChatSyncRows])
 class ChatDatabase extends _$ChatDatabase {
   ChatDatabase([QueryExecutor? executor])
     : super(executor ?? driftDatabase(name: 'drup_chat'));
@@ -112,16 +128,21 @@ class ChatDatabase extends _$ChatDatabase {
             ..orderBy([(m) => OrderingTerm.asc(m.id)]))
           .watch();
 
-  /// The newest saved message id in a chat, for catching up (AC-12).
-  Future<String?> newestMessageId(String chatId) async {
-    final row =
-        await (select(messageRows)
-              ..where((m) => m.chatId.equals(chatId))
-              ..orderBy([(m) => OrderingTerm.desc(m.id)])
-              ..limit(1))
-            .getSingleOrNull();
-    return row?.id;
-  }
+  /// Every message up to this id is on the phone; null before the first
+  /// catch up (AC-12).
+  Future<String?> syncedUpTo(String chatId) async => (await (select(
+    chatSyncRows,
+  )..where((r) => r.chatId.equals(chatId))).getSingleOrNull())?.syncedUpTo;
+
+  /// Move the cursor forward to [messageId]; never back.
+  Future<void> advanceSyncedUpTo(String chatId, String messageId) =>
+      transaction(() async {
+        final current = await syncedUpTo(chatId);
+        if (current != null && current.compareTo(messageId) >= 0) return;
+        await into(chatSyncRows).insertOnConflictUpdate(
+          ChatSyncRowsCompanion.insert(chatId: chatId, syncedUpTo: messageId),
+        );
+      });
 
   /// The oldest saved message id in a chat, for loading earlier messages.
   Future<String?> oldestMessageId(String chatId) async {
