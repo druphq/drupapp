@@ -697,20 +697,21 @@ class _DriverRideDetailScreenState
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  CallButton(
-                    rideId: _rideId,
-                    // A shared ride must name the passenger, even with no
-                    // seats.
-                    calleeId: _isShared ? riderId : null,
-                    otherPerson: otherPersonFor(_riderLabel),
-                    calling: _calling,
-                    peer: CallPeer(
-                      userId: riderId,
-                      firstName: firstName.isEmpty ? null : firstName,
-                      photoUrl: photo.isEmpty ? null : photo,
-                      roleLabel: _riderLabel,
+                  if (_calling.isOpenAt(DateTime.now()))
+                    CallButton(
+                      rideId: _rideId,
+                      // A shared ride must name the passenger, even with no
+                      // seats.
+                      calleeId: _isShared ? riderId : null,
+                      otherPerson: otherPersonFor(_riderLabel),
+                      calling: _calling,
+                      peer: CallPeer(
+                        userId: riderId,
+                        firstName: firstName.isEmpty ? null : firstName,
+                        photoUrl: photo.isEmpty ? null : photo,
+                        roleLabel: _riderLabel,
+                      ),
                     ),
-                  ),
                   ChatButton(
                     rideId: _rideId,
                     calling: _calling,
@@ -893,18 +894,19 @@ class _DriverRideDetailScreenState
                           runSpacing: 8,
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            CallButton(
-                              rideId: _rideId,
-                              calleeId: userId,
-                              otherPerson: 'your passenger',
-                              calling: calling,
-                              peer: CallPeer(
-                                userId: userId,
-                                firstName: firstName.isEmpty ? null : firstName,
-                                photoUrl: photo.isEmpty ? null : photo,
-                                roleLabel: 'Passenger',
+                            if (calling.isOpenAt(DateTime.now()))
+                              CallButton(
+                                rideId: _rideId,
+                                calleeId: userId,
+                                otherPerson: 'your passenger',
+                                calling: calling,
+                                peer: CallPeer(
+                                  userId: userId,
+                                  firstName: firstName.isEmpty ? null : firstName,
+                                  photoUrl: photo.isEmpty ? null : photo,
+                                  roleLabel: 'Passenger',
+                                ),
                               ),
-                            ),
                             ChatButton(
                               rideId: passengerRideId,
                               calling: calling,

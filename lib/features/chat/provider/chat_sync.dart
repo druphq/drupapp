@@ -139,8 +139,9 @@ class ChatSync implements ChatSource {
   /// How often the 30 day cleanup runs while the app is open (AC-7).
   static const cleanupEvery = Duration(hours: 24);
 
-  /// Fires when unread counts or chat buttons may have changed: a message
-  /// from someone else, this person reading on any of their phones, a chat
+  /// Fires when the Chats list, unread counts or chat buttons may have
+  /// changed: any message (yours too, from any of your phones), anyone in a
+  /// chat getting or reading messages (counts and list ticks), a chat
   /// whose window changed, or the connection or app coming back (AC-28,
   /// AC-29). The menu badge, the Chats list and the Chat buttons read again.
   Stream<void> get changes => _changes.stream;
@@ -279,7 +280,9 @@ class ChatSync implements ChatSource {
             'chatId': chatId,
             ...Map<String, dynamic>.from(message),
           });
-          if (arrived.senderId != viewerId) _changed();
+          // Any message moves its chat up the list and changes its preview;
+          // one from someone else also changes the unread counts.
+          _changed();
           await _arrived(arrived);
         case SocketEvents.chatUpdated:
           _changed();
@@ -287,8 +290,9 @@ class ChatSync implements ChatSource {
             await refreshChat(chatId);
           }
         case SocketEvents.chatReceipt:
-          // This person read on one of their phones: their counts went down.
-          if (event.data['userId']?.toString() == viewerId) _changed();
+          // This person read on one of their phones (their counts went
+          // down), or someone else did (the ticks on the list moved on).
+          _changed();
           await _applyReceipt(chatId, event.data);
         case SocketEvents.chatTyping:
           final typing = ChatTyping.fromJson(event.data);

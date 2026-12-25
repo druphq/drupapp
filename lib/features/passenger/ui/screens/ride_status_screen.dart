@@ -276,17 +276,18 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen>
                             runSpacing: 8,
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
-                              CallButton(
-                                rideId: ride.id,
-                                otherPerson: 'your driver',
-                                calling: ride.calling,
-                                peer: CallPeer(
-                                  userId: '',
-                                  firstName: driver.firstName,
-                                  photoUrl: driver.profilePhoto,
-                                  roleLabel: 'Your driver',
+                              if (ride.calling.isOpenAt(DateTime.now()))
+                                CallButton(
+                                  rideId: ride.id,
+                                  otherPerson: 'your driver',
+                                  calling: ride.calling,
+                                  peer: CallPeer(
+                                    userId: '',
+                                    firstName: driver.firstName,
+                                    photoUrl: driver.profilePhoto,
+                                    roleLabel: 'Your driver',
+                                  ),
                                 ),
-                              ),
                               ChatButton(
                                 rideId: ride.id,
                                 calling: ride.calling,

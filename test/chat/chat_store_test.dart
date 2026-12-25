@@ -411,51 +411,48 @@ void main() {
           createdAt: createdAt,
         );
 
-    test(
-      'changes fire for a message from someone else, this person reading '
-      'on any phone, and a chat update, but not for their own message',
-      () async {
-        var count = 0;
-        final sub = sync.changes.listen((_) => count++);
+    test('changes fire for any message, yours included (it moves the Chats '
+        'list), this person reading on any phone, and a chat update', () async {
+      var count = 0;
+      final sub = sync.changes.listen((_) => count++);
 
-        await sync.handleEvent(messageEvent(wire('a1')));
-        await Future<void>.delayed(Duration.zero);
-        expect(count, 1);
+      await sync.handleEvent(messageEvent(wire('a1')));
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 1);
 
-        await sync.handleEvent(messageEvent(wire('a2', sender: 'me')));
-        await Future<void>.delayed(Duration.zero);
-        expect(count, 1);
+      // Your own message, from this phone or another, moves the list too.
+      await sync.handleEvent(messageEvent(wire('a2', sender: 'me')));
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 2);
 
-        await sync.handleEvent(
-          ChatSocketEvent('chat:receipt', {
-            'chatId': 'c1',
-            'userId': 'me',
-            'readUpTo': 'a1',
-          }),
-        );
-        await sync.handleEvent(
-          ChatSocketEvent('chat:receipt', {
-            'chatId': 'c1',
-            'userId': 'driver',
-            'readUpTo': 'a2',
-          }),
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(count, 2);
+      await sync.handleEvent(
+        ChatSocketEvent('chat:receipt', {
+          'chatId': 'c1',
+          'userId': 'me',
+          'readUpTo': 'a1',
+        }),
+      );
+      await sync.handleEvent(
+        ChatSocketEvent('chat:receipt', {
+          'chatId': 'c1',
+          'userId': 'driver',
+          'readUpTo': 'a2',
+        }),
+      );
+      await Future<void>.delayed(Duration.zero);
+      // Yours lowers your counts; theirs moves the ticks on the list.
+      expect(count, 4);
 
-        await sync.handleEvent(
-          ChatSocketEvent('chat:updated', {'chatId': 'c1'}),
-        );
-        await Future<void>.delayed(Duration.zero);
-        expect(count, 3);
+      await sync.handleEvent(ChatSocketEvent('chat:updated', {'chatId': 'c1'}));
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 5);
 
-        // Reading here counts too, once the server takes it.
-        await sync.markRead('c1', 'a2');
-        await Future<void>.delayed(Duration.zero);
-        expect(count, 4);
-        await sub.cancel();
-      },
-    );
+      // Reading here counts too, once the server takes it.
+      await sync.markRead('c1', 'a2');
+      await Future<void>.delayed(Duration.zero);
+      expect(count, 6);
+      await sub.cancel();
+    });
 
     test('cleanup deletes messages over 30 days old by the server time, and '
         'chats past expiresAt with everything of theirs (AC-7)', () async {
