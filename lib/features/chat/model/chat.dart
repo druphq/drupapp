@@ -102,6 +102,84 @@ class ChatMember extends Equatable {
   ];
 }
 
+/// The call a chat's Call icon may start (AC-30): the same one the ride's own
+/// Call button starts. The server sends it only while calling is open.
+class ChatCall extends Equatable {
+  const ChatCall({required this.kind, required this.rideId, this.calleeId});
+
+  /// `direct` (a spec 0009 call) or `group` (a spec 0010 group call).
+  final String kind;
+
+  /// The ride the call is placed on: the rider's own ride, or the ride the
+  /// driver drives (the host ride on a shared trip).
+  final String rideId;
+
+  /// Who a direct call rings.
+  final String? calleeId;
+
+  bool get isGroup => kind == 'group';
+
+  static ChatCall? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final rideId = _text(json['rideId']);
+    if (rideId == null) return null;
+    return ChatCall(
+      kind: (json['kind'] ?? 'direct').toString(),
+      rideId: rideId,
+      calleeId: _text(json['calleeId']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'kind': kind,
+    'rideId': rideId,
+    'calleeId': calleeId,
+  };
+
+  @override
+  List<Object?> get props => [kind, rideId, calleeId];
+}
+
+/// The short copy of a chat's last message for the Chats list (AC-28).
+class ChatLastMessage extends Equatable {
+  const ChatLastMessage({
+    this.id,
+    required this.kind,
+    this.text,
+    this.senderId,
+    this.senderName,
+  });
+
+  /// The message's id, for the ticks on your own last message.
+  final String? id;
+  final String kind;
+  final String? text;
+  final String? senderId;
+  final String? senderName;
+
+  static ChatLastMessage? fromJson(Object? json) {
+    if (json is! Map) return null;
+    return ChatLastMessage(
+      id: _text(json['id']),
+      kind: (json['kind'] ?? 'text').toString(),
+      text: json['text']?.toString(),
+      senderId: _text(json['senderId']),
+      senderName: _text(json['senderName']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'kind': kind,
+    'text': text,
+    'senderId': senderId,
+    'senderName': senderName,
+  };
+
+  @override
+  List<Object?> get props => [id, kind, text, senderId, senderName];
+}
+
 /// A chat as the server describes it (`GET /chats/:chatId`, AC-4, AC-31).
 /// Whether sending is open is worked out by the server on every read, never
 /// stored as a fact on the phone.
@@ -118,6 +196,10 @@ class ChatInfo extends Equatable {
     this.closesAt,
     this.expiresAt,
     this.muted = false,
+    this.lastMessage,
+    this.lastMessageAt,
+    this.unreadCount = 0,
+    this.call,
   });
 
   final String id;
@@ -142,6 +224,17 @@ class ChatInfo extends Equatable {
   /// Whether this person muted the chat's pushes (AC-27).
   final bool muted;
 
+  /// The last message and when it was sent, for the Chats list (AC-28).
+  final ChatLastMessage? lastMessage;
+  final DateTime? lastMessageAt;
+
+  /// Messages from others this person hasn't read; the server stops at 100.
+  /// Only the Chats list and `rideIds` reads carry it (AC-28, AC-29).
+  final int unreadCount;
+
+  /// What the Call icon may start; null while calling is closed (AC-30).
+  final ChatCall? call;
+
   ChatInfo copyWith({List<ChatMember>? members, bool? muted}) => ChatInfo(
     id: id,
     kind: kind,
@@ -154,6 +247,10 @@ class ChatInfo extends Equatable {
     closesAt: closesAt,
     expiresAt: expiresAt,
     muted: muted ?? this.muted,
+    lastMessage: lastMessage,
+    lastMessageAt: lastMessageAt,
+    unreadCount: unreadCount,
+    call: call,
   );
 
   /// Whether the person may still send at [now]: the server said open, and
@@ -184,6 +281,10 @@ class ChatInfo extends Equatable {
     closesAt: _date(json['closesAt']),
     expiresAt: _date(json['expiresAt']),
     muted: json['muted'] == true,
+    lastMessage: ChatLastMessage.fromJson(json['lastMessage']),
+    lastMessageAt: _date(json['lastMessageAt']),
+    unreadCount: (json['unreadCount'] as num?)?.toInt() ?? 0,
+    call: ChatCall.fromJson(json['call']),
   );
 
   /// The same shape [ChatInfo.fromJson] reads, for the phone's own copy.
@@ -199,6 +300,10 @@ class ChatInfo extends Equatable {
     'closesAt': closesAt?.toUtc().toIso8601String(),
     'expiresAt': expiresAt?.toUtc().toIso8601String(),
     'muted': muted,
+    'lastMessage': lastMessage?.toJson(),
+    'lastMessageAt': lastMessageAt?.toUtc().toIso8601String(),
+    'unreadCount': unreadCount,
+    'call': call?.toJson(),
   };
 
   @override
@@ -214,6 +319,10 @@ class ChatInfo extends Equatable {
     closesAt,
     expiresAt,
     muted,
+    lastMessage,
+    lastMessageAt,
+    unreadCount,
+    call,
   ];
 }
 

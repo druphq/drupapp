@@ -85,7 +85,11 @@ class ChatSync implements ChatSource {
     Future<void> Function(String chatId)? onSeen,
     Future<List<({String chatId, String clientId, String text})>> Function()?
     pendingReplies,
-  }) : _db = db,
+    DateTime Function()? clock,
+    @visibleForTesting Duration cleanupEvery = ChatSync.cleanupEvery,
+  }) : _clock = clock ?? DateTime.now,
+       _cleanupEvery = cleanupEvery,
+       _db = db,
        _repository = repository,
        _socket = socket,
        _onlineChanges = online,
@@ -117,6 +121,27 @@ class ChatSync implements ChatSource {
   _pendingReplies;
 
   final _typing = StreamController<ChatTyping>.broadcast();
+  final _changes = StreamController<void>.broadcast();
+  final DateTime Function() _clock;
+  final Duration _cleanupEvery;
+  Timer? _cleanup;
+  bool _disposed = false;
+
+  /// How long the phone keeps a message, judged by the server's time (AC-7).
+  static const retention = Duration(days: 30);
+
+  /// How often the 30 day cleanup runs while the app is open (AC-7).
+  static const cleanupEvery = Duration(hours: 24);
+
+  /// Fires when unread counts or chat buttons may have changed: a message
+  /// from someone else, this person reading on any of their phones, a chat
+  /// whose window changed, or the connection or app coming back (AC-28,
+  /// AC-29). The menu badge, the Chats list and the Chat buttons read again.
+  Stream<void> get changes => _changes.stream;
+
+  void _changed() {
+    if (!_disposed) _changes.add(null);
+  }
 
   /// Per chat, the newest message from others to report delivered or read,
   /// and the newest the server confirmed (AC-20). A report that fails stays
@@ -158,6 +183,9 @@ class ChatSync implements ChatSource {
       _subscriptions.add(online.listen(_outbox.setOnline));
     }
     _lifecycle = AppLifecycleListener(onResume: _comeBack);
+    // The 30 day rule, when the app starts and every 24 hours (AC-7).
+    unawaited(cleanUp());
+    _cleanup = Timer.periodic(_cleanupEvery, (_) => unawaited(cleanUp()));
     // Replies from notifications join the outbox, then anything waiting from
     // before the app closed sends now.
     unawaited(
@@ -183,6 +211,25 @@ class ChatSync implements ChatSource {
     }
   }
 
+  /// Delete messages the server sent more than 30 days ago and chats past
+  /// their `expiresAt`, with their notification lines (AC-7).
+  @visibleForTesting
+  Future<void> cleanUp() async {
+    if (_disposed) return;
+    try {
+      final now = _clock().toUtc();
+      final gone = await _db.deleteExpired(
+        now: now,
+        cutoff: now.subtract(retention),
+      );
+      for (final chatId in gone) {
+        unawaited(_onSeen?.call(chatId));
+      }
+    } catch (e) {
+      debugPrint('ChatSync: cleanup: $e');
+    }
+  }
+
   /// The socket connected or dropped: messages may have been missed in
   /// between, so no chat counts as caught up any more.
   @visibleForTesting
@@ -196,6 +243,7 @@ class ChatSync implements ChatSource {
   /// open chats (AC-11, AC-12). `onConnect` and `onReconnect` both fire, so
   /// catch ups already running are shared, not repeated.
   void _comeBack() {
+    _changed();
     // Replies written in a notification meanwhile join the outbox first.
     unawaited(
       _takePendingReplies().whenComplete(() => _outbox.kick(fresh: true)),
@@ -222,17 +270,20 @@ class ChatSync implements ChatSource {
         case SocketEvents.chatMessage:
           final message = event.data['message'];
           if (message is! Map) return;
-          await _arrived(
-            ChatMessage.fromJson({
-              'chatId': chatId,
-              ...Map<String, dynamic>.from(message),
-            }),
-          );
+          final arrived = ChatMessage.fromJson({
+            'chatId': chatId,
+            ...Map<String, dynamic>.from(message),
+          });
+          if (arrived.senderId != viewerId) _changed();
+          await _arrived(arrived);
         case SocketEvents.chatUpdated:
+          _changed();
           if (_open.containsKey(chatId) || await _db.chat(chatId) != null) {
             await refreshChat(chatId);
           }
         case SocketEvents.chatReceipt:
+          // This person read on one of their phones: their counts went down.
+          if (event.data['userId']?.toString() == viewerId) _changed();
           await _applyReceipt(chatId, event.data);
         case SocketEvents.chatTyping:
           final typing = ChatTyping.fromJson(event.data);
@@ -241,6 +292,13 @@ class ChatSync implements ChatSource {
     } catch (e) {
       debugPrint('ChatSync: ${event.type}: $e');
     }
+  }
+
+  /// Move the sync cursor, unless signed out: a cursor left after the wipe
+  /// would make the next catch up skip the messages the wipe removed.
+  Future<void> _advance(String chatId, String messageId) async {
+    if (_disposed) return;
+    await _db.advanceSyncedUpTo(chatId, messageId);
   }
 
   /// A message that arrived on its own: live from the socket, or this
@@ -253,7 +311,7 @@ class ChatSync implements ChatSource {
     final chatId = message.chatId;
     await saveMessages([message]);
     if (_caughtUp.contains(chatId)) {
-      await _db.advanceSyncedUpTo(chatId, id);
+      await _advance(chatId, id);
     } else {
       unawaited(catchUp(chatId));
     }
@@ -334,6 +392,7 @@ class ChatSync implements ChatSource {
       if (ok) {
         final sent = read ? _readSent : _deliveredSent;
         if (_isLater(wanted, sent[chatId])) sent[chatId] = wanted;
+        if (read) _changed();
       }
     } finally {
       _reporting.remove(key);
@@ -368,12 +427,16 @@ class ChatSync implements ChatSource {
   }
 
   @override
-  Future<void> saveChat(ChatInfo chat) =>
-      _db.saveChat(chat.id, jsonEncode(chat.toJson()));
+  Future<void> saveChat(ChatInfo chat) async {
+    // After sign out nothing is written back over the wipe.
+    if (_disposed) return;
+    await _db.saveChat(chat.id, jsonEncode(chat.toJson()));
+  }
 
   /// Keep server messages, ignoring any the phone already has (AC-10), and
   /// report the newest from others delivered (AC-20).
   Future<void> saveMessages(List<ChatMessage> messages) async {
+    if (_disposed) return;
     await _db.saveMessages([
       for (final m in messages)
         if (m.id != null && m.id!.isNotEmpty) _row(m),
@@ -478,7 +541,7 @@ class ChatSync implements ChatSource {
         for (final m in messages)
           if (m.id != null) m.id!,
       ]..sort();
-      if (ids.isNotEmpty) await _db.advanceSyncedUpTo(chatId, ids.last);
+      if (ids.isNotEmpty) await _advance(chatId, ids.last);
       done();
       return true;
     }
@@ -492,7 +555,7 @@ class ChatSync implements ChatSource {
       if (!response.success || messages == null) return false;
       await saveMessages(messages);
       final last = messages.isEmpty ? null : messages.last.id;
-      if (last != null) await _db.advanceSyncedUpTo(chatId, last);
+      if (last != null) await _advance(chatId, last);
       if (messages.length < _pageSize || last == null) {
         done();
         return true;
@@ -560,8 +623,11 @@ class ChatSync implements ChatSource {
   }
 
   void dispose() {
+    _disposed = true;
+    _cleanup?.cancel();
     _outbox.dispose();
     unawaited(_typing.close());
+    unawaited(_changes.close());
     _lifecycle?.dispose();
     for (final sub in _subscriptions) {
       unawaited(sub.cancel());
@@ -673,3 +739,31 @@ final chatSyncProvider = Provider<ChatSync?>((ref) {
 final chatSourceProvider = Provider<ChatSource?>(
   (ref) => ref.watch(chatSyncProvider),
 );
+
+/// When unread counts and Chat buttons should read again ([ChatSync.changes]);
+/// nothing while signed out. Overridden in widget tests.
+final chatChangesProvider = Provider<Stream<void>>(
+  (ref) => ref.watch(chatSyncProvider)?.changes ?? const Stream.empty(),
+);
+
+/// Signing out wipes every chat, message, notification line, waiting reply
+/// and chat notification from the phone (drupapp spec 0012, AC-7). Called
+/// after the signed in person is cleared, so [ChatSync] is already disposed
+/// and writes nothing back.
+final chatWipeProvider = Provider<Future<void> Function()>((ref) {
+  return () async {
+    // Reading it now rebuilds it for the signed out state, which disposes the
+    // old one first, so a catch up still on its way writes nothing back.
+    ref.read(chatSyncProvider);
+    try {
+      await ref.read(chatDatabaseProvider).wipe();
+    } catch (e) {
+      debugPrint('Wiping chats failed: $e');
+    }
+    try {
+      await (await ChatPushHandler.standard()).clearAll();
+    } catch (e) {
+      debugPrint('Clearing chat notifications failed: $e');
+    }
+  };
+});

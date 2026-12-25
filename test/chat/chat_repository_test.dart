@@ -136,6 +136,94 @@ void main() {
     expect(api.lastQuery, {'after': 'm1', 'limit': 50});
     expect(response.data!.single.id, 'm2');
   });
+
+  group('the Chats list (AC-28, AC-29)', () {
+    final row = {
+      'chatId': 'c1',
+      'kind': 'direct',
+      'rideId': 'r1',
+      'title': 'Tunde',
+      'members': [
+        {'userId': 'me', 'role': 'rider'},
+        {'userId': 'd1', 'firstName': 'Tunde', 'role': 'driver'},
+      ],
+      'sendOpen': true,
+      'unreadCount': 3,
+      'muted': true,
+      'lastMessage': {
+        'id': 'm9',
+        'kind': 'text',
+        'text': 'On my way',
+        'senderId': 'd1',
+        'senderName': 'Tunde',
+      },
+      'lastMessageAt': '2026-12-25T10:00:00.000Z',
+      'call': {'kind': 'direct', 'rideId': 'r1', 'calleeId': 'd1'},
+    };
+
+    test(
+      'reads a page with its cursor, and asks with before and limit',
+      () async {
+        api.reply = ApiResponse.success(
+          data: {
+            'success': true,
+            'data': {
+              'chats': [row],
+              'nextCursor': '1766656800000_c1',
+            },
+          },
+        );
+
+        final page = await repo.list(before: 'x');
+
+        expect(api.lastQuery, {'before': 'x', 'limit': '20'});
+        expect(page!.nextCursor, '1766656800000_c1');
+        final chat = page.chats.single;
+        expect(chat.unreadCount, 3);
+        expect(chat.muted, isTrue);
+        expect(chat.lastMessage?.id, 'm9');
+        expect(chat.lastMessage?.text, 'On my way');
+        expect(
+          chat.call,
+          const ChatCall(kind: 'direct', rideId: 'r1', calleeId: 'd1'),
+        );
+        // The phone's copy keeps every field, and a receipt or mute keeps them.
+        expect(ChatInfo.fromJson(chat.toJson()), chat);
+        expect(chat.copyWith(muted: false).call, chat.call);
+      },
+    );
+
+    test('rideIds asks for those rides only', () async {
+      api.reply = ApiResponse.success(
+        data: {
+          'success': true,
+          'data': {
+            'chats': [row],
+            'nextCursor': null,
+          },
+        },
+      );
+      final chats = await repo.forRides(['r1', 'r2']);
+      expect(api.lastQuery, {'rideIds': 'r1,r2'});
+      expect(chats!.single.id, 'c1');
+    });
+
+    test('a failure is null, so the screen says so in plain words', () async {
+      api.reply = ApiResponse.failure(message: 'down', statusCode: 500);
+      expect(await repo.list(), isNull);
+      expect(await repo.unreadTotal(), isNull);
+    });
+
+    test('reads the unread total', () async {
+      api.reply = ApiResponse.success(
+        data: {
+          'success': true,
+          'data': {'total': 7},
+        },
+      );
+      expect(await repo.unreadTotal(), 7);
+    });
+  });
 }
 
 class _FakeApi implements ApiService {

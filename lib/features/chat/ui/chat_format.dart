@@ -28,6 +28,18 @@ String chatDayLabel(DateTime when, DateTime now) {
 bool chatNewDay(DateTime previous, DateTime next) =>
     !_sameDay(previous.toLocal(), next.toLocal());
 
+/// The time on a Chats list row (AC-28): the time for today (12 or 24 hour
+/// as the phone is set), "Yesterday", then "d MMM", with the year when it is
+/// not this year.
+String chatRowTime(DateTime when, DateTime now, {required bool use24Hour}) {
+  final local = when.toLocal();
+  if (_sameDay(local, now)) return chatTime(local, use24Hour: use24Hour);
+  if (_sameDay(local, now.subtract(const Duration(days: 1)))) {
+    return 'Yesterday';
+  }
+  return chatShortDate(local, now);
+}
+
 /// The time on a bubble, 12 or 24 hour as the phone is set.
 String chatTime(DateTime when, {required bool use24Hour}) =>
     (use24Hour ? DateFormat.Hm() : DateFormat.jm()).format(when.toLocal());

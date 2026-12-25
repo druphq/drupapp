@@ -173,6 +173,21 @@ class ChatPushStore {
     await _prefs.remove('$_linesPrefix$chatId');
   }
 
+  /// Signing out: every chat's lines and every waiting reply go (AC-7).
+  /// Returns the chats that had lines, so their notifications can go too.
+  Future<List<String>> clearAll() async {
+    await _prefs.reload();
+    final chatIds = [
+      for (final key in _prefs.getKeys())
+        if (key.startsWith(_linesPrefix)) key.substring(_linesPrefix.length),
+    ];
+    for (final chatId in chatIds) {
+      await _prefs.remove('$_linesPrefix$chatId');
+    }
+    await _prefs.remove(_pendingKey);
+    return chatIds;
+  }
+
   Future<void> addPending(PendingChatReply reply) async {
     await _prefs.reload();
     final current = _prefs.getStringList(_pendingKey) ?? const [];
@@ -384,6 +399,17 @@ class ChatPushHandler {
       }
     } catch (e) {
       debugPrint('Chat mark as read from the notification failed: $e');
+    }
+  }
+
+  /// Signing out: every chat notification, line and waiting reply goes.
+  Future<void> clearAll() async {
+    try {
+      for (final chatId in await _store.clearAll()) {
+        await _shower.cancel(chatId);
+      }
+    } catch (e) {
+      debugPrint('Clearing chat notifications failed: $e');
     }
   }
 

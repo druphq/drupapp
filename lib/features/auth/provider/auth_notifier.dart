@@ -10,6 +10,7 @@ import '../../../di/notifiers.dart';
 import '../../../di/providers.dart';
 import '../../drivers/provider/driver_notifier.dart';
 import '../../drivers/provider/identity_notifier.dart';
+import '../../chat/provider/chat_sync.dart';
 
 /// Shown on the login screen after the server ended the session.
 const sessionEndedMessage = 'Your session has ended. Please sign in again.';
@@ -43,6 +44,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     _forgetSignedInPerson();
     ref.read(sessionEndedMessageProvider.notifier).state = sessionEndedMessage;
     state = const AsyncData(null);
+    _wipeChats();
   }
 
   /// Sign out on this phone only, without asking the server (used after the
@@ -52,6 +54,7 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
     await _authRepo.clearLocalSession();
     _forgetSignedInPerson();
     state = const AsyncData(null);
+    _wipeChats();
   }
 
   Future<void> _initialize() async {
@@ -207,7 +210,12 @@ class AuthNotifier extends StateNotifier<AsyncValue<User?>> {
       _forgetSignedInPerson();
       state = const AsyncData(null);
     }
+    _wipeChats();
   }
+
+  /// Every chat, message and chat notification leaves the phone with the
+  /// person (drupapp spec 0012, AC-7). Runs once they are signed out here.
+  void _wipeChats() => unawaited(ref.read(chatWipeProvider)());
 
   /// Drop everything kept in memory for the person signing out. Otherwise the
   /// next person to sign in saw it, such as the last driver's name in the

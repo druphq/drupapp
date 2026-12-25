@@ -681,9 +681,11 @@ class _DriverRideDetailScreenState
           // Call the rider in the app (spec 0009, AC-20); hidden unless the
           // switch is on and calling is open for this ride. A shared ride
           // with seats calls from the Passengers card instead, one per seat.
-          // Chat sits beside it, on the same window (drupapp spec 0012,
-          // AC-29); the rider card's ride is that rider's own ride.
-          if (_calling.isOpenAt(DateTime.now()) && _callFromRiderCard)
+          // Chat sits beside it, on the same window, and stays to read an
+          // earlier chat once it has closed (drupapp spec 0012, AC-29); the
+          // rider card's ride is that rider's own ride. Each button hides
+          // itself when it has nothing to offer.
+          if (_callFromRiderCard)
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Wrap(
@@ -800,6 +802,7 @@ class _DriverRideDetailScreenState
                 // AC-3), and the driver names who they call (AC-2).
                 final calling = CallingWindow.fromJson(p['calling']);
                 final userId = (u['_id'] ?? u['id'] ?? '').toString();
+                final passengerRideId = (p['rideId'] ?? '').toString();
                 final firstName = (u['firstName'] ?? '').toString();
                 final photo = photoUrlOf(u['profilePhoto']);
 
@@ -868,20 +871,34 @@ class _DriverRideDetailScreenState
                           dropoff.toString(),
                         ),
                       ],
-                      if (userId.isNotEmpty &&
-                          calling.isOpenAt(DateTime.now())) ...[
+                      // Call and chat with this passenger; their chat is
+                      // keyed by their own ride (drupapp spec 0012, AC-2,
+                      // AC-29).
+                      if (userId.isNotEmpty) ...[
                         const Gap(10),
-                        CallButton(
-                          rideId: _rideId,
-                          calleeId: userId,
-                          otherPerson: 'your passenger',
-                          calling: calling,
-                          peer: CallPeer(
-                            userId: userId,
-                            firstName: firstName.isEmpty ? null : firstName,
-                            photoUrl: photo.isEmpty ? null : photo,
-                            roleLabel: 'Passenger',
-                          ),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            CallButton(
+                              rideId: _rideId,
+                              calleeId: userId,
+                              otherPerson: 'your passenger',
+                              calling: calling,
+                              peer: CallPeer(
+                                userId: userId,
+                                firstName: firstName.isEmpty ? null : firstName,
+                                photoUrl: photo.isEmpty ? null : photo,
+                                roleLabel: 'Passenger',
+                              ),
+                            ),
+                            ChatButton(
+                              rideId: passengerRideId,
+                              calling: calling,
+                              otherPerson: 'your passenger',
+                            ),
+                          ],
                         ),
                       ],
                       const Gap(8),

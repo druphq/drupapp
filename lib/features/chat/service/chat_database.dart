@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 
@@ -212,4 +214,48 @@ class ChatDatabase extends _$ChatDatabase {
 
   Future<void> removeFromOutbox(String clientId) =>
       (delete(outboxRows)..where((o) => o.clientId.equals(clientId))).go();
+
+  // ── Retention ──────────────────────────────────────────────
+
+  /// The 30 day rule on the phone (AC-7): messages whose server `createdAt`
+  /// is before [cutoff] go, and so does every chat past its `expiresAt`
+  /// (read from the server's JSON), with its messages, sync cursor and
+  /// anything still in its outbox. Returns the ids of the chats removed.
+  Future<List<String>> deleteExpired({
+    required DateTime now,
+    required DateTime cutoff,
+  }) => transaction(() async {
+    await (delete(
+      messageRows,
+    )..where((m) => m.createdAt.isSmallerThanValue(cutoff))).go();
+    final gone = <String>[];
+    for (final row in await select(chatRows).get()) {
+      DateTime? expiresAt;
+      try {
+        final json = jsonDecode(row.json);
+        if (json is Map) {
+          expiresAt = DateTime.tryParse(json['expiresAt']?.toString() ?? '');
+        }
+      } catch (_) {
+        // A copy that can't be read is kept; the next read of the chat
+        // replaces it.
+      }
+      if (expiresAt != null && !expiresAt.isAfter(now)) gone.add(row.id);
+    }
+    if (gone.isNotEmpty) {
+      await (delete(chatRows)..where((c) => c.id.isIn(gone))).go();
+      await (delete(messageRows)..where((m) => m.chatId.isIn(gone))).go();
+      await (delete(chatSyncRows)..where((r) => r.chatId.isIn(gone))).go();
+      await (delete(outboxRows)..where((o) => o.chatId.isIn(gone))).go();
+    }
+    return gone;
+  });
+
+  /// Signing out wipes every chat and message from the phone (AC-7).
+  Future<void> wipe() => transaction(() async {
+    await delete(chatRows).go();
+    await delete(messageRows).go();
+    await delete(outboxRows).go();
+    await delete(chatSyncRows).go();
+  });
 }

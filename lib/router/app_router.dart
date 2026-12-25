@@ -120,6 +120,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       AppScreens.callRoute,
       AppScreens.groupCallRoute,
       AppScreens.callsRoute,
+      AppScreens.chatsRoute,
       AppScreens.chatRoute,
       AppScreens.paymentsRoute,
       AppScreens.paymentDetailRoute,

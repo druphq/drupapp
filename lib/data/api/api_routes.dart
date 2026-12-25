@@ -88,6 +88,9 @@ class ApiRoutes {
   /// Open (or create) the one to one chat on a ride: the rider's own ride,
   /// or the passenger's ride for a driver.
   static String rideChat(String rideId) => '/rides/$rideId/chat';
+  /// The Chats list, or every chat on some rides with `rideIds` (AC-28, AC-29).
+  static const String chats = '/chats';
+  static const String chatsUnread = '/chats/unread';
   static String chat(String chatId) => '/chats/$chatId';
   static String chatMessages(String chatId) => '/chats/$chatId/messages';
   static String chatDelivered(String chatId) => '/chats/$chatId/delivered';

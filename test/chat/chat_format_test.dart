@@ -40,4 +40,26 @@ void main() {
     );
     expect(chatClosedText(null, now), 'This chat is closed.');
   });
+
+  test('Chats list row times: the time today, Yesterday, then d MMM, with '
+      'the year when not this year (AC-28)', () {
+    final today = DateTime(2026, 12, 25, 18);
+    expect(
+      chatRowTime(DateTime(2026, 12, 25, 9, 7), today, use24Hour: true),
+      '09:07',
+    );
+    expect(
+      chatRowTime(DateTime(2026, 12, 25, 21, 7), today, use24Hour: false),
+      '9:07\u202fPM',
+    );
+    expect(
+      chatRowTime(DateTime(2026, 12, 24, 23), today, use24Hour: true),
+      'Yesterday',
+    );
+    expect(chatRowTime(DateTime(2026, 12, 2), today, use24Hour: true), '2 Dec');
+    expect(
+      chatRowTime(DateTime(2025, 12, 30), today, use24Hour: true),
+      '30 Dec 2025',
+    );
+  });
 }

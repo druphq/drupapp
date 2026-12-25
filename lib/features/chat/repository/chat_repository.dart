@@ -28,6 +28,16 @@ class ChatSendRetryLater extends ChatSendResult {
   const ChatSendRetryLater();
 }
 
+/// One page of the Chats list (AC-28).
+class ChatListPage {
+  const ChatListPage(this.chats, this.nextCursor);
+
+  final List<ChatInfo> chats;
+
+  /// Where the next page starts; null at the end.
+  final String? nextCursor;
+}
+
 /// Talks to drup-api's chat endpoints (drupapp spec 0012). Failures come back
 /// as a failed [ApiResponse] whose message is already plain words (AC-41).
 class ChatRepository {
@@ -42,6 +52,53 @@ class ChatRepository {
   /// Open the one to one chat on [rideId], creating it if needed (AC-2).
   Future<ApiResponse<ChatInfo>> openRideChat(String rideId) =>
       _chat(_apiService.post<Map<String, dynamic>>(ApiRoutes.rideChat(rideId)));
+
+  /// One page of this person's chats in their mode, newest first (AC-28).
+  /// Null when it could not be read, so the screen says so in plain words.
+  Future<ChatListPage?> list({String? before, int limit = 20}) =>
+      _list({'before': ?before, 'limit': '$limit'});
+
+  /// Every chat on [rideIds] that has this person in it, newest chat first,
+  /// closed and empty ones included, for the Chat buttons (AC-29).
+  Future<List<ChatInfo>?> forRides(List<String> rideIds) async {
+    if (rideIds.isEmpty) return const [];
+    return (await _list({'rideIds': rideIds.join(',')}))?.chats;
+  }
+
+  Future<ChatListPage?> _list(Map<String, dynamic> query) async {
+    try {
+      final response = await _apiService.get<Map<String, dynamic>>(
+        ApiRoutes.chats,
+        noCache: true,
+        queryParameters: query,
+      );
+      final data = _data(response);
+      final list = data?['chats'];
+      if (list is! List) return null;
+      return ChatListPage([
+        for (final item in list)
+          if (item is Map) ChatInfo.fromJson(Map<String, dynamic>.from(item)),
+      ], data?['nextCursor']?.toString());
+    } catch (e) {
+      debugPrint('ChatRepository: list: $e');
+      return null;
+    }
+  }
+
+  /// Unread messages across this person's chats in their mode, for the
+  /// menu badge (AC-28). Null when it could not be read.
+  Future<int?> unreadTotal() async {
+    try {
+      final response = await _apiService.get<Map<String, dynamic>>(
+        ApiRoutes.chatsUnread,
+        noCache: true,
+      );
+      return (_data(response)?['total'] as num?)?.toInt();
+    } catch (e) {
+      debugPrint('ChatRepository: unread: $e');
+      return null;
+    }
+  }
 
   /// The chat as the server has it now (AC-31).
   Future<ApiResponse<ChatInfo>> chat(String chatId) => _chat(

@@ -1,4 +1,5 @@
 import 'package:drup/features/call_log/ui/calls_menu_item.dart';
+import 'package:drup/features/chat/ui/chats_menu_item.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/di/providers.dart';
@@ -156,6 +157,14 @@ class PassengerAppDrawer extends ConsumerWidget {
                             onTap: () {
                               Navigator.pop(context);
                               context.push(AppRoutes.callsRoute);
+                            },
+                          ),
+                          // Chats with drivers, with the unread count
+                          // (drupapp spec 0012, AC-28).
+                          ChatsMenuItem(
+                            onTap: () {
+                              Navigator.pop(context);
+                              context.push(AppRoutes.chatsRoute);
                             },
                           ),
 

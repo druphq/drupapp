@@ -28,6 +28,7 @@ import 'package:drup/features/calls/ui/call_screen.dart';
 import 'package:drup/features/calls/ui/group_call_screen.dart';
 import 'package:drup/features/call_log/ui/call_log_screen.dart';
 import 'package:drup/features/chat/ui/chat_screen.dart';
+import 'package:drup/features/chat/ui/chats_screen.dart';
 import 'package:drup/features/auth/ui/splash_screen.dart';
 import 'package:drup/features/passenger/ui/screens/user_tracking_screen.dart';
 import 'package:drup/features/passenger/ui/screens/main_screen.dart';
@@ -71,6 +72,9 @@ class AppRoutes {
   static const String callRoute = '/call';
   static const String groupCallRoute = '/group-call';
   static const String callsRoute = '/calls';
+
+  /// The Chats screen (drupapp spec 0012, AC-28).
+  static const String chatsRoute = '/chats';
 
   /// One chat, as `/chat?chatId=<id>` (drupapp spec 0012).
   static const String chatRoute = '/chat';
@@ -253,6 +257,16 @@ class AppScreens {
     pageBuilder: (context, state) => slideRightTransitionPage(
       key: state.pageKey,
       child: const CallLogScreen(),
+    ),
+  );
+
+  /// The Chats screen (drupapp spec 0012, AC-28).
+  static final chatsRoute = GoRoute(
+    parentNavigatorKey: rootNavigator,
+    path: AppRoutes.chatsRoute,
+    pageBuilder: (context, state) => slideRightTransitionPage(
+      key: state.pageKey,
+      child: const ChatsScreen(),
     ),
   );
 

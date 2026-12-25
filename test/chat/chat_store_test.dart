@@ -398,6 +398,162 @@ void main() {
       },
     );
   });
+
+  group('slice 3', () {
+    ChatMessage message(String id, DateTime createdAt, {String chat = 'c1'}) =>
+        ChatMessage(
+          id: id,
+          clientId: null,
+          chatId: chat,
+          senderId: 'driver',
+          kind: 'text',
+          text: 'message $id',
+          createdAt: createdAt,
+        );
+
+    test(
+      'changes fire for a message from someone else, this person reading '
+      'on any phone, and a chat update, but not for their own message',
+      () async {
+        var count = 0;
+        final sub = sync.changes.listen((_) => count++);
+
+        await sync.handleEvent(messageEvent(wire('a1')));
+        await Future<void>.delayed(Duration.zero);
+        expect(count, 1);
+
+        await sync.handleEvent(messageEvent(wire('a2', sender: 'me')));
+        await Future<void>.delayed(Duration.zero);
+        expect(count, 1);
+
+        await sync.handleEvent(
+          ChatSocketEvent('chat:receipt', {
+            'chatId': 'c1',
+            'userId': 'me',
+            'readUpTo': 'a1',
+          }),
+        );
+        await sync.handleEvent(
+          ChatSocketEvent('chat:receipt', {
+            'chatId': 'c1',
+            'userId': 'driver',
+            'readUpTo': 'a2',
+          }),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(count, 2);
+
+        await sync.handleEvent(
+          ChatSocketEvent('chat:updated', {'chatId': 'c1'}),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(count, 3);
+
+        // Reading here counts too, once the server takes it.
+        await sync.markRead('c1', 'a2');
+        await Future<void>.delayed(Duration.zero);
+        expect(count, 4);
+        await sub.cancel();
+      },
+    );
+
+    test('cleanup deletes messages over 30 days old by the server time, and '
+        'chats past expiresAt with everything of theirs (AC-7)', () async {
+      final now = DateTime.now().toUtc();
+      await sync.saveChat(
+        ChatInfo(
+          id: 'old',
+          kind: 'direct',
+          rideId: 'r1',
+          expiresAt: now.subtract(const Duration(minutes: 1)),
+        ),
+      );
+      await sync.saveChat(
+        ChatInfo(
+          id: 'c1',
+          kind: 'direct',
+          rideId: 'r2',
+          expiresAt: now.add(const Duration(days: 3)),
+        ),
+      );
+      await sync.saveMessages([
+        message('a1', now.subtract(const Duration(days: 31))),
+        message('a2', now.subtract(const Duration(days: 29))),
+        message('b1', now.subtract(const Duration(days: 2)), chat: 'old'),
+      ]);
+      await db.advanceSyncedUpTo('old', 'b1');
+      await db.enqueue(
+        clientId: 'w1',
+        chatId: 'old',
+        ownerId: 'me',
+        body: 'still waiting',
+        writtenAt: now,
+      );
+
+      await sync.cleanUp();
+
+      expect((await sync.watchMessages('c1').first).map((m) => m.id), ['a2']);
+      expect(await sync.watchMessages('old').first, isEmpty);
+      expect(await db.chat('old'), isNull);
+      expect(await db.chat('c1'), isNotNull);
+      expect(await db.syncedUpTo('old'), isNull);
+      // Its notification lines go too.
+      expect(seen, contains('old'));
+    });
+
+    test('cleanup runs when the app starts and again on its timer, every '
+        '24 hours in the app', () async {
+      expect(ChatSync.cleanupEvery, const Duration(hours: 24));
+      var clock = DateTime.now().toUtc();
+      final timed = ChatSync(
+        db: db,
+        repository: repo,
+        socket: SocketClient.instance,
+        viewerId: 'me',
+        clock: () => clock,
+        cleanupEvery: const Duration(milliseconds: 50),
+      );
+      addTearDown(timed.dispose);
+      await timed.saveMessages([
+        message('a1', clock.subtract(const Duration(days: 31))),
+        message('a2', clock.subtract(const Duration(days: 29, hours: 23))),
+      ]);
+      Future<List<String?>> ids() async => [
+        for (final m in await timed.watchMessages('c1').first) m.id,
+      ];
+
+      timed.start();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(await ids(), ['a2']);
+
+      // A day later, the next run takes the one that has now passed 30 days.
+      clock = clock.add(const Duration(days: 1));
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+      expect(await ids(), isEmpty);
+    });
+
+    test('the wipe empties every table, and a disposed sync writes nothing '
+        'back', () async {
+      await sync.saveChat(
+        const ChatInfo(id: 'c1', kind: 'direct', rideId: 'r'),
+      );
+      await sync.handleEvent(messageEvent(wire('a1')));
+      await sync.sendText('c1', 'waiting');
+
+      sync.dispose();
+      await db.wipe();
+      await sync.handleEvent(messageEvent(wire('a2')));
+      await sync.saveChat(
+        const ChatInfo(id: 'c2', kind: 'direct', rideId: 'r'),
+      );
+
+      expect(await db.chat('c1'), isNull);
+      expect(await db.chat('c2'), isNull);
+      expect(await db.select(db.messageRows).get(), isEmpty);
+      expect(await db.select(db.outboxRows).get(), isEmpty);
+      expect(await db.syncedUpTo('c1'), isNull);
+    });
+  });
 }
 
 ChatInfo _chat() => ChatInfo(

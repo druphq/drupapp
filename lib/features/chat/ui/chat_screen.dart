@@ -1,3 +1,6 @@
+import 'package:drup/features/app_config/app_config_repository.dart';
+import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/ui/widgets/call_button.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/provider/chat_view_notifier.dart';
 import 'package:drup/features/chat/ui/chat_format.dart';
@@ -178,6 +181,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           isGroup: chat?.kind == 'group',
         ),
         actions: [
+          if (chat != null && other != null)
+            _CallAction(chat: chat, other: other),
           if (chat != null)
             PopupMenuButton<bool>(
               tooltip: 'More',
@@ -426,6 +431,56 @@ class _ErrorView extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The Call icon in the top bar (AC-30): starts the same spec 0009 call the
+/// ride's own Call button starts. Shows only while that call is allowed right
+/// now: the calls switch is on (read fresh) and the server named a call,
+/// which it does only while calling is open. Group calls arrive with group
+/// chat.
+class _CallAction extends ConsumerWidget {
+  const _CallAction({required this.chat, required this.other});
+
+  final ChatInfo chat;
+  final ChatMember other;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final call = chat.call;
+    final switchOn = ref.watch(audioCallsEnabledProvider).valueOrNull == true;
+    if (call == null ||
+        call.isGroup ||
+        !switchOn ||
+        !chat.sendOpenAt(DateTime.now())) {
+      return const SizedBox.shrink();
+    }
+    final roleLabel = switch (other.role) {
+      'driver' => 'Your driver',
+      'sender' => 'Sender',
+      _ => 'Passenger',
+    };
+    final otherPerson = otherPersonFor(roleLabel);
+    return IconButton(
+      tooltip: 'Call ${other.displayName}',
+      iconSize: 24,
+      padding: const EdgeInsets.all(12),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      icon: Icon(Icons.call, color: context.colors.accent),
+      onPressed: () => placeCall(
+        context,
+        ref,
+        rideId: call.rideId,
+        calleeId: call.calleeId,
+        peer: CallPeer(
+          userId: other.userId,
+          firstName: other.firstName,
+          photoUrl: other.photo,
+          roleLabel: roleLabel,
+        ),
+        otherPerson: otherPerson,
       ),
     );
   }

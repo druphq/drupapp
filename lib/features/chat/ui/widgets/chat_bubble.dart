@@ -84,7 +84,7 @@ class ChatBubble extends StatelessWidget {
               ),
               if (mine) ...[
                 const SizedBox(width: 4),
-                _TickIcon(ticks: ticks, color: meta),
+                ChatTickIcon(ticks: ticks, color: meta),
               ],
             ],
           ),
@@ -161,8 +161,9 @@ class ChatBubble extends StatelessWidget {
   }
 }
 
-class _TickIcon extends StatelessWidget {
-  const _TickIcon({required this.ticks, required this.color});
+/// The ticks on your own message (AC-20), also on the Chats list (AC-28).
+class ChatTickIcon extends StatelessWidget {
+  const ChatTickIcon({super.key, required this.ticks, required this.color});
 
   final ChatTicks ticks;
   final Color color;
