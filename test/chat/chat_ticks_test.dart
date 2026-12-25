@@ -103,6 +103,16 @@ void main() {
     );
   });
 
+  test('a member who joined in the same second still counts', () {
+    // The chat opened at 10:00:00.400; the phone keeps the message's time to
+    // the second, 10:00:00.000.
+    final sameSecond = other(
+      read: 'm5',
+      joinedAt: sentAt.add(const Duration(milliseconds: 400)),
+    );
+    expect(ticksFor(mine(), chat([sameSecond]), 'me'), ChatTicks.read);
+  });
+
   test('positions only move forward when merged', () {
     final member = other(delivered: 'm7', read: 'm5');
     final merged = member.withPositions(deliveredUpTo: 'm6', readUpTo: 'm6');

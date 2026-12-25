@@ -269,12 +269,14 @@ ChatTicks ticksFor(ChatMessage message, ChatInfo? chat, String viewerId) {
   }
   final id = message.id;
   if (id == null || chat == null) return ChatTicks.sent;
-  final sentAt = message.createdAt;
+  // Whole seconds: the phone keeps a saved message's time to the second.
+  int seconds(DateTime d) => d.millisecondsSinceEpoch ~/ 1000;
+  final sentAt = seconds(message.createdAt);
   final counted = [
     for (final m in chat.members)
       if (m.userId != viewerId &&
-          (m.joinedAt == null || !m.joinedAt!.isAfter(sentAt)) &&
-          (m.leftAt == null || !m.leftAt!.isBefore(sentAt)))
+          (m.joinedAt == null || seconds(m.joinedAt!) <= sentAt) &&
+          (m.leftAt == null || seconds(m.leftAt!) >= sentAt))
         m,
   ];
   if (counted.isEmpty) return ChatTicks.sent;

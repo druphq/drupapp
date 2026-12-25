@@ -298,6 +298,41 @@ void main() {
       },
     );
 
+    test(
+      'a report that failed goes again when the connection is back',
+      () async {
+        repo.positionsTaken = false;
+        await sync.markRead('c1', 'a2');
+        await sync.markRead('c1', 'a2');
+        expect(repo.read, [('c1', 'a2')]);
+
+        repo.positionsTaken = true;
+        sync.connectionChanged(true);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(repo.read, [('c1', 'a2'), ('c1', 'a2')]);
+
+        // Now the server has it: nothing more.
+        sync.connectionChanged(true);
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        expect(repo.read, hasLength(2));
+      },
+    );
+
+    test(
+      'a reply written while the app was away joins on coming back',
+      () async {
+        sync.start();
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        pending = [(chatId: 'c1', clientId: 'reply-2', text: 'Coming')];
+
+        sync.connectionChanged(true);
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        final messages = await sync.watchMessages('c1').first;
+        expect(messages.map((m) => m.clientId), contains('reply-2'));
+      },
+    );
+
     test('opening a chat clears its notification', () {
       sync.opened('c1');
       expect(seen, ['c1']);
@@ -415,16 +450,19 @@ class _FakeRepo extends ChatRepository {
   final read = <(String, String)>[];
   bool muteRefused = false;
 
+  /// Whether position reports reach the server.
+  bool positionsTaken = true;
+
   @override
   Future<bool> markDelivered(String chatId, String upTo) async {
     delivered.add((chatId, upTo));
-    return true;
+    return positionsTaken;
   }
 
   @override
   Future<bool> markRead(String chatId, String upTo) async {
     read.add((chatId, upTo));
-    return true;
+    return positionsTaken;
   }
 
   @override

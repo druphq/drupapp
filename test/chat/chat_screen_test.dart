@@ -231,9 +231,8 @@ void main() {
     await tester.pumpWidget(host(source));
     await tester.pump();
 
-    Finder tick(String label) => find.byWidgetPredicate(
-      (w) => w is Icon && w.semanticLabel == label,
-    );
+    Finder tick(String label) =>
+        find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == label);
     expect(tick('Read'), findsOneWidget);
     expect(tick('Delivered'), findsOneWidget);
   });

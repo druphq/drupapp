@@ -118,10 +118,14 @@ class ChatSync implements ChatSource {
 
   final _typing = StreamController<ChatTyping>.broadcast();
 
-  /// The newest message from others each chat was reported delivered or
-  /// read up to, so a report is sent only when it moves (AC-20).
+  /// Per chat, the newest message from others to report delivered or read,
+  /// and the newest the server confirmed (AC-20). A report that fails stays
+  /// wanted and goes again when the connection or the app comes back.
+  final _deliveredWanted = <String, String>{};
   final _deliveredSent = <String, String>{};
+  final _readWanted = <String, String>{};
   final _readSent = <String, String>{};
+  final _reporting = <String>{};
 
   @override
   final String viewerId;
@@ -192,7 +196,14 @@ class ChatSync implements ChatSource {
   /// open chats (AC-11, AC-12). `onConnect` and `onReconnect` both fire, so
   /// catch ups already running are shared, not repeated.
   void _comeBack() {
-    _outbox.kick(fresh: true);
+    // Replies written in a notification meanwhile join the outbox first.
+    unawaited(
+      _takePendingReplies().whenComplete(() => _outbox.kick(fresh: true)),
+    );
+    for (final chatId in {..._deliveredWanted.keys, ..._readWanted.keys}) {
+      unawaited(_flushPosition(chatId, read: true));
+      unawaited(_flushPosition(chatId, read: false));
+    }
     for (final chatId in _open.keys.toList()) {
       unawaited(catchUp(chatId));
       unawaited(refreshChat(chatId));
@@ -286,24 +297,52 @@ class ChatSync implements ChatSource {
       if (current == null || id.compareTo(current) > 0) newest[m.chatId] = id;
     }
     newest.forEach((chatId, id) {
-      final sent = _deliveredSent[chatId];
-      if (sent != null && sent.compareTo(id) >= 0) return;
-      _deliveredSent[chatId] = id;
-      unawaited(_repository.markDelivered(chatId, id));
+      if (!_isLater(id, _deliveredWanted[chatId])) return;
+      _deliveredWanted[chatId] = id;
+      unawaited(_flushPosition(chatId, read: false));
     });
   }
 
   @override
   Future<void> markRead(String chatId, String upTo) async {
-    final sent = _readSent[chatId];
-    if (sent != null && sent.compareTo(upTo) >= 0) return;
-    _readSent[chatId] = upTo;
-    final delivered = _deliveredSent[chatId];
-    if (delivered == null || delivered.compareTo(upTo) < 0) {
-      _deliveredSent[chatId] = upTo;
-    }
+    if (!_isLater(upTo, _readWanted[chatId])) return;
+    _readWanted[chatId] = upTo;
     unawaited(_onSeen?.call(chatId));
-    await _repository.markRead(chatId, upTo);
+    await _flushPosition(chatId, read: true);
+  }
+
+  static bool _isLater(String id, String? than) =>
+      than == null || id.compareTo(than) > 0;
+
+  /// Send the wanted position unless the server already has it (read
+  /// covers delivered). Recorded as sent only once the server takes it.
+  Future<void> _flushPosition(String chatId, {required bool read}) async {
+    final wanted = (read ? _readWanted : _deliveredWanted)[chatId];
+    if (wanted == null) return;
+    final covered = [
+      _readSent[chatId],
+      if (!read) _deliveredSent[chatId],
+    ].any((sent) => sent != null && sent.compareTo(wanted) >= 0);
+    if (covered) return;
+    final key = '${read ? 'read' : 'delivered'}:$chatId';
+    if (!_reporting.add(key)) return;
+    var ok = false;
+    try {
+      ok = read
+          ? await _repository.markRead(chatId, wanted)
+          : await _repository.markDelivered(chatId, wanted);
+      if (ok) {
+        final sent = read ? _readSent : _deliveredSent;
+        if (_isLater(wanted, sent[chatId])) sent[chatId] = wanted;
+      }
+    } finally {
+      _reporting.remove(key);
+    }
+    // A newer position came in while this one was on its way.
+    final now = (read ? _readWanted : _deliveredWanted)[chatId];
+    if (ok && now != null && now != wanted) {
+      await _flushPosition(chatId, read: read);
+    }
   }
 
   @override
