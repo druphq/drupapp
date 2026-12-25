@@ -110,3 +110,15 @@ Deliveries were left out of the first version only to keep the first build to ri
   - a sender's Call back never rings a replacement driver;
   - "Sender" reaches the call screen, Call back and badge text;
   - `rideType` stays off the incoming push, where nothing reads it.
+
+## No phone numbers between riders and drivers (changed 2026-12-25)
+
+The first version kept each person's real number one tap away, behind a smaller "Call by phone instead" action, and as the fallback when an in app call failed. You decided to remove that: riders and drivers who swap numbers can arrange trips off Drup, and that loses customers. The in app call and chat (drupapp spec 0012) now cover every way a rider and driver need to reach each other, so the number no longer earns its place.
+
+**Decided with you, each with its runner up:**
+- **Remove Call by phone everywhere.** No action beside Call, and no Call by phone after a call that didn't go through (no answer, declined, busy, couldn't connect, dropped, microphone refused). Runner up: keep it only as the fallback when a call fails; dropped, because the fallback alone still hands over the number.
+- **drup-api stops sending the numbers, not only the screens hiding them.** A number left in the app's data can still be read by anyone who looks. The rider and driver payloads (ride and delivery reads, active ride, ride requests, scheduled rides, a shared ride's passenger list, support tickets, `ride:matched`) leave out the rider's and the driver's `phone`. Runner up: hide on screen only; faster, but leaves the numbers in the data.
+- **Recipients and stop contacts keep their numbers.** They have no app, so the driver needs the number the sender typed to hand a parcel over; the same goes for a partner delivery's sender. Runner up: hide them too and send the driver to support; dropped, because deliveries would stall at the door. The gap: a sender can type their own number as the recipient's.
+- **Plain words point to chat.** "Calling in the app isn't available right now. You can send a message instead." replaces "Call by phone instead", and the app's fallback becomes "Something went wrong with the call. Try again."
+
+Built in drupapp `9abed4e` and drup-api `511ea31`; `tests/regression/noPhoneNumbers.test.js` checks the payloads on both sides.

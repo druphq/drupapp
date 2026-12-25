@@ -1,6 +1,8 @@
 # Verify: in app audio calls · spec 0009 · updated 2026-12-23
 _Steps derived from spec 0009 acceptance criteria. `/check verify` runs these; `/test` locks the durable ones. This covers Slice 1 (one call end to end, both apps open); later slices add their steps here._
 
+> Changed 2026-12-25: there is no Call by phone any more, and riders and drivers never see each other's numbers (spec AC-20). Steps below that mention "Call by phone" or "Call by phone instead" are kept as the record of earlier runs; read them now as "that button is absent", and "Call by phone instead" in a refusal as "You can send a message instead."
+
 ## Setup
 - Both Android phones run the latest debug build (a full install: the WebRTC plugin and manifest changes can't ship as a Shorebird patch).
 - Both phones on **mobile data**, not the same Wi Fi, so the call has to cross the internet through the relay.
