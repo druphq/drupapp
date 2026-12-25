@@ -1052,9 +1052,15 @@ class _DriverRideDetailScreenState
           ),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Action failed. Please try again.')),
+        // The server says why, for example the driver is not at this rider's
+        // pickup or drop off yet (drupapp spec 0011, AC-11).
+        final reason = plainServerMessage(
+          ref.read(driverNotifierProvider).errorMessage,
+          _actionFailed,
         );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(reason)));
       }
     }
   }
