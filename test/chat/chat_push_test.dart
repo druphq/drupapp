@@ -159,6 +159,46 @@ void main() {
       '/chat?chatId=$chatId',
     );
   });
+
+  test('lines past 30 days go, even for a chat never opened, and an emptied '
+      'notification goes too (AC-7)', () async {
+    ChatPushLine line(String id, DateTime sentAt) =>
+        ChatPushLine(messageId: id, sender: 'Tunde', text: id, sentAt: sentAt);
+    final cutoff = DateTime.utc(2026, 11, 25);
+    await store.add('old', line('o1', DateTime.utc(2026, 11, 20)));
+    await store.add('mixed', line('m1', DateTime.utc(2026, 11, 20)));
+    await store.add('mixed', line('m2', DateTime.utc(2026, 12, 20)));
+
+    await handler.prune(cutoff);
+
+    expect(await store.lines('old'), isEmpty);
+    expect((await store.lines('mixed')).map((l) => l.messageId), ['m2']);
+    expect(shower.cancelled, ['old']);
+  });
+
+  test(
+    'signing out clears every line, waiting reply and notification',
+    () async {
+      await store.add(
+        'c1',
+        ChatPushLine(
+          messageId: 'a',
+          sender: 'Tunde',
+          text: 'hi',
+          sentAt: DateTime.utc(2026, 12, 25),
+        ),
+      );
+      await store.addPending(
+        const PendingChatReply(chatId: 'c1', clientId: 'r1', text: 'ok'),
+      );
+
+      await handler.clearAll();
+
+      expect(await store.lines('c1'), isEmpty);
+      expect(await store.takePending(), isEmpty);
+      expect(shower.cancelled, ['c1']);
+    },
+  );
 }
 
 class _FakeShower implements ChatNotificationShower {

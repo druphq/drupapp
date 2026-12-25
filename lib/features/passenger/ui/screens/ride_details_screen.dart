@@ -1,5 +1,6 @@
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/ui/widgets/call_button.dart';
+import 'package:drup/features/chat/provider/chat_list_notifier.dart';
 import 'package:drup/features/chat/ui/widgets/chat_button.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
@@ -467,33 +468,36 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
             // After the trip the rider can still call for 15 minutes, for a
             // forgotten bag (spec 0009, AC-3, AC-20). Chat sits beside it on
             // the same window, and stays to read an earlier chat once it has
-            // closed (drupapp spec 0012, AC-29). Each hides itself otherwise.
-            Padding(
-              padding: const EdgeInsets.only(top: 12),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  CallButton(
-                    rideId: ride.id,
-                    otherPerson: 'your driver',
-                    calling: ride.calling,
-                    peer: CallPeer(
-                      userId: '',
-                      firstName: driver.firstName,
-                      photoUrl: driver.profilePhoto,
-                      roleLabel: 'Your driver',
+            // closed (drupapp spec 0012, AC-29). Each hides itself otherwise,
+            // and the row only takes space when one of them may show.
+            if (ride.calling.isOpenAt(DateTime.now()) ||
+                ref.watch(rideChatsProvider(ride.id))?.isNotEmpty == true)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    CallButton(
+                      rideId: ride.id,
+                      otherPerson: 'your driver',
+                      calling: ride.calling,
+                      peer: CallPeer(
+                        userId: '',
+                        firstName: driver.firstName,
+                        photoUrl: driver.profilePhoto,
+                        roleLabel: 'Your driver',
+                      ),
                     ),
-                  ),
-                  ChatButton(
-                    rideId: ride.id,
-                    calling: ride.calling,
-                    otherPerson: 'your driver',
-                  ),
-                ],
+                    ChatButton(
+                      rideId: ride.id,
+                      calling: ride.calling,
+                      otherPerson: 'your driver',
+                    ),
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       );

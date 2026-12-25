@@ -173,6 +173,34 @@ class ChatPushStore {
     await _prefs.remove('$_linesPrefix$chatId');
   }
 
+  /// The 30 day rule for notification lines (AC-7): lines sent before
+  /// [cutoff] go, even for a chat never opened in the app. Returns the chats
+  /// left with no lines, so their notifications can go too.
+  Future<List<String>> prune(DateTime cutoff) async {
+    await _prefs.reload();
+    final emptied = <String>[];
+    for (final key in _prefs.getKeys().toList()) {
+      if (!key.startsWith(_linesPrefix)) continue;
+      final chatId = key.substring(_linesPrefix.length);
+      final current = await lines(chatId);
+      final kept = [
+        for (final l in current)
+          if (!l.sentAt.isBefore(cutoff)) l,
+      ];
+      if (kept.length == current.length && kept.isNotEmpty) continue;
+      if (kept.isEmpty) {
+        await _prefs.remove(key);
+        emptied.add(chatId);
+      } else {
+        await _prefs.setString(
+          key,
+          jsonEncode([for (final l in kept) l.toJson()]),
+        );
+      }
+    }
+    return emptied;
+  }
+
   /// Signing out: every chat's lines and every waiting reply go (AC-7).
   /// Returns the chats that had lines, so their notifications can go too.
   Future<List<String>> clearAll() async {
@@ -399,6 +427,18 @@ class ChatPushHandler {
       }
     } catch (e) {
       debugPrint('Chat mark as read from the notification failed: $e');
+    }
+  }
+
+  /// Lines past 30 days go, and a notification left with none goes too
+  /// (AC-7).
+  Future<void> prune(DateTime cutoff) async {
+    try {
+      for (final chatId in await _store.prune(cutoff)) {
+        await _shower.cancel(chatId);
+      }
+    } catch (e) {
+      debugPrint('Pruning chat notification lines failed: $e');
     }
   }
 

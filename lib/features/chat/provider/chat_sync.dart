@@ -85,9 +85,11 @@ class ChatSync implements ChatSource {
     Future<void> Function(String chatId)? onSeen,
     Future<List<({String chatId, String clientId, String text})>> Function()?
     pendingReplies,
+    Future<void> Function(DateTime cutoff)? pruneNotifications,
     DateTime Function()? clock,
     @visibleForTesting Duration cleanupEvery = ChatSync.cleanupEvery,
-  }) : _clock = clock ?? DateTime.now,
+  }) : _pruneNotifications = pruneNotifications,
+       _clock = clock ?? DateTime.now,
        _cleanupEvery = cleanupEvery,
        _db = db,
        _repository = repository,
@@ -124,6 +126,10 @@ class ChatSync implements ChatSource {
   final _changes = StreamController<void>.broadcast();
   final DateTime Function() _clock;
   final Duration _cleanupEvery;
+
+  /// Drops notification lines past 30 days, for chats the phone may never
+  /// have opened (AC-7).
+  final Future<void> Function(DateTime cutoff)? _pruneNotifications;
   Timer? _cleanup;
   bool _disposed = false;
 
@@ -218,13 +224,12 @@ class ChatSync implements ChatSource {
     if (_disposed) return;
     try {
       final now = _clock().toUtc();
-      final gone = await _db.deleteExpired(
-        now: now,
-        cutoff: now.subtract(retention),
-      );
+      final cutoff = now.subtract(retention);
+      final gone = await _db.deleteExpired(now: now, cutoff: cutoff);
       for (final chatId in gone) {
         unawaited(_onSeen?.call(chatId));
       }
+      await _pruneNotifications?.call(cutoff);
     } catch (e) {
       debugPrint('ChatSync: cleanup: $e');
     }
@@ -726,6 +731,8 @@ final chatSyncProvider = Provider<ChatSync?>((ref) {
       (results) => results.any((r) => r != ConnectivityResult.none),
     ),
     onSeen: (chatId) async => (await ChatPushHandler.standard()).clear(chatId),
+    pruneNotifications: (cutoff) async =>
+        (await ChatPushHandler.standard()).prune(cutoff),
     pendingReplies: () async => [
       for (final r in await (await ChatPushStore.open()).takePending())
         (chatId: r.chatId, clientId: r.clientId, text: r.text),

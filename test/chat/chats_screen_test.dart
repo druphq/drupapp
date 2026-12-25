@@ -214,8 +214,13 @@ void main() {
     expect(repo.befores, contains('next'));
     expect(find.text('Bola'), findsOneWidget);
 
+    // A change lays the new first page over what is loaded: the older
+    // chats someone scrolled to stay, and so does their place.
     changes.add(null);
     await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    expect(find.text('Bola', skipOffstage: false), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, 5000));
     await tester.pumpAndSettle();
     expect(find.text('Ada'), findsOneWidget);
   });

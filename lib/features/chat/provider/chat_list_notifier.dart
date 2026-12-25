@@ -72,11 +72,32 @@ class ChatListNotifier extends StateNotifier<ChatListState> {
 
   void _soon() {
     _timer?.cancel();
-    _timer = Timer(chatReadAgainDelay, refresh);
+    _timer = Timer(chatReadAgainDelay, _readFirstPageAgain);
   }
 
-  /// Load the first page again (pull to refresh, Try again, a change). The
-  /// rows on screen stay while it loads; a failure keeps them.
+  /// A change: the first page is read again and laid over the rows already
+  /// loaded, so someone who scrolled to older chats keeps them and their
+  /// place. A chat that moved up leaves its old spot.
+  Future<void> _readFirstPageAgain() async {
+    if (state.loading || state.chats.isEmpty) return refresh();
+    final load = ++_loads;
+    final page = await _repository.list();
+    if (!mounted || load != _loads || page == null) return;
+    final fresh = {for (final c in page.chats) c.id};
+    final older = [
+      for (final c in state.chats)
+        if (!fresh.contains(c.id)) c,
+    ];
+    final loadedMore = state.chats.length > page.chats.length;
+    state = state.copyWith(
+      chats: [...page.chats, if (loadedMore) ...older],
+      failed: false,
+      nextCursor: loadedMore ? null : () => page.nextCursor,
+    );
+  }
+
+  /// Load the first page again (pull to refresh, Try again). The rows on
+  /// screen stay while it loads; a failure keeps them.
   Future<void> refresh() async {
     final load = ++_loads;
     state = state.copyWith(loading: state.chats.isEmpty, failed: false);

@@ -2,6 +2,7 @@ import 'package:drup/features/drivers/model/request_stops.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/ui/widgets/call_button.dart';
+import 'package:drup/features/chat/provider/chat_list_notifier.dart';
 import 'package:drup/features/chat/ui/widgets/chat_button.dart';
 import 'dart:async';
 
@@ -684,8 +685,11 @@ class _DriverRideDetailScreenState
           // Chat sits beside it, on the same window, and stays to read an
           // earlier chat once it has closed (drupapp spec 0012, AC-29); the
           // rider card's ride is that rider's own ride. Each button hides
-          // itself when it has nothing to offer.
-          if (_callFromRiderCard)
+          // itself when it has nothing to offer, and the row only takes
+          // space when one of them may show.
+          if (_callFromRiderCard &&
+              (_calling.isOpenAt(DateTime.now()) ||
+                  ref.watch(rideChatsProvider(_rideId))?.isNotEmpty == true))
             Padding(
               padding: const EdgeInsets.only(top: 12),
               child: Wrap(
@@ -874,7 +878,15 @@ class _DriverRideDetailScreenState
                       // Call and chat with this passenger; their chat is
                       // keyed by their own ride (drupapp spec 0012, AC-2,
                       // AC-29).
-                      if (userId.isNotEmpty) ...[
+                      if (userId.isNotEmpty &&
+                          (calling.isOpenAt(DateTime.now()) ||
+                              (passengerRideId.isNotEmpty &&
+                                  ref
+                                          .watch(
+                                            rideChatsProvider(passengerRideId),
+                                          )
+                                          ?.isNotEmpty ==
+                                      true))) ...[
                         const Gap(10),
                         Wrap(
                           spacing: 8,
