@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drup/core/permissions/camera_permission.dart';
 import 'package:drup/features/drivers/model/driver.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
@@ -48,6 +49,13 @@ class _DocumentsChecklistState extends ConsumerState<DocumentsChecklist> {
   Future<void> _add(DriverDocument doc) async {
     final source = await _showSourcePicker();
     if (source == null || !mounted) return;
+    if (source == ImageSource.camera &&
+        !await ensureCamera(
+          context,
+          line: 'Drup needs your camera to photograph your documents.',
+        )) {
+      return;
+    }
     final picked = await _picker.pickImage(
       source: source,
       maxWidth: 1920,

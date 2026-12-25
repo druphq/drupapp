@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drup/core/permissions/camera_permission.dart';
 import 'package:drup/features/drivers/model/driver_identity.dart';
 import 'package:drup/features/drivers/provider/identity_notifier.dart';
 import 'package:drup/resources/app_dimen.dart';
@@ -70,6 +71,13 @@ class _IdentityFormScreenState extends ConsumerState<IdentityFormScreen> {
       : null;
 
   Future<void> _pickPhoto(ImageSource source) async {
+    if (source == ImageSource.camera &&
+        !await ensureCamera(
+          context,
+          line: 'Drup needs your camera to take a photo of your ID.',
+        )) {
+      return;
+    }
     final picked = await _picker.pickImage(
       source: source,
       maxWidth: 1920,

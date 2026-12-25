@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:drup/core/permissions/camera_permission.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
@@ -318,7 +319,14 @@ class _PersonalInfoScreenState extends ConsumerState<PersonalInfoScreen> {
         ),
       ),
     );
-    if (source == null) return;
+    if (source == null || !mounted) return;
+    if (source == ImageSource.camera &&
+        !await ensureCamera(
+          context,
+          line: 'Drup needs your camera to take your profile photo.',
+        )) {
+      return;
+    }
 
     final XFile? picked = await _picker.pickImage(
       source: source,

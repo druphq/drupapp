@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
+import 'package:drup/core/permissions/camera_permission.dart';
 import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/core/widgets/permission_explainer_sheet.dart';
 import 'package:drup/features/chat/model/chat.dart';
@@ -92,7 +93,13 @@ Future<ChatPickedPhoto?> pickChatPhoto(
   ImagePicker? picker,
 }) async {
   final fromCamera = choice == ChatAttachChoice.camera;
-  if (fromCamera && !await _ensure(context, _cameraAsk)) return null;
+  if (fromCamera &&
+      !await ensureCamera(
+        context,
+        line: 'Drup needs your camera to send photos and videos.',
+      )) {
+    return null;
+  }
   try {
     final file = await (picker ?? ImagePicker()).pickImage(
       source: fromCamera ? ImageSource.camera : ImageSource.gallery,
@@ -362,15 +369,6 @@ typedef _Ask = ({
   String line,
   String blocked,
 });
-
-const _cameraAsk = (
-  permission: Permission.camera,
-  icon: AppAssets.infoIcon,
-  title: 'Allow your camera',
-  line: 'Drup needs your camera to send photos and videos.',
-  blocked:
-      "Drup can't use your camera. Turn it on in Settings to take photos in chat.",
-);
 
 const _locationAsk = (
   permission: Permission.locationWhenInUse,
