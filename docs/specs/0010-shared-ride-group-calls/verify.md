@@ -37,6 +37,32 @@ _Steps derived from drupapp spec 0010 acceptance criteria, slice 1 (one group ca
 - [ ] `flutter test test/calls` → all pass, including `group_call_notifier_test.dart` → AC-5, AC-8, AC-13, AC-24
 - [ ] `flutter analyze lib test` → no errors
 
+## Slice 2: the rules and the closed app ring (drupapp `5c5ab91`, `0f64cc1`; drup-api `2372207`)
+_Setup as above, plus a third rider C (shared_3) on a second emulator for the busy and three way checks._
+
+### UI / manual
+- [ ] Admin turns off `group_calls_enabled` → the "Riding with" card goes the next time the trip screen opens; a start answers "Group calls aren't available right now."; a group call already live carries on → AC-1
+- [ ] `audio_calls_enabled` off with group calls on → the card goes too → AC-1
+- [ ] B's app swiped away: A taps Call group → B's phone rings (lock screen full screen too) with "Shared ride call"; A's tile for B moves from "Calling…" to "Ringing…" and the ringback plays → AC-6
+- [ ] B accepts from the closed app → the app opens on the group call screen, asks for the microphone if needed, and joins; both hear each other → AC-6, AC-8
+- [ ] B's app in the background (not closed) accepts → same, the screen comes up and joins → AC-6, AC-8
+- [ ] B declines → A's tile reads "Declined"; the call keeps ringing C → AC-9
+- [ ] Nobody joins in 30 s → A sees "No one joined the call." with Call again; B and C's rings stop within 2 s; each gets "Missed group call from Ada" → AC-10, AC-11
+- [ ] B joined, C didn't answer in 30 s → C's ring stops, C gets the notice, the call goes on → AC-10
+- [ ] A hangs up before anyone joins → B and C's rings stop within 2 s and they get the notice → AC-11
+- [ ] B is on a one to one call with the driver: A's group call doesn't ring B; B gets the notice; after hanging up B sees "Group call · 2 in call" with Join on the card and joins → AC-7, AC-14
+- [ ] Every other rider busy → A sees "The other riders are on another call. Try again in a moment." → AC-7
+- [ ] B is being rung for the group call and tries to call the driver → "Finish your current call first."; the driver calling B finds B busy → AC-7
+- [ ] The Call group button shows a red count of B's missed group calls; tapping Call group, Join or the notice clears it → AC-10
+- [ ] Tapping the missed notice opens B's trip screen; its Join button (app open) joins the call while live, or shows "That call has ended." with Call again → AC-10
+- [ ] Tapping Call group while one's own phone is ringing for the call joins it and stops the ring → AC-8
+- [ ] Three riders in one call all hear each other (each phone holds two connections) → AC-8
+- [ ] Six starts in ten minutes → the seventh says "You've called a lot in a short time. Please wait a few minutes." → spec 0009 rate limit
+
+### Commands
+- [ ] `cd ../drup-api && npx jest tests/regression/groupCallRules` → all pass → AC-1, AC-6, AC-7, AC-9, AC-10, AC-11
+- [ ] `flutter test test/calls/group_call_notifier_test.dart` → all pass → AC-6, AC-8, AC-9, AC-10, AC-11
+
 ## Acceptance-criteria coverage (slice 1)
 - AC-2: Jest group membership and seat fixes; value sourcing membership steps
 - AC-3: Jest rider reads; card and driver view steps
