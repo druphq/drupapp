@@ -205,6 +205,118 @@ void main() {
     await tester.pump();
     expect(find.text('Say hello to Tunde.'), findsOneWidget);
   });
+
+  testWidgets('your messages show two ticks once delivered, blue once read', (
+    tester,
+  ) async {
+    final info = chat().copyWith(
+      members: [
+        const ChatMember(userId: 'me', firstName: 'Ada', role: 'rider'),
+        const ChatMember(
+          userId: 'd1',
+          firstName: 'Tunde',
+          role: 'driver',
+          deliveredUpTo: 'a2',
+          readUpTo: 'a1',
+        ),
+      ],
+    );
+    final source = _FakeSource(
+      chat: info,
+      messages: [
+        message('a1', sender: 'me'),
+        message('a2', sender: 'me'),
+      ],
+    );
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+
+    Finder tick(String label) => find.byWidgetPredicate(
+      (w) => w is Icon && w.semanticLabel == label,
+    );
+    expect(tick('Read'), findsOneWidget);
+    expect(tick('Delivered'), findsOneWidget);
+  });
+
+  testWidgets('"typing…" shows in the header and clears after 5 seconds', (
+    tester,
+  ) async {
+    final source = _FakeSource(chat: chat());
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+
+    source.typing.add(
+      const ChatTyping(
+        chatId: 'c1',
+        userId: 'd1',
+        firstName: 'Tunde',
+        state: 'typing',
+      ),
+    );
+    await tester.pump();
+    expect(find.text('typing…'), findsOneWidget);
+    expect(find.text('Driver'), findsNothing);
+
+    await tester.pump(const Duration(seconds: 6));
+    expect(find.text('typing…'), findsNothing);
+    expect(find.text('Driver'), findsOneWidget);
+  });
+
+  testWidgets('writing sends "typing" and sending sends "idle"', (
+    tester,
+  ) async {
+    final source = _FakeSource(chat: chat());
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), 'On');
+    await tester.enterText(find.byType(TextField), 'On my');
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pump();
+
+    expect(source.typingSent, ['typing', 'idle']);
+  });
+
+  testWidgets("messages from others on screen are reported read", (
+    tester,
+  ) async {
+    final source = _FakeSource(
+      chat: chat(),
+      messages: [
+        message('a1'),
+        message('a2'),
+        message('a3', sender: 'me'),
+      ],
+    );
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+    expect(source.readUpTo.last, 'a2');
+  });
+
+  testWidgets('Mute and Unmute sit in the menu and say what happened', (
+    tester,
+  ) async {
+    final source = _FakeSource(chat: chat());
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Mute'));
+    await tester.pumpAndSettle();
+    expect(source.muted, [true]);
+    expect(
+      find.text('Chat muted. You won’t get notifications from it.'),
+      findsOneWidget,
+    );
+
+    source.muteError = "Chat isn't available right now.";
+    await tester.tap(find.byTooltip('More'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Unmute'));
+    await tester.pumpAndSettle();
+    expect(find.text("Chat isn't available right now."), findsOneWidget);
+  });
 }
 
 class _FakeSource implements ChatSource {
@@ -274,4 +386,27 @@ class _FakeSource implements ChatSource {
 
   @override
   void closed(String chatId) {}
+
+  final typing = StreamController<ChatTyping>.broadcast();
+  final typingSent = <String>[];
+  final readUpTo = <String>[];
+  final muted = <bool>[];
+  String? muteError;
+
+  @override
+  Stream<ChatTyping> typingIn(String chatId) => typing.stream;
+
+  @override
+  void sendTyping(String chatId, String state) => typingSent.add(state);
+
+  @override
+  Future<void> markRead(String chatId, String upTo) async => readUpTo.add(upTo);
+
+  @override
+  Future<String?> setMuted(String chatId, bool value) async {
+    muted.add(value);
+    if (muteError != null) return muteError;
+    await saveChat(_latestChat!.copyWith(muted: value));
+    return null;
+  }
 }

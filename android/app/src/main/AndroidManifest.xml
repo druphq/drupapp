@@ -63,6 +63,12 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+
+        <!-- Chat notifications' Reply and Mark as read run without opening the
+             app (drupapp spec 0012, AC-26). -->
+        <receiver
+            android:exported="false"
+            android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
         
         <meta-data
             android:name="flutterEmbedding"

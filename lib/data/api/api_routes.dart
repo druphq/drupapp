@@ -90,6 +90,9 @@ class ApiRoutes {
   static String rideChat(String rideId) => '/rides/$rideId/chat';
   static String chat(String chatId) => '/chats/$chatId';
   static String chatMessages(String chatId) => '/chats/$chatId/messages';
+  static String chatDelivered(String chatId) => '/chats/$chatId/delivered';
+  static String chatRead(String chatId) => '/chats/$chatId/read';
+  static String chatMute(String chatId) => '/chats/$chatId/mute';
 
   // ============== APP CONFIG ==============
   /// Server switches the app reads (spec 0007, AC-1).

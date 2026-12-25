@@ -5,6 +5,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:drup/features/chat/provider/chat_sync.dart';
+import 'package:drup/features/chat/service/chat_push.dart';
+import 'package:drup/di/providers.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,6 +40,9 @@ import 'features/calls/service/missed_call_tap.dart';
 @pragma('vm:entry-point')
 Future<void> _onBackgroundPush(RemoteMessage message) async {
   await handleCallPushInBackground(message.data);
+  // Chat messages: the notification with Reply and Mark as read, and the
+  // delivered report (drupapp spec 0012, AC-26).
+  await handleChatPushInBackground(message.data);
 }
 
 void main() async {
@@ -135,6 +140,17 @@ class _DrupAppState extends ConsumerState<DrupApp> {
       onMissedCall: (_) => ref.read(callsRepositoryProvider).missedChanged(),
       onMissedCallTap: _openMissedCall,
       onMissedGroupCallTap: _openMissedGroupCall,
+      // With the app in front and the socket live, the open chat and the
+      // badges cover a new message; otherwise it shows (drupapp spec 0012,
+      // AC-26).
+      onChatPush: (data) {
+        final inFront =
+            WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+        if (inFront && ref.read(socketClientProvider).isConnected) return;
+        unawaited(
+          ChatPushHandler.standard().then((handler) => handler.onPush(data)),
+        );
+      },
     );
     // A call accepted from the ring while the app was closed, or one the app
     // was swiped away from (spec 0009, AC-5, AC-19).

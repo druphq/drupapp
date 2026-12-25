@@ -4,6 +4,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../../features/chat/service/chat_push.dart';
 import '../../router/app_routes.dart';
 
 /// Ride requests ring and vibrate hard. The server sends these on this channel.
@@ -82,6 +83,11 @@ String? routeFor(Map<String, dynamic> data) => switch (data['type']) {
   'ride_completed' ||
   'ride_cancelled' ||
   'payment_success' => AppRoutes.rideHistoryRoute,
+  // A chat notification opens that chat (drupapp spec 0012, AC-26).
+  chatPushType when (data['chatId']?.toString() ?? '').isNotEmpty => Uri(
+    path: AppRoutes.chatRoute,
+    queryParameters: {'chatId': data['chatId'].toString()},
+  ).toString(),
   _ => null,
 };
 
@@ -216,6 +222,9 @@ class PushNotifications {
   static void Function(Map<String, dynamic> data, {required bool join})?
   _onMissedGroupCallTap;
 
+  /// A chat push reached the open app (drupapp spec 0012, AC-26).
+  static void Function(Map<String, dynamic> data)? _onChatPush;
+
   static Future<void> init({
     required void Function(String route) open,
     void Function(Map<String, dynamic> data)? onCallPush,
@@ -224,7 +233,9 @@ class PushNotifications {
     onMissedCallTap,
     void Function(Map<String, dynamic> data, {required bool join})?
     onMissedGroupCallTap,
+    void Function(Map<String, dynamic> data)? onChatPush,
   }) async {
+    _onChatPush = onChatPush;
     _onCallPush = onCallPush;
     _onMissedCall = onMissedCall;
     _onMissedCallTap = onMissedCallTap;
@@ -240,13 +251,21 @@ class PushNotifications {
             requestSoundPermission: false,
           ),
         ),
-        onDidReceiveNotificationResponse: (response) => _openFrom(
-          _decode(response.payload),
-          open,
-          callBack: response.actionId == callBackActionId,
-          join: response.actionId == joinGroupActionId,
-        ),
+        onDidReceiveNotificationResponse: (response) async {
+          // Reply and Mark as read on a chat notification (AC-26).
+          if (await handleChatNotificationAction(response)) return;
+          _openFrom(
+            _decode(response.payload),
+            open,
+            callBack: response.actionId == callBackActionId,
+            join: response.actionId == joinGroupActionId,
+          );
+        },
+        // The same actions while the app is closed or in the background.
+        onDidReceiveBackgroundNotificationResponse:
+            chatNotificationResponseInBackground,
       );
+      PluginChatNotifications.markReady();
 
       final android = _local
           .resolvePlatformSpecificImplementation<
@@ -255,6 +274,7 @@ class PushNotifications {
       await android?.createNotificationChannel(_rideRequestChannel);
       await android?.createNotificationChannel(_driverFoundChannel);
       await android?.createNotificationChannel(_defaultChannel);
+      await android?.createNotificationChannel(chatChannel);
 
       final messaging = FirebaseMessaging.instance;
       // App open: this class shows pushes itself on both platforms, so a ride
@@ -276,7 +296,8 @@ class PushNotifications {
       final tapped = _decode(launch?.notificationResponse?.payload);
       if (launch?.didNotificationLaunchApp == true &&
           (tapped['type'] == missedCallType ||
-              tapped['type'] == missedGroupCallType)) {
+              tapped['type'] == missedGroupCallType ||
+              tapped['type'] == chatPushType)) {
         _openFrom(
           tapped,
           open,
@@ -297,6 +318,11 @@ class PushNotifications {
         type == 'call_cancelled' ||
         type == 'incoming_group_call') {
       _onCallPush?.call(message.data);
+      return;
+    }
+    // A chat message: data only; the app decides whether to show it.
+    if (type == chatPushType) {
+      _onChatPush?.call(message.data);
       return;
     }
     final notification = message.notification;

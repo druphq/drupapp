@@ -14,20 +14,27 @@ import 'package:flutter_test/flutter_test.dart';
 /// messages in server id order with waiting ones at the bottom (AC-10,
 /// AC-11), and catch up after the newest message (AC-12).
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
 
   late ChatDatabase db;
   late _FakeRepo repo;
   late ChatSync sync;
+  late List<String> seen;
+  late List<({String chatId, String clientId, String text})> pending;
 
   setUp(() {
     db = ChatDatabase(NativeDatabase.memory());
     repo = _FakeRepo();
+    seen = [];
+    pending = [];
     sync = ChatSync(
       db: db,
       repository: repo,
       socket: SocketClient.instance,
       viewerId: 'me',
+      onSeen: (chatId) async => seen.add(chatId),
+      pendingReplies: () async => pending,
     );
   });
 
@@ -235,7 +242,139 @@ void main() {
     await sync.discard(clientId);
     expect(await sync.watchMessages('c1').first, isEmpty);
   });
+
+  group('slice 2', () {
+    Map<String, dynamic> receipt(String? delivered, String? read) => {
+      'chatId': 'c1',
+      'userId': 'driver',
+      'deliveredUpTo': delivered,
+      'readUpTo': read,
+    };
+
+    test('a receipt moves the member forward when the phone has it', () async {
+      await sync.saveChat(_chat());
+      await sync.handleEvent(messageEvent(wire('a1', sender: 'me')));
+      await sync.handleEvent(
+        ChatSocketEvent('chat:receipt', receipt('a1', 'a1')),
+      );
+
+      final driver = (await sync.watchChat('c1').first)!.otherMember('me')!;
+      expect(driver.deliveredUpTo, 'a1');
+      expect(driver.readUpTo, 'a1');
+    });
+
+    test('a receipt for a message the phone lacks is ignored', () async {
+      await sync.saveChat(_chat());
+      await sync.handleEvent(
+        ChatSocketEvent('chat:receipt', receipt('zz', null)),
+      );
+      final driver = (await sync.watchChat('c1').first)!.otherMember('me')!;
+      expect(driver.deliveredUpTo, isNull);
+    });
+
+    test('the newest message from others is reported delivered once', () async {
+      await sync.handleEvent(messageEvent(wire('a1')));
+      await sync.handleEvent(messageEvent(wire('a2')));
+      await sync.handleEvent(messageEvent(wire('a2')));
+      await sync.handleEvent(messageEvent(wire('a3', sender: 'me')));
+      // An older one arriving late reports nothing new.
+      await sync.handleEvent(messageEvent(wire('a0')));
+
+      expect(repo.delivered, [('c1', 'a1'), ('c1', 'a2')]);
+    });
+
+    test(
+      'read is sent once per position and clears the notification',
+      () async {
+        await sync.markRead('c1', 'a2');
+        await sync.markRead('c1', 'a2');
+        await sync.markRead('c1', 'a1');
+        expect(repo.read, [('c1', 'a2')]);
+        expect(seen, ['c1']);
+
+        // Read covers delivered: an older delivered report is skipped.
+        await sync.handleEvent(messageEvent(wire('a2')));
+        expect(repo.delivered, isEmpty);
+      },
+    );
+
+    test('opening a chat clears its notification', () {
+      sync.opened('c1');
+      expect(seen, ['c1']);
+    });
+
+    test(
+      "others' typing reaches the chat; the phone's own is ignored",
+      () async {
+        final typing = <String>[];
+        final sub = sync.typingIn('c1').listen((t) => typing.add(t.state));
+        await sync.handleEvent(
+          const ChatSocketEvent('chat:typing', {
+            'chatId': 'c1',
+            'userId': 'driver',
+            'firstName': 'Tunde',
+            'state': 'typing',
+          }),
+        );
+        await sync.handleEvent(
+          const ChatSocketEvent('chat:typing', {
+            'chatId': 'c1',
+            'userId': 'me',
+            'state': 'typing',
+          }),
+        );
+        await sync.handleEvent(
+          const ChatSocketEvent('chat:typing', {
+            'chatId': 'other',
+            'userId': 'driver',
+            'state': 'typing',
+          }),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(typing, ['typing']);
+        await sub.cancel();
+      },
+    );
+
+    test('mute updates the phone copy, or says why not', () async {
+      await sync.saveChat(_chat());
+      expect(await sync.setMuted('c1', true), isNull);
+      expect((await sync.watchChat('c1').first)!.muted, isTrue);
+
+      repo.muteRefused = true;
+      expect(
+        await sync.setMuted('c1', false),
+        "Chat isn't available right now.",
+      );
+      expect((await sync.watchChat('c1').first)!.muted, isTrue);
+    });
+
+    test(
+      'replies written in a notification join the outbox on start',
+      () async {
+        pending = [(chatId: 'c1', clientId: 'reply-1', text: 'Coming')];
+        sync.start();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        final messages = await sync.watchMessages('c1').first;
+        expect(messages.single.clientId, 'reply-1');
+        expect(messages.single.text, 'Coming');
+        expect(messages.single.status, ChatMessageStatus.waiting);
+      },
+    );
+  });
 }
+
+ChatInfo _chat() => ChatInfo(
+  id: 'c1',
+  kind: 'direct',
+  rideId: 'r1',
+  sendOpen: true,
+  members: [
+    ChatMember(userId: 'me', role: 'rider', joinedAt: DateTime(2026)),
+    ChatMember(userId: 'driver', role: 'driver', joinedAt: DateTime(2026)),
+  ],
+);
 
 class _FakeRepo extends ChatRepository {
   _FakeRepo() : super(apiService: ApiService.withDio(Dio()));
@@ -271,6 +410,28 @@ class _FakeRepo extends ChatRepository {
         ? ApiResponse.failure(message: chatErrorFallback)
         : ApiResponse.success(data: reply);
   }
+
+  final delivered = <(String, String)>[];
+  final read = <(String, String)>[];
+  bool muteRefused = false;
+
+  @override
+  Future<bool> markDelivered(String chatId, String upTo) async {
+    delivered.add((chatId, upTo));
+    return true;
+  }
+
+  @override
+  Future<bool> markRead(String chatId, String upTo) async {
+    read.add((chatId, upTo));
+    return true;
+  }
+
+  @override
+  Future<ApiResponse<bool>> setMuted(String chatId, bool muted) async =>
+      muteRefused
+      ? ApiResponse.failure(message: "Chat isn't available right now.")
+      : ApiResponse.success(data: muted);
 
   /// Sends never get an answer here, so messages stay waiting.
   @override

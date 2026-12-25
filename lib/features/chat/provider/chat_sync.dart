@@ -9,6 +9,7 @@ import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/repository/chat_repository.dart';
 import 'package:drup/features/chat/service/chat_database.dart';
 import 'package:drup/features/chat/service/chat_outbox.dart';
+import 'package:drup/features/chat/service/chat_push.dart';
 import 'package:drup/network/socket_client.dart';
 import 'package:drup/network/socket_events.dart';
 import 'package:flutter/widgets.dart';
@@ -56,6 +57,18 @@ abstract class ChatSource {
   /// reconnects or the app comes back (AC-12).
   void opened(String chatId);
   void closed(String chatId);
+
+  /// Others in [chatId] typing or recording (AC-21).
+  Stream<ChatTyping> typingIn(String chatId);
+
+  /// Tell the others this person is typing, recording or idle (AC-21).
+  void sendTyping(String chatId, String state);
+
+  /// The person has seen every message up to [upTo] (AC-20).
+  Future<void> markRead(String chatId, String upTo);
+
+  /// Mute or unmute the chat's pushes (AC-27). Plain words on failure.
+  Future<String?> setMuted(String chatId, bool muted);
 }
 
 /// Keeps the phone's chats in step with drup-api while someone is signed in
@@ -69,10 +82,15 @@ class ChatSync implements ChatSource {
     required SocketClient socket,
     required this.viewerId,
     Stream<bool>? online,
+    Future<void> Function(String chatId)? onSeen,
+    Future<List<({String chatId, String clientId, String text})>> Function()?
+    pendingReplies,
   }) : _db = db,
        _repository = repository,
        _socket = socket,
-       _onlineChanges = online {
+       _onlineChanges = online,
+       _onSeen = onSeen,
+       _pendingReplies = pendingReplies {
     _outbox = ChatOutbox(
       store: _DatabaseOutboxStore(db, onSaved: _arrived),
       ownerId: viewerId,
@@ -89,6 +107,21 @@ class ChatSync implements ChatSource {
   final SocketClient _socket;
   final Stream<bool>? _onlineChanges;
   late final ChatOutbox _outbox;
+
+  /// Clears a chat's notification once it is opened or read (AC-26).
+  final Future<void> Function(String chatId)? _onSeen;
+
+  /// Replies written in a notification that still have to go out (AC-26).
+  final Future<List<({String chatId, String clientId, String text})>>
+  Function()?
+  _pendingReplies;
+
+  final _typing = StreamController<ChatTyping>.broadcast();
+
+  /// The newest message from others each chat was reported delivered or
+  /// read up to, so a report is sent only when it moves (AC-20).
+  final _deliveredSent = <String, String>{};
+  final _readSent = <String, String>{};
 
   @override
   final String viewerId;
@@ -121,8 +154,29 @@ class ChatSync implements ChatSource {
       _subscriptions.add(online.listen(_outbox.setOnline));
     }
     _lifecycle = AppLifecycleListener(onResume: _comeBack);
-    // Anything left waiting from before the app closed sends now.
-    _outbox.kick(fresh: true);
+    // Replies from notifications join the outbox, then anything waiting from
+    // before the app closed sends now.
+    unawaited(
+      _takePendingReplies().whenComplete(() => _outbox.kick(fresh: true)),
+    );
+  }
+
+  Future<void> _takePendingReplies() async {
+    try {
+      final replies = await _pendingReplies?.call() ?? const [];
+      for (final reply in replies) {
+        if (await _db.outboxRow(reply.clientId) != null) continue;
+        await _db.enqueue(
+          clientId: reply.clientId,
+          chatId: reply.chatId,
+          ownerId: viewerId,
+          body: reply.text,
+          writtenAt: DateTime.now().toUtc(),
+        );
+      }
+    } catch (e) {
+      debugPrint('ChatSync: replies from notifications: $e');
+    }
   }
 
   /// The socket connected or dropped: messages may have been missed in
@@ -167,6 +221,11 @@ class ChatSync implements ChatSource {
           if (_open.containsKey(chatId) || await _db.chat(chatId) != null) {
             await refreshChat(chatId);
           }
+        case SocketEvents.chatReceipt:
+          await _applyReceipt(chatId, event.data);
+        case SocketEvents.chatTyping:
+          final typing = ChatTyping.fromJson(event.data);
+          if (typing != null && typing.userId != viewerId) _typing.add(typing);
       }
     } catch (e) {
       debugPrint('ChatSync: ${event.type}: $e');
@@ -189,15 +248,99 @@ class ChatSync implements ChatSource {
     }
   }
 
+  /// Another member's positions moved (AC-20). Ignored for a chat the phone
+  /// doesn't have, or a message it doesn't have yet: the next read of the
+  /// chat brings the positions.
+  Future<void> _applyReceipt(String chatId, Map<String, dynamic> data) async {
+    final userId = data['userId']?.toString();
+    final delivered = data['deliveredUpTo']?.toString();
+    final read = data['readUpTo']?.toString();
+    if (userId == null) return;
+    final row = await _db.chat(chatId);
+    if (row == null) return;
+    final newest = [?delivered, ?read]..sort();
+    if (newest.isEmpty || !await _db.hasMessage(newest.last)) return;
+    final chat = ChatInfo.fromJson(
+      Map<String, dynamic>.from(jsonDecode(row.json) as Map),
+    );
+    await saveChat(
+      chat.copyWith(
+        members: [
+          for (final m in chat.members)
+            m.userId == userId
+                ? m.withPositions(deliveredUpTo: delivered, readUpTo: read)
+                : m,
+        ],
+      ),
+    );
+  }
+
+  /// Tell the server this phone has the newest message from someone else
+  /// in each chat touched (AC-20). Best effort.
+  void _reportDelivered(List<ChatMessage> messages) {
+    final newest = <String, String>{};
+    for (final m in messages) {
+      final id = m.id;
+      if (id == null || m.senderId == null || m.senderId == viewerId) continue;
+      final current = newest[m.chatId];
+      if (current == null || id.compareTo(current) > 0) newest[m.chatId] = id;
+    }
+    newest.forEach((chatId, id) {
+      final sent = _deliveredSent[chatId];
+      if (sent != null && sent.compareTo(id) >= 0) return;
+      _deliveredSent[chatId] = id;
+      unawaited(_repository.markDelivered(chatId, id));
+    });
+  }
+
+  @override
+  Future<void> markRead(String chatId, String upTo) async {
+    final sent = _readSent[chatId];
+    if (sent != null && sent.compareTo(upTo) >= 0) return;
+    _readSent[chatId] = upTo;
+    final delivered = _deliveredSent[chatId];
+    if (delivered == null || delivered.compareTo(upTo) < 0) {
+      _deliveredSent[chatId] = upTo;
+    }
+    unawaited(_onSeen?.call(chatId));
+    await _repository.markRead(chatId, upTo);
+  }
+
+  @override
+  Stream<ChatTyping> typingIn(String chatId) =>
+      _typing.stream.where((t) => t.chatId == chatId);
+
+  @override
+  void sendTyping(String chatId, String state) =>
+      _socket.emit(SocketEvents.chatTyping, {'chatId': chatId, 'state': state});
+
+  @override
+  Future<String?> setMuted(String chatId, bool muted) async {
+    final response = await _repository.setMuted(chatId, muted);
+    if (!response.success) return response.message ?? chatErrorFallback;
+    final row = await _db.chat(chatId);
+    if (row != null) {
+      final chat = ChatInfo.fromJson(
+        Map<String, dynamic>.from(jsonDecode(row.json) as Map),
+      );
+      await saveChat(chat.copyWith(muted: response.data ?? muted));
+    }
+    return null;
+  }
+
   @override
   Future<void> saveChat(ChatInfo chat) =>
       _db.saveChat(chat.id, jsonEncode(chat.toJson()));
 
-  /// Keep server messages, ignoring any the phone already has (AC-10).
-  Future<void> saveMessages(List<ChatMessage> messages) => _db.saveMessages([
-    for (final m in messages)
-      if (m.id != null && m.id!.isNotEmpty) _row(m),
-  ]);
+  /// Keep server messages, ignoring any the phone already has (AC-10), and
+  /// report the newest from others delivered (AC-20).
+  Future<void> saveMessages(List<ChatMessage> messages) async {
+    await _db.saveMessages([
+      for (final m in messages)
+        if (m.id != null && m.id!.isNotEmpty) _row(m),
+    ]);
+    _reportDelivered(messages);
+  }
 
   static MessageRowsCompanion _row(ChatMessage m) =>
       MessageRowsCompanion.insert(
@@ -362,7 +505,10 @@ class ChatSync implements ChatSource {
   Future<void> discard(String clientId) => _db.removeFromOutbox(clientId);
 
   @override
-  void opened(String chatId) => _open[chatId] = (_open[chatId] ?? 0) + 1;
+  void opened(String chatId) {
+    _open[chatId] = (_open[chatId] ?? 0) + 1;
+    unawaited(_onSeen?.call(chatId));
+  }
 
   @override
   void closed(String chatId) {
@@ -376,6 +522,7 @@ class ChatSync implements ChatSource {
 
   void dispose() {
     _outbox.dispose();
+    unawaited(_typing.close());
     _lifecycle?.dispose();
     for (final sub in _subscriptions) {
       unawaited(sub.cancel());
@@ -473,6 +620,11 @@ final chatSyncProvider = Provider<ChatSync?>((ref) {
     online: Connectivity().onConnectivityChanged.map(
       (results) => results.any((r) => r != ConnectivityResult.none),
     ),
+    onSeen: (chatId) async => (await ChatPushHandler.standard()).clear(chatId),
+    pendingReplies: () async => [
+      for (final r in await (await ChatPushStore.open()).takePending())
+        (chatId: r.chatId, clientId: r.clientId, text: r.text),
+    ],
   )..start();
   ref.onDispose(sync.dispose);
   return sync;

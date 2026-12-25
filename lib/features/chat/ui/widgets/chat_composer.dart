@@ -9,9 +9,12 @@ import 'package:flutter/services.dart';
 /// The text box and Send button (drupapp spec 0012, AC-9). Send shows only
 /// as enabled once there is something to send; the bubble appears at once.
 class ChatComposer extends StatefulWidget {
-  const ChatComposer({super.key, required this.onSend});
+  const ChatComposer({super.key, required this.onSend, this.onChanged});
 
   final ValueChanged<String> onSend;
+
+  /// Every change to the text, for "typing…" (AC-21).
+  final ValueChanged<String>? onChanged;
 
   @override
   State<ChatComposer> createState() => _ChatComposerState();
@@ -42,6 +45,7 @@ class _ChatComposerState extends State<ChatComposer> {
     if (text.isEmpty) return;
     widget.onSend(text);
     _controller.clear();
+    widget.onChanged?.call('');
   }
 
   @override
@@ -60,6 +64,7 @@ class _ChatComposerState extends State<ChatComposer> {
               Expanded(
                 child: TextField(
                   controller: _controller,
+                  onChanged: widget.onChanged,
                   minLines: 1,
                   maxLines: 5,
                   textCapitalization: TextCapitalization.sentences,

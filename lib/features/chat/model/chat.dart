@@ -24,7 +24,10 @@ class ChatMember extends Equatable {
     this.firstName,
     this.photo,
     required this.role,
+    this.joinedAt,
     this.leftAt,
+    this.deliveredUpTo,
+    this.readUpTo,
   });
 
   final String userId;
@@ -33,7 +36,13 @@ class ChatMember extends Equatable {
 
   /// `rider`, `sender` or `driver`.
   final String role;
+  final DateTime? joinedAt;
   final DateTime? leftAt;
+
+  /// The newest message id their phones have, and have shown on screen
+  /// (AC-20). Message ids sort as text in time order.
+  final String? deliveredUpTo;
+  final String? readUpTo;
 
   /// The role line under the name: "Driver", "Rider" or "Sender" (AC-6).
   String get roleLabel => switch (role) {
@@ -50,19 +59,47 @@ class ChatMember extends Equatable {
     firstName: _text(json['firstName']),
     photo: _text(json['photo']),
     role: (json['role'] ?? 'rider').toString(),
+    joinedAt: _date(json['joinedAt']),
     leftAt: _date(json['leftAt']),
+    deliveredUpTo: _text(json['deliveredUpTo']),
+    readUpTo: _text(json['readUpTo']),
   );
+
+  /// The same member with positions moved forward, never back (AC-20).
+  ChatMember withPositions({String? deliveredUpTo, String? readUpTo}) =>
+      ChatMember(
+        userId: userId,
+        firstName: firstName,
+        photo: photo,
+        role: role,
+        joinedAt: joinedAt,
+        leftAt: leftAt,
+        deliveredUpTo: _later(this.deliveredUpTo, deliveredUpTo),
+        readUpTo: _later(this.readUpTo, readUpTo),
+      );
 
   Map<String, dynamic> toJson() => {
     'userId': userId,
     'firstName': firstName,
     'photo': photo,
     'role': role,
+    'joinedAt': joinedAt?.toUtc().toIso8601String(),
     'leftAt': leftAt?.toUtc().toIso8601String(),
+    'deliveredUpTo': deliveredUpTo,
+    'readUpTo': readUpTo,
   };
 
   @override
-  List<Object?> get props => [userId, firstName, photo, role, leftAt];
+  List<Object?> get props => [
+    userId,
+    firstName,
+    photo,
+    role,
+    joinedAt,
+    leftAt,
+    deliveredUpTo,
+    readUpTo,
+  ];
 }
 
 /// A chat as the server describes it (`GET /chats/:chatId`, AC-4, AC-31).
@@ -80,6 +117,7 @@ class ChatInfo extends Equatable {
     this.sendOpen = false,
     this.closesAt,
     this.expiresAt,
+    this.muted = false,
   });
 
   final String id;
@@ -100,6 +138,23 @@ class ChatInfo extends Equatable {
 
   /// When the chat and its messages are deleted (AC-7, AC-31).
   final DateTime? expiresAt;
+
+  /// Whether this person muted the chat's pushes (AC-27).
+  final bool muted;
+
+  ChatInfo copyWith({List<ChatMember>? members, bool? muted}) => ChatInfo(
+    id: id,
+    kind: kind,
+    rideId: rideId,
+    rideType: rideType,
+    title: title,
+    photo: photo,
+    members: members ?? this.members,
+    sendOpen: sendOpen,
+    closesAt: closesAt,
+    expiresAt: expiresAt,
+    muted: muted ?? this.muted,
+  );
 
   /// Whether the person may still send at [now]: the server said open, and
   /// the closing time, if any, has not passed.
@@ -128,6 +183,7 @@ class ChatInfo extends Equatable {
     sendOpen: json['sendOpen'] == true,
     closesAt: _date(json['closesAt']),
     expiresAt: _date(json['expiresAt']),
+    muted: json['muted'] == true,
   );
 
   /// The same shape [ChatInfo.fromJson] reads, for the phone's own copy.
@@ -142,6 +198,7 @@ class ChatInfo extends Equatable {
     'sendOpen': sendOpen,
     'closesAt': closesAt?.toUtc().toIso8601String(),
     'expiresAt': expiresAt?.toUtc().toIso8601String(),
+    'muted': muted,
   };
 
   @override
@@ -156,7 +213,15 @@ class ChatInfo extends Equatable {
     sendOpen,
     closesAt,
     expiresAt,
+    muted,
   ];
+}
+
+/// The later of two message ids (ids sort as text in time order).
+String? _later(String? a, String? b) {
+  if (a == null) return b;
+  if (b == null) return a;
+  return a.compareTo(b) >= 0 ? a : b;
 }
 
 /// Where a message stands on this phone (AC-11).
@@ -169,6 +234,56 @@ enum ChatMessageStatus {
 
   /// Saved on the server: one tick.
   sent,
+}
+
+/// The ticks on your own message (AC-20).
+enum ChatTicks {
+  /// A clock: still waiting to send.
+  waiting,
+
+  /// Red: refused.
+  failed,
+
+  /// One grey tick: saved on the server.
+  sent,
+
+  /// Two grey ticks: on every other member's phone.
+  delivered,
+
+  /// Two blue ticks: every other member has seen it.
+  read,
+}
+
+/// The ticks for [message] as [viewerId] sees them in [chat] (AC-20). The
+/// members who count are the others who were in the chat when it was sent:
+/// joined at or before it and not left before it. With none of them left,
+/// the message keeps one tick.
+ChatTicks ticksFor(ChatMessage message, ChatInfo? chat, String viewerId) {
+  switch (message.status) {
+    case ChatMessageStatus.waiting:
+      return ChatTicks.waiting;
+    case ChatMessageStatus.failed:
+      return ChatTicks.failed;
+    case ChatMessageStatus.sent:
+      break;
+  }
+  final id = message.id;
+  if (id == null || chat == null) return ChatTicks.sent;
+  final sentAt = message.createdAt;
+  final counted = [
+    for (final m in chat.members)
+      if (m.userId != viewerId &&
+          (m.joinedAt == null || !m.joinedAt!.isAfter(sentAt)) &&
+          (m.leftAt == null || !m.leftAt!.isBefore(sentAt)))
+        m,
+  ];
+  if (counted.isEmpty) return ChatTicks.sent;
+  bool reached(String? upTo) => upTo != null && upTo.compareTo(id) >= 0;
+  if (counted.every((m) => reached(m.readUpTo))) return ChatTicks.read;
+  if (counted.every((m) => reached(m.deliveredUpTo) || reached(m.readUpTo))) {
+    return ChatTicks.delivered;
+  }
+  return ChatTicks.sent;
 }
 
 /// One message in a chat, from the server or waiting in the outbox.
@@ -246,4 +361,36 @@ class ChatSocketEvent {
   final Map<String, dynamic> data;
 
   String? get chatId => _text(data['chatId']);
+}
+
+/// Someone else in a chat is typing or recording (AC-21).
+class ChatTyping {
+  const ChatTyping({
+    required this.chatId,
+    required this.userId,
+    this.firstName,
+    required this.state,
+  });
+
+  final String chatId;
+  final String userId;
+  final String? firstName;
+
+  /// `typing`, `recording` or `idle`.
+  final String state;
+
+  bool get isIdle => state == 'idle';
+
+  static ChatTyping? fromJson(Map<String, dynamic> json) {
+    final chatId = _text(json['chatId']);
+    final userId = _text(json['userId']);
+    final state = _text(json['state']);
+    if (chatId == null || userId == null || state == null) return null;
+    return ChatTyping(
+      chatId: chatId,
+      userId: userId,
+      firstName: _text(json['firstName']),
+      state: state,
+    );
+  }
 }

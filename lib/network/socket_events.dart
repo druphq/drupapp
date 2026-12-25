@@ -108,6 +108,20 @@ class SocketEvents {
   /// phone reads the chat again (AC-31)
   static const String chatUpdated = 'chat:updated';
 
+  /// Receive – another member's delivered or read position moved
+  /// `{chatId, userId, deliveredUpTo, readUpTo}` (AC-20)
+  static const String chatReceipt = 'chat:receipt';
+
+  /// Send and receive – "typing…" or "recording audio…"; sent as
+  /// `{chatId, state}`, received as `{chatId, userId, firstName, state}`
+  /// (AC-21)
+  static const String chatTyping = 'chat:typing';
+
   /// Every chat event the app listens for, in either mode.
-  static const List<String> chatEvents = [chatMessage, chatUpdated];
+  static const List<String> chatEvents = [
+    chatMessage,
+    chatUpdated,
+    chatReceipt,
+    chatTyping,
+  ];
 }

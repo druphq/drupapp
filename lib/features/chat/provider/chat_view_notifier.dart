@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/provider/chat_sync.dart';
 import 'package:equatable/equatable.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// One open chat as its screen shows it (drupapp spec 0012).
@@ -15,6 +16,7 @@ class ChatViewState extends Equatable {
     this.hasOlder = true,
     this.loadingOlder = false,
     this.revision = 0,
+    this.typing,
   });
 
   final ChatInfo? chat;
@@ -32,6 +34,9 @@ class ChatViewState extends Equatable {
   /// whether sending is still open (AC-31).
   final int revision;
 
+  /// Someone else typing or recording right now (AC-21).
+  final ChatTyping? typing;
+
   ChatViewState copyWith({
     ChatInfo? chat,
     List<ChatMessage>? messages,
@@ -41,6 +46,8 @@ class ChatViewState extends Equatable {
     bool? hasOlder,
     bool? loadingOlder,
     int? revision,
+    ChatTyping? typing,
+    bool clearTyping = false,
   }) => ChatViewState(
     chat: chat ?? this.chat,
     messages: messages ?? this.messages,
@@ -49,6 +56,7 @@ class ChatViewState extends Equatable {
     hasOlder: hasOlder ?? this.hasOlder,
     loadingOlder: loadingOlder ?? this.loadingOlder,
     revision: revision ?? this.revision,
+    typing: clearTyping ? null : (typing ?? this.typing),
   );
 
   @override
@@ -60,6 +68,8 @@ class ChatViewState extends Equatable {
     hasOlder,
     loadingOlder,
     revision,
+    typing?.userId,
+    typing?.state,
   ];
 }
 
@@ -67,9 +77,14 @@ class ChatViewState extends Equatable {
 /// any missed messages from the server (AC-12), and sets a timer for
 /// `closesAt` so the composer swaps to the closed bar on its own (AC-31).
 class ChatViewNotifier extends StateNotifier<ChatViewState> {
-  ChatViewNotifier(this._source, this.chatId, {DateTime Function()? clock})
-    : _clock = clock ?? DateTime.now,
-      super(const ChatViewState()) {
+  ChatViewNotifier(
+    this._source,
+    this.chatId, {
+    DateTime Function()? clock,
+    bool Function()? inFront,
+  }) : _clock = clock ?? DateTime.now,
+       _inFront = inFront ?? _appInFront,
+       super(const ChatViewState()) {
     final source = _source;
     if (source == null) {
       state = state.copyWith(loading: false, error: chatErrorFallback);
@@ -79,8 +94,16 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
     _chatSub = source.watchChat(chatId).listen(_onChat);
     _messagesSub = source.watchMessages(chatId).listen((messages) {
       if (!mounted) return;
-      state = state.copyWith(messages: messages);
+      final typing = state.typing;
+      final typedOne =
+          typing != null &&
+          messages.length > state.messages.length &&
+          messages.last.senderId == typing.userId;
+      state = state.copyWith(messages: messages, clearTyping: typedOne);
+      _reportRead();
     });
+    _typingSub = source.typingIn(chatId).listen(_onTyping);
+    _lifecycle = AppLifecycleListener(onResume: _reportRead);
     unawaited(refresh());
     unawaited(source.catchUp(chatId));
   }
@@ -88,6 +111,24 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
   final ChatSource? _source;
   final String chatId;
   final DateTime Function() _clock;
+  final bool Function() _inFront;
+  StreamSubscription<ChatTyping>? _typingSub;
+  AppLifecycleListener? _lifecycle;
+  Timer? _typingTimer;
+  String _sentTyping = 'idle';
+  DateTime? _sentTypingAt;
+
+  /// "typing…" clears this long after the last signal (AC-21).
+  static const typingTimeout = Duration(seconds: 5);
+
+  /// A phone repeats "typing" at most this often (AC-21).
+  static const typingRepeat = Duration(seconds: 3);
+
+  static bool _appInFront() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
   StreamSubscription<ChatInfo?>? _chatSub;
   StreamSubscription<List<ChatMessage>>? _messagesSub;
   Timer? _closeTimer;
@@ -115,6 +156,65 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
     });
   }
 
+  void _onTyping(ChatTyping typing) {
+    if (!mounted) return;
+    _typingTimer?.cancel();
+    if (typing.isIdle) {
+      state = state.copyWith(clearTyping: true);
+      return;
+    }
+    state = state.copyWith(typing: typing);
+    _typingTimer = Timer(typingTimeout, () {
+      if (mounted) state = state.copyWith(clearTyping: true);
+    });
+  }
+
+  /// Messages on screen in the open chat count as read (AC-20): the newest
+  /// from someone else, while the app is in front.
+  void _reportRead() {
+    final source = _source;
+    if (source == null || !mounted || !_inFront()) return;
+    final viewer = source.viewerId;
+    String? newest;
+    for (final m in state.messages) {
+      final id = m.id;
+      if (id == null || m.senderId == null || m.senderId == viewer) continue;
+      if (newest == null || id.compareTo(newest) > 0) newest = id;
+    }
+    if (newest != null) unawaited(source.markRead(chatId, newest));
+  }
+
+  /// The composer's text changed: tell the others "typing…", at most every
+  /// 3 seconds, and "idle" once it is empty (AC-21).
+  void composing(String text) {
+    final source = _source;
+    if (source == null || !canSend) return;
+    final now = _clock();
+    if (text.trim().isEmpty) {
+      if (_sentTyping != 'idle') _sendTyping('idle', now);
+      return;
+    }
+    final last = _sentTypingAt;
+    if (_sentTyping != 'typing' ||
+        last == null ||
+        now.difference(last) >= typingRepeat) {
+      _sendTyping('typing', now);
+    }
+  }
+
+  void _sendTyping(String typingState, DateTime now) {
+    _sentTyping = typingState;
+    _sentTypingAt = now;
+    _source?.sendTyping(chatId, typingState);
+  }
+
+  /// Mute or unmute this chat's pushes (AC-27). Plain words on failure.
+  Future<String?> setMuted(bool muted) async {
+    final source = _source;
+    if (source == null) return chatErrorFallback;
+    return source.setMuted(chatId, muted);
+  }
+
   /// Read the chat again from the server.
   Future<void> refresh() async {
     final source = _source;
@@ -139,6 +239,7 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
 
   Future<void> sendText(String text) async {
     if (text.trim().isEmpty || !canSend) return;
+    if (_sentTyping != 'idle') _sendTyping('idle', _clock());
     await _source?.sendText(chatId, text);
   }
 
@@ -158,6 +259,10 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
 
   @override
   void dispose() {
+    if (_sentTyping != 'idle') _source?.sendTyping(chatId, 'idle');
+    _typingTimer?.cancel();
+    _lifecycle?.dispose();
+    unawaited(_typingSub?.cancel());
     _closeTimer?.cancel();
     unawaited(_chatSub?.cancel());
     unawaited(_messagesSub?.cancel());

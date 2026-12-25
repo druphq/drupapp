@@ -14,12 +14,16 @@ class ChatBubble extends StatelessWidget {
     super.key,
     required this.message,
     required this.mine,
+    this.ticks = ChatTicks.sent,
     this.onFailedTap,
     this.animate = false,
   });
 
   final ChatMessage message;
   final bool mine;
+
+  /// The ticks on your own message (AC-20).
+  final ChatTicks ticks;
 
   /// Opens Retry or Delete for a refused message.
   final VoidCallback? onFailedTap;
@@ -80,7 +84,7 @@ class ChatBubble extends StatelessWidget {
               ),
               if (mine) ...[
                 const SizedBox(width: 4),
-                _StatusIcon(status: message.status, color: meta),
+                _TickIcon(ticks: ticks, color: meta),
               ],
             ],
           ),
@@ -157,33 +161,39 @@ class ChatBubble extends StatelessWidget {
   }
 }
 
-class _StatusIcon extends StatelessWidget {
-  const _StatusIcon({required this.status, required this.color});
+class _TickIcon extends StatelessWidget {
+  const _TickIcon({required this.ticks, required this.color});
 
-  final ChatMessageStatus status;
+  final ChatTicks ticks;
   final Color color;
 
   @override
-  Widget build(BuildContext context) => switch (status) {
-    ChatMessageStatus.waiting => Icon(
-      Icons.schedule,
-      size: 14,
-      color: color,
-      semanticLabel: 'Sending',
-    ),
-    ChatMessageStatus.sent => Icon(
-      Icons.done,
-      size: 16,
-      color: color,
-      semanticLabel: 'Sent',
-    ),
-    ChatMessageStatus.failed => Icon(
-      Icons.error_outline,
-      size: 14,
-      color: context.colors.error,
-      semanticLabel: 'Not sent',
-    ),
-  };
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    // Blue on the bubble, light enough to read on it in either theme.
+    final read = Color.lerp(
+      colors.info,
+      colors.onAccent,
+      Theme.of(context).brightness == Brightness.dark ? 0.6 : 0.35,
+    )!;
+    final (icon, size, tint, label) = switch (ticks) {
+      ChatTicks.waiting => (Icons.schedule, 14.0, color, 'Sending'),
+      ChatTicks.failed => (Icons.error_outline, 14.0, colors.error, 'Not sent'),
+      ChatTicks.sent => (Icons.done, 16.0, color, 'Sent'),
+      ChatTicks.delivered => (Icons.done_all, 16.0, color, 'Delivered'),
+      ChatTicks.read => (Icons.done_all, 16.0, read, 'Read'),
+    };
+    final tick = Icon(icon, size: size, color: tint, semanticLabel: label);
+    if (prefersLessMotion(context)) return tick;
+    // A changed tick pops in, so "read" is noticed.
+    return AnimatedSwitcher(
+      duration: DurationsConfig.fastest,
+      switchInCurve: Curves.easeOutBack,
+      transitionBuilder: (child, animation) =>
+          ScaleTransition(scale: animation, child: child),
+      child: KeyedSubtree(key: ValueKey(ticks), child: tick),
+    );
+  }
 }
 
 /// A system notice, centred in small text (AC-32).

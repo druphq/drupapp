@@ -98,6 +98,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
+  /// Mute or Unmute from the menu (AC-27), saying so either way.
+  Future<void> _setMuted(bool muted) async {
+    final error = await ref
+        .read(chatViewProvider(widget.chatId).notifier)
+        .setMuted(muted);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            error ??
+                (muted
+                    ? 'Chat muted. You won’t get notifications from it.'
+                    : 'Chat unmuted.'),
+          ),
+        ),
+      );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
@@ -128,6 +148,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 : _MessageList(
                     controller: _scroll,
                     messages: state.messages,
+                    chat: chat,
                     viewerId: viewerId,
                     initialKeys: _initialKeys ?? const {},
                     loadingOlder: state.loadingOlder,
@@ -135,7 +156,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ),
           ),
           if (notifier.canSend)
-            ChatComposer(onSend: notifier.sendText)
+            ChatComposer(
+              onSend: notifier.sendText,
+              onChanged: notifier.composing,
+            )
           else
             ChatClosedBar(text: chatClosedText(chat.expiresAt, DateTime.now())),
         ],
@@ -147,7 +171,44 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       appBar: AppBar(
         backgroundColor: colors.surface,
         titleSpacing: 0,
-        title: _ChatTitle(member: other, fallback: chat?.title),
+        title: _ChatTitle(
+          member: other,
+          fallback: chat?.title,
+          typing: state.typing,
+          isGroup: chat?.kind == 'group',
+        ),
+        actions: [
+          if (chat != null)
+            PopupMenuButton<bool>(
+              tooltip: 'More',
+              iconSize: 24,
+              padding: const EdgeInsets.all(12),
+              onSelected: _setMuted,
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  value: !chat.muted,
+                  height: 48,
+                  child: Row(
+                    children: [
+                      Icon(
+                        chat.muted
+                            ? Icons.notifications_active_outlined
+                            : Icons.notifications_off_outlined,
+                        color: colors.textPrimary,
+                      ),
+                      const SizedBox(width: 12),
+                      Text(
+                        chat.muted ? 'Unmute' : 'Mute',
+                        style: TextStyles.t2.copyWith(
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+        ],
       ),
       body: body,
     );
@@ -155,10 +216,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 }
 
 class _ChatTitle extends StatelessWidget {
-  const _ChatTitle({required this.member, required this.fallback});
+  const _ChatTitle({
+    required this.member,
+    required this.fallback,
+    this.typing,
+    this.isGroup = false,
+  });
 
   final ChatMember? member;
   final String? fallback;
+  final ChatTyping? typing;
+  final bool isGroup;
+
+  /// "typing…" or "recording audio…", with the name in a group (AC-21).
+  String? get _typingLine {
+    final t = typing;
+    if (t == null || t.isIdle) return null;
+    final what = t.state == 'recording' ? 'recording audio…' : 'typing…';
+    final name = t.firstName;
+    return isGroup && name != null ? '$name is $what' : what;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -189,12 +266,14 @@ class _ChatTitle extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyles.t2.copyWith(color: colors.textPrimary),
               ),
-              if (member != null)
+              if (_typingLine != null || member != null)
                 Text(
-                  member!.roleLabel,
+                  _typingLine ?? member!.roleLabel,
                   style: TextStyles.t3.copyWith(
                     fontWeight: FontWeight.w400,
-                    color: colors.textSecondary,
+                    color: _typingLine != null
+                        ? colors.accent
+                        : colors.textSecondary,
                   ),
                 ),
             ],
@@ -211,6 +290,7 @@ class _MessageList extends StatelessWidget {
   const _MessageList({
     required this.controller,
     required this.messages,
+    required this.chat,
     required this.viewerId,
     required this.initialKeys,
     required this.loadingOlder,
@@ -219,6 +299,7 @@ class _MessageList extends StatelessWidget {
 
   final ScrollController controller;
   final List<ChatMessage> messages;
+  final ChatInfo chat;
   final String viewerId;
   final Set<String> initialKeys;
   final bool loadingOlder;
@@ -245,6 +326,7 @@ class _MessageList extends StatelessWidget {
                 key: ValueKey(message.key),
                 message: message,
                 mine: message.isMine(viewerId),
+                ticks: ticksFor(message, chat, viewerId),
                 animate: !initialKeys.contains(message.key),
                 onFailedTap: () => onFailedTap(message),
               ),

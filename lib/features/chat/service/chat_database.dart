@@ -144,6 +144,13 @@ class ChatDatabase extends _$ChatDatabase {
         );
       });
 
+  /// Whether the phone has message [id].
+  Future<bool> hasMessage(String id) async =>
+      await (select(
+        messageRows,
+      )..where((m) => m.id.equals(id))).getSingleOrNull() !=
+      null;
+
   /// The oldest saved message id in a chat, for loading earlier messages.
   Future<String?> oldestMessageId(String chatId) async {
     final row =

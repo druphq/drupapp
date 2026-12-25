@@ -117,6 +117,45 @@ class ChatRepository {
     }
   }
 
+  /// This phone has every message up to [upTo] (AC-20). Best effort: a
+  /// failure is only logged, and the next report carries it.
+  Future<bool> markDelivered(String chatId, String upTo) =>
+      _position(ApiRoutes.chatDelivered(chatId), upTo);
+
+  /// The person has seen every message up to [upTo] (AC-20).
+  Future<bool> markRead(String chatId, String upTo) =>
+      _position(ApiRoutes.chatRead(chatId), upTo);
+
+  Future<bool> _position(String path, String upTo) async {
+    try {
+      final response = await _apiService.post<Map<String, dynamic>>(
+        path,
+        data: {'upTo': upTo},
+      );
+      return response.success;
+    } catch (e) {
+      debugPrint('ChatRepository: position: $e');
+      return false;
+    }
+  }
+
+  /// Mute or unmute this chat's pushes (AC-27). Failure comes back as plain
+  /// words in [ApiResponse.message].
+  Future<ApiResponse<bool>> setMuted(String chatId, bool muted) async {
+    try {
+      final response = await _apiService.put<Map<String, dynamic>>(
+        ApiRoutes.chatMute(chatId),
+        data: {'muted': muted},
+      );
+      final data = _data(response);
+      if (data == null) return _failure(response);
+      return ApiResponse.success(data: data['muted'] == true);
+    } catch (e) {
+      debugPrint('ChatRepository: mute: $e');
+      return ApiResponse.failure(message: chatErrorFallback);
+    }
+  }
+
   Future<ApiResponse<ChatInfo>> _chat(
     Future<ApiResponse<Map<String, dynamic>>> request,
   ) async {
