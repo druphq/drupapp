@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../ads/provider/ads_notifier.dart';
 import '../../../di/providers.dart';
+import '../../auth/provider/auth_notifier.dart';
 import '../../../network/api_exceptions.dart' show plainErrorMessage;
 import '../model/ride_kind.dart';
 import '../../../network/socket_models.dart';
@@ -331,6 +332,16 @@ class DriverNotifier extends StateNotifier<DriverState> {
         );
         // The new token sees the other mode's ads (spec 0010, AC-10).
         ref.read(adsProvider.notifier).onModeSwitched(data.user.activeRole);
+        // Screens that read the mode from the signed in person, such as the
+        // Chats screen's wording (drupapp spec 0012, AC-28), follow the
+        // switch. Only the mode is copied: the switch answer carries part of
+        // the person, so replacing them would drop saved places and settings.
+        final me = ref.read(currentUserProvider);
+        if (me != null) {
+          ref
+              .read(authNotifierProvider.notifier)
+              .updateUser(me.copyWith(activeRole: data.user.activeRole ?? role));
+        }
         return true;
       }
 
