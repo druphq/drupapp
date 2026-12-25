@@ -170,18 +170,12 @@ class _TickIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    // Blue on the bubble, light enough to read on it in either theme.
-    final read = Color.lerp(
-      colors.info,
-      colors.onAccent,
-      Theme.of(context).brightness == Brightness.dark ? 0.6 : 0.35,
-    )!;
     final (icon, size, tint, label) = switch (ticks) {
       ChatTicks.waiting => (Icons.schedule, 14.0, color, 'Sending'),
       ChatTicks.failed => (Icons.error_outline, 14.0, colors.error, 'Not sent'),
       ChatTicks.sent => (Icons.done, 16.0, color, 'Sent'),
       ChatTicks.delivered => (Icons.done_all, 16.0, color, 'Delivered'),
-      ChatTicks.read => (Icons.done_all, 16.0, read, 'Read'),
+      ChatTicks.read => (Icons.done_all, 16.0, colors.readTick, 'Read'),
     };
     final tick = Icon(icon, size: size, color: tint, semanticLabel: label);
     if (prefersLessMotion(context)) return tick;

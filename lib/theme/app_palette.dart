@@ -37,6 +37,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     required this.warningSoft,
     required this.info,
     required this.infoText,
+    required this.readTick,
     required this.shadow,
     required this.scrim,
   });
@@ -109,6 +110,10 @@ class AppPalette extends ThemeExtension<AppPalette> {
   final Color info;
   final Color infoText;
 
+  /// Two blue ticks on your own chat bubble, on [accent]: clearly apart from
+  /// the grey delivered ticks in both themes (drupapp spec 0012, AC-20).
+  final Color readTick;
+
   final Color shadow;
 
   /// Dim behind sheets and dialogs.
@@ -141,6 +146,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     warningSoft: Color(0xFFFFF3E0),
     info: Color(0xFF2196F3),
     infoText: Color(0xFF1565C0),
+    readTick: Color(0xFF7CC4FF),
     shadow: Color(0x1A000000),
     scrim: Color(0x73000000),
   );
@@ -172,6 +178,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     warningSoft: Color(0xFF2E2108),
     info: Color(0xFF90CAF9),
     infoText: Color(0xFF90CAF9),
+    readTick: Color(0xFF0B4FD6),
     shadow: Color(0x66000000),
     scrim: Color(0x99000000),
   );
@@ -204,6 +211,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
     Color? warningSoft,
     Color? info,
     Color? infoText,
+    Color? readTick,
     Color? shadow,
     Color? scrim,
   }) {
@@ -234,6 +242,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       warningSoft: warningSoft ?? this.warningSoft,
       info: info ?? this.info,
       infoText: infoText ?? this.infoText,
+      readTick: readTick ?? this.readTick,
       shadow: shadow ?? this.shadow,
       scrim: scrim ?? this.scrim,
     );
@@ -272,6 +281,7 @@ class AppPalette extends ThemeExtension<AppPalette> {
       warningSoft: l(warningSoft, other.warningSoft),
       info: l(info, other.info),
       infoText: l(infoText, other.infoText),
+      readTick: l(readTick, other.readTick),
       shadow: l(shadow, other.shadow),
       scrim: l(scrim, other.scrim),
     );
