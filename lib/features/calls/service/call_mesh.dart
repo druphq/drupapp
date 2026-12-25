@@ -46,6 +46,9 @@ abstract class CallMesh {
   /// Whenever one connection's state changes.
   void Function(String peerId, CallLinkState state)? onLinkState;
 
+  /// One connection's running totals, for "Weak connection" (AC-15).
+  Future<CallStatsSample?> readStats(String peerId);
+
   Future<void> setMicrophoneEnabled(bool enabled);
   Future<List<AudioRoute>> audioRoutes();
   Future<void> selectRoute(String routeId);
@@ -132,6 +135,10 @@ class WebRtcCallMesh implements CallMesh {
     String peerId,
     Map<String, dynamic> candidate,
   ) => _link(peerId).addRemoteCandidate(candidate);
+
+  @override
+  Future<CallStatsSample?> readStats(String peerId) async =>
+      _links[peerId]?.readStats();
 
   @override
   Future<void> setMicrophoneEnabled(bool enabled) => _audio.setEnabled(enabled);

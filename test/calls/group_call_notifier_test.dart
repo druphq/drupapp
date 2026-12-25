@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/model/group_call.dart';
+import 'package:drup/features/calls/provider/call_notifier.dart'
+    show MemoryLiveCallStore;
 import 'package:drup/features/calls/provider/group_call_notifier.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/service/call_media.dart';
@@ -45,6 +47,9 @@ void main() {
   late _FakeMesh mesh;
   late _Ringer ringer;
   late List<bool> ringback;
+  late StreamController<bool> socket;
+  late MemoryLiveCallStore liveStore;
+  late List<bool> live;
 
   const group = RideGroup(
     id: 'host-ride',
@@ -63,6 +68,9 @@ void main() {
     myUserId: () => me,
     ringer: ringer,
     ringback: ringback.add,
+    connectionChanges: socket.stream,
+    liveStore: liveStore,
+    onLiveChanged: live.add,
     readyResendAfter: const Duration(seconds: 5),
     endedHold: const Duration(milliseconds: 1500),
   );
@@ -132,9 +140,15 @@ void main() {
     mesh = _FakeMesh();
     ringer = _Ringer();
     ringback = [];
+    socket = StreamController<bool>.broadcast();
+    liveStore = MemoryLiveCallStore();
+    live = [];
   });
 
-  tearDown(() => events.close());
+  tearDown(() {
+    events.close();
+    socket.close();
+  });
 
   test(
     'Call group shows a Calling… tile per other rider before the server answers (AC-5)',
@@ -516,6 +530,241 @@ void main() {
     expect(repo.declined, ['call-9']);
     notifier.dispose();
   });
+
+  // ── Slice 3 ──
+
+  /// The starter in a call with Ada, whose connection [connected] or not.
+  Future<GroupCallNotifier> inCallWithAda({bool connected = true}) async {
+    final notifier = build();
+    repo.startReply = Future.value(
+      ApiResponse.success(data: session(inCall: [me])),
+    );
+    await notifier.start(rideId: 'my-ride', group: group);
+    update([me, ada], {me: 'joined', ada: 'joined', chi: 'ringing'});
+    signal(ada, 'ready');
+    await pumpEventQueue();
+    if (connected) mesh.onLinkState?.call(ada, CallLinkState.connected);
+    return notifier;
+  }
+
+  test(
+    'going live remembers the call, keeps the call task on and shows the ongoing notification (AC-16)',
+    () async {
+      final notifier = await inCallWithAda();
+      expect(await liveStore.read(), 'call-1');
+      expect(live, [true]);
+      expect(ringer.ongoing.single.$1, 'call-1');
+      expect(ringer.ongoing.single.$2, startsWith('Shared ride call · '));
+
+      await notifier.hangUp();
+      expect(await liveStore.read(), isNull);
+      expect(live, [true, false]);
+      notifier.dispose();
+    },
+  );
+
+  test(
+    'Mute tells everyone, a Muted tile follows their signal, and a new connection hears our state (AC-12)',
+    () async {
+      final notifier = await inCallWithAda(connected: false);
+      sent.clear();
+
+      await notifier.toggleMute();
+      expect(mesh.micEnabled, isFalse);
+      final mute = signals('mute').single;
+      expect(mute.containsKey('to'), isFalse);
+      expect(mute['payload'], {'muted': true});
+
+      sent.clear();
+      mesh.onLinkState?.call(ada, CallLinkState.connected);
+      expect(signals('mute').single['to'], ada);
+      expect(signals('mute').single['payload'], {'muted': true});
+
+      signal(ada, 'mute', {'muted': true});
+      await pumpEventQueue();
+      expect(notifier.state.tiles.first.statusText, 'Muted');
+      notifier.dispose();
+    },
+  );
+
+  test(
+    "a connection not up in 15 s reads Can't connect, and the offerer tries one ICE restart (AC-15)",
+    () {
+      fakeAsync((async) {
+        final notifier = build();
+        repo.startReply = Future.value(
+          ApiResponse.success(data: session(inCall: [me])),
+        );
+        notifier.start(rideId: 'my-ride', group: group);
+        async.flushMicrotasks();
+        update([me, ada, chi], {me: 'joined', ada: 'joined', chi: 'joined'});
+        signal(ada, 'ready');
+        signal(chi, 'ready');
+        async.flushMicrotasks();
+        // Chi's connection comes up; Ada's never does
+        mesh.onLinkState?.call(chi, CallLinkState.connected);
+        sent.clear();
+
+        async.elapse(const Duration(seconds: 15));
+
+        expect(notifier.state.tiles.first.statusText, "Can't connect");
+        final restart = signals('offer').single;
+        expect(restart['to'], ada);
+        expect((restart['payload'] as Map)['restart'], isTrue);
+        // Still in the call with Chi
+        expect(notifier.state.phase, GroupCallPhase.inCall);
+        notifier.dispose();
+      });
+    },
+  );
+
+  test(
+    'a dropped connection reads Reconnecting…, the answering side asks for a restart, kept on one connection (AC-15)',
+    () async {
+      final notifier = build();
+      repo.startReply = Future.value(
+        ApiResponse.success(
+          data: session(inCall: [ada, me], joined: true, status: 'active'),
+        ),
+      );
+      await notifier.start(rideId: 'my-ride', group: group);
+      signal(ada, 'offer', {'type': 'offer'});
+      await pumpEventQueue();
+      mesh.onLinkState?.call(ada, CallLinkState.connected);
+      sent.clear();
+
+      mesh.onLinkState?.call(ada, CallLinkState.disconnected);
+      expect(notifier.state.tiles.first.statusText, 'Reconnecting…');
+      expect(signals('restart').single['to'], ada);
+
+      signal(ada, 'offer', {'type': 'offer', 'restart': true});
+      await pumpEventQueue();
+      expect(mesh.connected, [ada]); // the same connection, repaired
+      expect(signals('answer').single['to'], ada);
+      notifier.dispose();
+    },
+  );
+
+  test(
+    "with no connection at all for 15 s this phone leaves: We couldn't connect the call (AC-15)",
+    () {
+      fakeAsync((async) {
+        final notifier = build();
+        repo.startReply = Future.value(
+          ApiResponse.success(
+            data: session(inCall: [ada, me], joined: true, status: 'active'),
+          ),
+        );
+        notifier.start(rideId: 'my-ride', group: group);
+        async.flushMicrotasks();
+
+        async.elapse(const Duration(seconds: 15));
+        async.flushMicrotasks();
+
+        expect(repo.endReasons, ['failed']);
+        expect(notifier.state.endedText, "We couldn't connect the call.");
+        expect(notifier.state.canCallAgain, isTrue);
+        notifier.dispose();
+      });
+    },
+  );
+
+  test(
+    'losing every connection for 15 s after talking is Call dropped (AC-15)',
+    () {
+      fakeAsync((async) {
+        final notifier = build();
+        repo.startReply = Future.value(
+          ApiResponse.success(data: session(inCall: [me])),
+        );
+        notifier.start(rideId: 'my-ride', group: group);
+        async.flushMicrotasks();
+        update([me, ada], {me: 'joined', ada: 'joined', chi: 'ringing'});
+        signal(ada, 'ready');
+        async.flushMicrotasks();
+        mesh.onLinkState?.call(ada, CallLinkState.connected);
+        mesh.onLinkState?.call(ada, CallLinkState.failed);
+
+        async.elapse(const Duration(seconds: 15));
+        async.flushMicrotasks();
+
+        expect(repo.endReasons, ['dropped']);
+        expect(notifier.state.endedText, 'Call dropped.');
+        notifier.dispose();
+      });
+    },
+  );
+
+  test('two bad readings show Weak connection on that tile (AC-15)', () {
+    fakeAsync((async) {
+      final notifier = build();
+      repo.startReply = Future.value(
+        ApiResponse.success(data: session(inCall: [me])),
+      );
+      notifier.start(rideId: 'my-ride', group: group);
+      async.flushMicrotasks();
+      update([me, ada], {me: 'joined', ada: 'joined', chi: 'ringing'});
+      signal(ada, 'ready');
+      async.flushMicrotasks();
+      mesh.onLinkState?.call(ada, CallLinkState.connected);
+
+      var lost = 0;
+      var received = 0;
+      for (var i = 0; i < 3; i++) {
+        lost += 20;
+        received += 80;
+        mesh.stats[ada] = CallStatsSample(
+          packetsLost: lost,
+          packetsReceived: received,
+          roundTripSeconds: 0.1,
+        );
+        async.elapse(const Duration(seconds: 2));
+        async.flushMicrotasks();
+      }
+      expect(notifier.state.tiles.first.statusText, 'Weak connection');
+      notifier.dispose();
+    });
+  });
+
+  test(
+    'the socket coming back after the server took us out rejoins with a new ready (AC-16)',
+    () async {
+      final notifier = await inCallWithAda();
+      repo.groupCallReply = session(inCall: [ada, chi], status: 'active');
+      repo.acceptReply = session(
+        inCall: [ada, chi, me],
+        joined: true,
+        status: 'active',
+      );
+      sent.clear();
+
+      socket.add(false);
+      socket.add(true);
+      await pumpEventQueue();
+
+      expect(repo.accepted, ['call-1']);
+      expect(mesh.disconnected, [ada]);
+      expect(signals('ready').first.containsKey('to'), isFalse);
+      expect(notifier.state.phase, GroupCallPhase.inCall);
+      notifier.dispose();
+    },
+  );
+
+  test(
+    'the launch after a swipe away leaves the call as dropped (AC-16)',
+    () async {
+      final notifier = build();
+      await liveStore.save('call-1');
+
+      expect(await notifier.recoverOnLaunch(), isTrue);
+
+      expect(repo.ended, ['call-1']);
+      expect(repo.endReasons, ['dropped']);
+      expect(await liveStore.read(), isNull);
+      expect(notifier.state.isIdle, isTrue);
+      notifier.dispose();
+    },
+  );
 }
 
 class _FakeRepo implements CallsRepository {
@@ -524,6 +773,9 @@ class _FakeRepo implements CallsRepository {
   String? joinedCallId;
   GroupCallSession? groupCallReply;
   final ended = <String>[];
+  final endReasons = <String>[];
+  final accepted = <String>[];
+  GroupCallSession? acceptReply;
   final reached = <String>[];
   final declined = <String>[];
 
@@ -558,7 +810,17 @@ class _FakeRepo implements CallsRepository {
     String reason = 'hangup',
   }) async {
     ended.add(callId);
+    endReasons.add(reason);
     return ApiResponse.failure(message: '');
+  }
+
+  @override
+  Future<ApiResponse<GroupCallSession>> acceptGroup(String callId) async {
+    accepted.add(callId);
+    final reply = acceptReply;
+    return reply == null
+        ? ApiResponse.failure(message: 'That call has ended.')
+        : ApiResponse.success(data: reply);
   }
 
   @override
@@ -625,8 +887,16 @@ class _FakeMesh implements CallMesh {
     candidates.add((peerId, candidate['candidate'] as String));
   }
 
+  final stats = <String, CallStatsSample?>{};
+  bool? micEnabled;
+
   @override
-  Future<void> setMicrophoneEnabled(bool enabled) async {}
+  Future<CallStatsSample?> readStats(String peerId) async => stats[peerId];
+
+  @override
+  Future<void> setMicrophoneEnabled(bool enabled) async {
+    micEnabled = enabled;
+  }
 
   @override
   Future<List<AudioRoute>> audioRoutes() async => const [];
@@ -667,8 +937,12 @@ class _Ringer implements CallRinger {
     return _showing.remove(callId);
   }
 
+  final ongoing = <(String, String)>[];
+
   @override
-  Future<void> showOngoing(String callId, CallPeer peer) async {}
+  Future<void> showOngoing(String callId, CallPeer peer) async {
+    ongoing.add((callId, peer.displayName));
+  }
 
   @override
   Future<String?> acceptedCallId() async => accepted;

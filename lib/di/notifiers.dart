@@ -74,6 +74,11 @@ final groupCallNotifierProvider =
         meshFactory: WebRtcCallMesh.new,
         ringer: ref.watch(callRingerProvider),
         ringback: setRingbackOnAndroid,
+        // Slice 3: rejoin after the socket comes back, the launch cleanup
+        // after a swipe away, and Android's call task (AC-16).
+        connectionChanges: socket.onConnectionChange,
+        liveStore: PrefsLiveCallStore(key: 'live_group_call_id'),
+        onLiveChanged: setCallLiveOnAndroid,
         // The app knows who it is from the trip's group, else the profile.
         myUserId: () {
           final group = ref.read(rideNotifierProvider).bookedRide?.group;

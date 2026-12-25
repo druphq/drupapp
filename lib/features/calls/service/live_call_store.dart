@@ -9,7 +9,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// Keeps the id of the call this phone is in, so the next launch can end a
 /// call the app was swiped away from (spec 0009, AC-19).
 class PrefsLiveCallStore implements LiveCallStore {
-  static const _key = 'live_call_id';
+  /// [key] keeps a group call's id apart from a one to one call's (drupapp
+  /// spec 0010).
+  PrefsLiveCallStore({String key = 'live_call_id'}) : _key = key;
+
+  final String _key;
 
   @override
   Future<String?> read() async {
