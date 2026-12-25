@@ -5,6 +5,8 @@ import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/calls/model/group_call.dart';
 import 'package:drup/features/calls/provider/group_call_notifier.dart';
 import 'package:drup/features/calls/service/microphone_permission.dart';
+import 'package:drup/features/calls/ui/call_screen.dart'
+    show audioRouteIcon, showAudioRouteSheet;
 import 'package:drup/features/calls/ui/widgets/call_round_button.dart';
 import 'package:drup/features/calls/ui/widgets/group_rider_avatar.dart';
 import 'package:drup/theme/app_style.dart';
@@ -92,6 +94,11 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
     return PopScope(
       // A live call is left with the red button, never by swiping back.
       canPop: ended || state.isIdle,
+      // Back on the ended screen leaves it for good, so the opener never
+      // brings it back (an ended start has no call id to remember).
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && ended) Future.microtask(notifier.dismiss);
+      },
       child: Scaffold(
         backgroundColor: colors.background,
         body: SafeArea(
@@ -143,6 +150,13 @@ class _GroupCallScreenState extends ConsumerState<GroupCallScreen> {
                     state: state,
                     onMute: notifier.toggleMute,
                     onSpeaker: notifier.toggleSpeaker,
+                    onAudioOutput: () => showAudioRouteSheet(
+                      context,
+                      routes: notifier.audioRoutes,
+                      current: (ref) =>
+                          ref.watch(groupCallNotifierProvider).audioRoute,
+                      select: notifier.selectAudioRoute,
+                    ),
                     onHangUp: notifier.hangUp,
                     onClose: notifier.dismiss,
                     onCallAgain: () => _callAgain(state),
@@ -258,6 +272,7 @@ class _Controls extends StatelessWidget {
     required this.state,
     required this.onMute,
     required this.onSpeaker,
+    required this.onAudioOutput,
     required this.onHangUp,
     required this.onClose,
     required this.onCallAgain,
@@ -266,6 +281,7 @@ class _Controls extends StatelessWidget {
   final GroupCallState state;
   final VoidCallback onMute;
   final VoidCallback onSpeaker;
+  final VoidCallback onAudioOutput;
   final VoidCallback onHangUp;
   final VoidCallback onClose;
   final VoidCallback onCallAgain;
@@ -328,19 +344,31 @@ class _Controls extends StatelessWidget {
                   selected: state.muted,
                   onPressed: onMute,
                 ),
-                CallRoundButton(
-                  icon: Icons.volume_up,
-                  label: 'Speaker',
-                  color: state.onSpeaker
-                      ? colors.textPrimary
-                      : colors.surfaceMuted,
-                  iconColor: state.onSpeaker
-                      ? colors.background
-                      : colors.textPrimary,
-                  size: 60,
-                  selected: state.onSpeaker,
-                  onPressed: onSpeaker,
-                ),
+                // With a car or headset connected: the list. Without one:
+                // a one tap Speaker switch, lit while on (spec 0009, AC-15).
+                if (state.bluetoothAudio)
+                  CallRoundButton(
+                    icon: audioRouteIcon(state.audioRoute),
+                    label: 'Audio',
+                    color: colors.surfaceMuted,
+                    iconColor: colors.textPrimary,
+                    size: 60,
+                    onPressed: onAudioOutput,
+                  )
+                else
+                  CallRoundButton(
+                    icon: Icons.volume_up,
+                    label: 'Speaker',
+                    color: state.onSpeaker
+                        ? colors.textPrimary
+                        : colors.surfaceMuted,
+                    iconColor: state.onSpeaker
+                        ? colors.background
+                        : colors.textPrimary,
+                    size: 60,
+                    selected: state.onSpeaker,
+                    onPressed: onSpeaker,
+                  ),
               ],
             ),
             const Gap(28),

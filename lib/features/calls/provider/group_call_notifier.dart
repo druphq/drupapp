@@ -129,6 +129,8 @@ class GroupCallState extends Equatable {
     this.answering = false,
     this.muted = false,
     this.onSpeaker = false,
+    this.audioRoute,
+    this.bluetoothAudio = false,
     this.endedText,
     this.canCallAgain = false,
   });
@@ -153,6 +155,17 @@ class GroupCallState extends Equatable {
   final bool answering;
   final bool muted;
   final bool onSpeaker;
+
+  /// Where the call plays: `earpiece`, `speaker`, `bluetooth` or a headset.
+  final String? audioRoute;
+
+  /// A car kit or headset is connected: Audio opens the list instead of the
+  /// one tap Speaker switch (spec 0009, AC-15).
+  final bool bluetoothAudio;
+
+  /// Sound on the earpiece while the call is up: the screen goes dark near
+  /// the face (spec 0009, AC-15).
+  bool get atEar => isLive && (audioRoute == null || audioRoute == 'earpiece');
 
   /// What the ended screen says: "Call ended · 01:05", or a plain error.
   final String? endedText;
@@ -183,6 +196,8 @@ class GroupCallState extends Equatable {
     bool? answering,
     bool? muted,
     bool? onSpeaker,
+    String? audioRoute,
+    bool? bluetoothAudio,
     String? endedText,
     bool? canCallAgain,
   }) => GroupCallState(
@@ -195,6 +210,8 @@ class GroupCallState extends Equatable {
     answering: answering ?? this.answering,
     muted: muted ?? this.muted,
     onSpeaker: onSpeaker ?? this.onSpeaker,
+    audioRoute: audioRoute ?? this.audioRoute,
+    bluetoothAudio: bluetoothAudio ?? this.bluetoothAudio,
     endedText: endedText ?? this.endedText,
     canCallAgain: canCallAgain ?? this.canCallAgain,
   );
@@ -210,6 +227,8 @@ class GroupCallState extends Equatable {
     answering,
     muted,
     onSpeaker,
+    audioRoute,
+    bluetoothAudio,
     endedText,
     canCallAgain,
   ];
@@ -242,6 +261,9 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
     Stream<bool> connectionChanges = const Stream.empty(),
     LiveCallStore? liveStore,
     void Function(bool live)? onLiveChanged,
+    Future<bool> Function()? bluetoothAudio,
+    Future<void> Function(String callId, String routeId)? callSystemRoute,
+    void Function(bool on)? screenOffNearEar,
     this.readyResendAfter = const Duration(seconds: 5),
     this.connectTimeout = const Duration(seconds: 15),
     this.statsEvery = const Duration(seconds: 2),
@@ -253,6 +275,8 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
        _ringer = ringer,
        _liveStore = liveStore ?? MemoryLiveCallStore(),
        _onLiveChanged = onLiveChanged,
+       _bluetoothAudio = bluetoothAudio,
+       _callSystemRoute = callSystemRoute,
        super(const GroupCallState()) {
     _events = events.listen(_onEvent);
     _ringEvents = ringer.events.listen(_onRingEvent);
@@ -271,10 +295,17 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
         _ringbackOn = on;
         ringback?.call(on);
       }
+      if (next.atEar != _atEar) {
+        _atEar = next.atEar;
+        screenOffNearEar?.call(_atEar);
+      }
     }, fireImmediately: false);
   }
 
   bool _ringbackOn = false;
+  bool _atEar = false;
+  final Future<bool> Function()? _bluetoothAudio;
+  final Future<void> Function(String callId, String routeId)? _callSystemRoute;
 
   final CallsRepository _repository;
   final void Function(String event, Map<String, dynamic> data) _emit;
@@ -572,12 +603,33 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
     _signal('mute', {'muted': muted});
   }
 
-  Future<void> toggleSpeaker() async {
+  Future<void> toggleSpeaker() =>
+      selectAudioRoute(state.onSpeaker ? 'earpiece' : 'speaker');
+
+  /// Where the call can play now, for the Audio list.
+  Future<List<AudioRoute>> audioRoutes() async =>
+      await _mesh?.audioRoutes() ?? const [];
+
+  /// Play the call on [routeId] (spec 0009, AC-15).
+  Future<void> selectAudioRoute(String routeId) async {
     final mesh = _mesh;
     if (mesh == null) return;
-    final on = !state.onSpeaker;
-    state = state.copyWith(onSpeaker: on);
-    await mesh.selectRoute(on ? 'speaker' : 'earpiece');
+    await mesh.selectRoute(routeId);
+    // Android's call system owns the route of the call it hosts; without
+    // this the speaker switch is ignored on a real phone.
+    final callId = state.callId;
+    if (callId != null) await _callSystemRoute?.call(callId, routeId);
+    if (!mounted) return;
+    final route = mesh.currentRoute ?? routeId;
+    state = state.copyWith(audioRoute: route, onSpeaker: route == 'speaker');
+  }
+
+  /// Check again whether a car kit or headset is connected (AC-15).
+  Future<void> refreshBluetoothAudio() async {
+    final connected = await _bluetoothAudio?.call() ?? false;
+    if (mounted && connected != state.bluetoothAudio) {
+      state = state.copyWith(bluetoothAudio: connected);
+    }
   }
 
   // ── Entering the call ───────────────────────────────────────
@@ -614,6 +666,11 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
       return;
     }
     if (!mounted || state.callId != callId) return;
+    state = state.copyWith(
+      audioRoute: mesh.currentRoute,
+      onSpeaker: mesh.currentRoute == 'speaker',
+    );
+    unawaited(refreshBluetoothAudio());
     _goLive(callId);
     _statsTimer?.cancel();
     _statsTimer = Timer.periodic(statsEvery, (_) => _readQuality());
@@ -674,13 +731,23 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
 
   /// Tiles for everyone but this rider, keeping each connection's state.
   void _applyMembers(List<GroupCallMember> members, List<String> inCall) {
-    final links = {for (final t in state.tiles) t.member.userId: t.link};
+    final old = {for (final t in state.tiles) t.member.userId: t};
     state = state.copyWith(
       tiles: [
         for (final m in members)
-          if (m.userId != _me) GroupCallTile(member: m, link: links[m.userId]),
+          if (m.userId != _me)
+            old[m.userId]?.copyWith(member: m) ?? GroupCallTile(member: m),
       ],
     );
+  }
+
+  /// A rider who became a member after the call started appeared: read the
+  /// call for their name and photo, so they get a tile too.
+  Future<void> _refreshMembers(String callId) async {
+    final session = await _repository.groupCall(callId);
+    if (!mounted || session == null || state.callId != callId) return;
+    if (!state.isLive) return;
+    _applyMembers(session.members, session.inCall);
   }
 
   // ── Socket events ───────────────────────────────────────────
@@ -751,6 +818,13 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
     }
     if (!state.isLive) return;
 
+    final known = {for (final t in state.tiles) t.member.userId};
+    final callId = state.callId;
+    if (callId != null &&
+        update.states.keys.any((id) => id != _me && !known.contains(id))) {
+      unawaited(_refreshMembers(callId));
+    }
+
     final members = [
       for (final tile in state.tiles)
         tile.member.withState(
@@ -770,6 +844,16 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
       }
     }
     final old = {for (final t in state.tiles) t.member.userId: t};
+    // Someone who just joined gets a 15 second connect clock from the join
+    // itself, not only from their `ready` (AC-8).
+    if (state.phase == GroupCallPhase.inCall ||
+        state.phase == GroupCallPhase.calling) {
+      for (final id in update.inCall) {
+        if (id != _me && !_inCall.contains(id) && !_clocks.containsKey(id)) {
+          _startClock(id);
+        }
+      }
+    }
     _inCall = update.inCall;
     for (final t in state.tiles) {
       if (!update.inCall.contains(t.member.userId)) {

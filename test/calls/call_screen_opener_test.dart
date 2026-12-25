@@ -1,4 +1,5 @@
 import 'package:drup/features/calls/provider/call_notifier.dart';
+import 'package:drup/features/calls/provider/group_call_notifier.dart';
 import 'package:drup/features/calls/ui/call_screen_opener.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:flutter/material.dart';
@@ -113,5 +114,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Driver home'), findsOneWidget, reason: '$state');
     }
+  });
+
+  testWidgets('a group ring answered on the splash opens the group call '
+      'screen once the splash moves on (drupapp spec 0010)', (tester) async {
+    var group = const GroupCallState();
+    final groupRouter = GoRouter(
+      initialLocation: AppRoutes.splashRoute,
+      routes: [
+        GoRoute(
+          path: AppRoutes.splashRoute,
+          builder: (_, _) => const Text('Splash'),
+        ),
+        GoRoute(path: home, builder: (_, _) => const Text('Rider home')),
+        GoRoute(
+          path: AppRoutes.groupCallRoute,
+          builder: (_, _) => const Text('Group call screen'),
+        ),
+      ],
+    );
+    final groupOpener = CallScreenOpener.group(groupRouter, () => group);
+    addTearDown(groupOpener.dispose);
+    await tester.pumpWidget(MaterialApp.router(routerConfig: groupRouter));
+
+    group = const GroupCallState(
+      phase: GroupCallPhase.incoming,
+      callId: 'call-1',
+      answering: true,
+    );
+    groupOpener.check();
+    await tester.pumpAndSettle();
+    expect(find.text('Splash'), findsOneWidget);
+
+    groupRouter.go(home);
+    await tester.pumpAndSettle();
+    expect(find.text('Group call screen'), findsOneWidget);
+
+    // Left with Back once over: idle, so it never comes back.
+    group = const GroupCallState();
+    groupRouter.pop();
+    await tester.pumpAndSettle();
+    groupOpener.check();
+    await tester.pumpAndSettle();
+    expect(find.text('Rider home'), findsOneWidget);
   });
 }

@@ -79,6 +79,10 @@ final groupCallNotifierProvider =
         connectionChanges: socket.onConnectionChange,
         liveStore: PrefsLiveCallStore(key: 'live_group_call_id'),
         onLiveChanged: setCallLiveOnAndroid,
+        // The same audio rules as one to one calls (AC-12).
+        bluetoothAudio: bluetoothAudioOnAndroid,
+        callSystemRoute: setCallRouteOnAndroid,
+        screenOffNearEar: setScreenOffNearEarOnAndroid,
         // The app knows who it is from the trip's group, else the profile.
         myUserId: () {
           final group = ref.read(rideNotifierProvider).bookedRide?.group;

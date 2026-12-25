@@ -765,6 +765,79 @@ void main() {
       notifier.dispose();
     },
   );
+
+  test(
+    'a rider who became a member mid call gets a tile with their name',
+    () async {
+      final notifier = await inCallWithAda();
+      repo.groupCallReply = GroupCallSession(
+        call: const CallInfo(
+          id: 'call-1',
+          rideId: 'host-ride',
+          status: 'active',
+          callerRole: 'rider',
+          callerId: me,
+          calleeId: '',
+        ),
+        members: const [
+          GroupCallMember(userId: me, state: GroupMemberState.joined),
+          GroupCallMember(
+            userId: ada,
+            firstName: 'Ada',
+            state: GroupMemberState.joined,
+          ),
+          GroupCallMember(
+            userId: chi,
+            firstName: 'Chi',
+            state: GroupMemberState.ringing,
+          ),
+          GroupCallMember(
+            userId: 'u-dee',
+            firstName: 'Dee',
+            state: GroupMemberState.joined,
+          ),
+        ],
+        inCall: const [me, ada, 'u-dee'],
+      );
+
+      update(
+        [me, ada, 'u-dee'],
+        {me: 'joined', ada: 'joined', chi: 'ringing', 'u-dee': 'joined'},
+      );
+      await pumpEventQueue();
+
+      expect(notifier.state.tiles.map((t) => t.rider.displayName), [
+        'Ada',
+        'Chi',
+        'Dee',
+      ]);
+      // Ada's connection survived the refresh
+      expect(notifier.state.tiles.first.connected, isTrue);
+      notifier.dispose();
+    },
+  );
+
+  test('Speaker tells Android\'s call system the route too (AC-12)', () async {
+    final routes = <(String, String)>[];
+    final notifier = GroupCallNotifier(
+      repository: repo,
+      events: events.stream,
+      emit: (event, data) => sent.add({'event': event, ...data}),
+      meshFactory: () => mesh,
+      myUserId: () => me,
+      callSystemRoute: (callId, route) async => routes.add((callId, route)),
+    );
+    repo.startReply = Future.value(
+      ApiResponse.success(data: session(inCall: [me])),
+    );
+    await notifier.start(rideId: 'my-ride', group: group);
+
+    await notifier.toggleSpeaker();
+
+    expect(routes, [('call-1', 'speaker')]);
+    expect(notifier.state.onSpeaker, isTrue);
+    notifier.dispose();
+  });
 }
 
 class _FakeRepo implements CallsRepository {

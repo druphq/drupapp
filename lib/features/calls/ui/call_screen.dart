@@ -467,10 +467,27 @@ Future<void> _onAudioButton(BuildContext context, WidgetRef ref) async {
 /// The Audio output list: Phone, Speaker and any connected Bluetooth device
 /// (AC-15). The first time, Android 12 and later ask for the Bluetooth
 /// permission; without it only Phone and Speaker show.
-Future<void> showAudioOutputSheet(BuildContext context, WidgetRef ref) async {
+Future<void> showAudioOutputSheet(BuildContext context, WidgetRef ref) {
   final notifier = ref.read(callNotifierProvider.notifier);
+  return showAudioRouteSheet(
+    context,
+    routes: notifier.audioRoutes,
+    current: (ref) => ref.watch(callNotifierProvider).audioRoute,
+    select: notifier.selectAudioRoute,
+  );
+}
+
+/// "Play the call on": the places a call can play, the current one ticked
+/// (spec 0009, AC-15). Shared by one to one and group calls (drupapp spec
+/// 0010, AC-12).
+Future<void> showAudioRouteSheet(
+  BuildContext context, {
+  required Future<List<AudioRoute>> Function() routes,
+  required String? Function(WidgetRef ref) current,
+  required Future<void> Function(String routeId) select,
+}) async {
   final bluetooth = await ensureBluetoothForCalls(context);
-  final routes = (await notifier.audioRoutes())
+  final options = (await routes())
       .where((route) => bluetooth || !route.isBluetooth)
       .toList();
   if (!context.mounted) return;
@@ -481,7 +498,7 @@ Future<void> showAudioOutputSheet(BuildContext context, WidgetRef ref) async {
     showDragHandle: true,
     builder: (sheet) => Consumer(
       builder: (sheet, ref, _) {
-        final current = ref.watch(callNotifierProvider).audioRoute;
+        final selected = current(ref);
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -493,7 +510,7 @@ Future<void> showAudioOutputSheet(BuildContext context, WidgetRef ref) async {
                   style: TextStyles.t1.copyWith(color: colors.textPrimary),
                 ),
               ),
-              for (final route in routes)
+              for (final route in options)
                 ListTile(
                   minTileHeight: 56,
                   leading: Icon(
@@ -504,12 +521,12 @@ Future<void> showAudioOutputSheet(BuildContext context, WidgetRef ref) async {
                     audioRouteLabel(route),
                     style: TextStyles.t2.copyWith(color: colors.textPrimary),
                   ),
-                  trailing: route.id == current
+                  trailing: route.id == selected
                       ? Icon(Icons.check, color: colors.accent)
                       : null,
-                  selected: route.id == current,
+                  selected: route.id == selected,
                   onTap: () {
-                    notifier.selectAudioRoute(route.id);
+                    select(route.id);
                     Navigator.of(sheet).pop();
                   },
                 ),
