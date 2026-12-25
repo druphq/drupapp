@@ -7,6 +7,7 @@ import 'dart:async';
 import 'package:drup/utils/photo_url.dart';
 import 'package:drup/utils/api_time.dart';
 import 'package:drup/features/drivers/provider/driver_notifier.dart';
+import 'package:drup/network/api_exceptions.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
@@ -1262,7 +1263,16 @@ class _DriverRideDetailScreenState
     setState(() => _isActioning = true);
     final notifier = ref.read(driverNotifierProvider.notifier);
     final success = await notifier.arrivedAtPickup(_rideId);
-    _handleResult(success, 'driver_arriving');
+    // The server says why Arrived was refused, for example the driver is not
+    // at the pickup yet (drupapp spec 0011, AC-11).
+    _handleResult(
+      success,
+      'driver_arriving',
+      failure: plainServerMessage(
+        ref.read(driverNotifierProvider).errorMessage,
+        _actionFailed,
+      ),
+    );
   }
 
   Future<void> _handleStartRide() async {
@@ -1564,7 +1574,16 @@ class _DriverRideDetailScreenState
     }
   }
 
-  void _handleResult(bool success, String newStatus, {String? message}) {
+  static const _actionFailed = 'Action failed. Please try again.';
+
+  /// Shows the answer to a lifecycle action. [failure] is what the driver
+  /// reads when the server refused it; without one they get [_actionFailed].
+  void _handleResult(
+    bool success,
+    String newStatus, {
+    String? message,
+    String? failure,
+  }) {
     if (!mounted) return;
     setState(() {
       _isActioning = false;
@@ -1587,9 +1606,9 @@ class _DriverRideDetailScreenState
         ),
       );
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Action failed. Please try again.')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(failure ?? _actionFailed)));
       _checkRideStillActive();
     }
   }

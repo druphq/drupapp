@@ -26,10 +26,16 @@ class _NoCalls implements CallsRepository {
 }
 
 class _Repo implements DriverRepository {
-  _Repo({this.serverRefuses = false});
+  _Repo({
+    this.serverRefuses = false,
+    this.arrivedRefusal = 'Invalid ride status',
+  });
 
   /// The server already ended the ride, so it refuses every action.
   final bool serverRefuses;
+
+  /// The server's words when it refuses Arrived.
+  final String arrivedRefusal;
 
   /// What the server says the driver's active ride is.
   Map<String, dynamic>? activeRide = _matchedRide();
@@ -48,10 +54,7 @@ class _Repo implements DriverRepository {
   ) async {
     calls.add('arrived:$rideId');
     if (serverRefuses) {
-      return ApiResponse.failure(
-        message: 'Invalid ride status',
-        statusCode: 400,
-      );
+      return ApiResponse.failure(message: arrivedRefusal, statusCode: 400);
     }
     return ApiResponse.success(
       data: {
@@ -103,8 +106,12 @@ Map<String, dynamic> _matchedRide() => {
 Future<(_Repo, ProviderContainer)> _open(
   WidgetTester tester, {
   bool serverRefuses = false,
+  String arrivedRefusal = 'Invalid ride status',
 }) async {
-  final repo = _Repo(serverRefuses: serverRefuses);
+  final repo = _Repo(
+    serverRefuses: serverRefuses,
+    arrivedRefusal: arrivedRefusal,
+  );
   final container = ProviderContainer(
     overrides: [
       driverRepositoryProvider.overrideWithValue(repo),
@@ -205,7 +212,28 @@ void main() {
     await _open(tester, serverRefuses: true);
     await tester.tap(find.text('Arrived at Pickup'));
     await tester.pumpAndSettle();
-    expect(find.text('Action failed. Please try again.'), findsOneWidget);
+    expect(find.text('Invalid ride status'), findsOneWidget);
     expect(find.byType(DriverRideDetailScreen), findsOneWidget);
+  });
+
+  // drupapp spec 0011, AC-11: the driver reads why Arrived was refused.
+  testWidgets('a refused Arrived shows the server\'s reason', (tester) async {
+    const reason =
+        'You need to be at the pickup to tap Arrived. Check your location is on.';
+    await _open(tester, serverRefuses: true, arrivedRefusal: reason);
+    await tester.tap(find.text('Arrived at Pickup'));
+    await tester.pumpAndSettle();
+    expect(find.text(reason), findsOneWidget);
+    // The button stays, so the driver can move closer and tap again.
+    expect(find.text('Arrived at Pickup'), findsOneWidget);
+  });
+
+  testWidgets('a refused Arrived whose reason reads as code shows the '
+      'fallback', (tester) async {
+    await _open(tester, serverRefuses: true, arrivedRefusal: 'not_at_location');
+    await tester.tap(find.text('Arrived at Pickup'));
+    await tester.pumpAndSettle();
+    expect(find.text('not_at_location'), findsNothing);
+    expect(find.text('Action failed. Please try again.'), findsOneWidget);
   });
 }
