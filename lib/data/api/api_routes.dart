@@ -159,6 +159,9 @@ class ApiRoutes {
 
   // ============== GROUP CALLS (drupapp spec 0010) ==============
   static String groupCalls(String rideId) => '/rides/$rideId/group-calls';
+  static const String callLog = '/calls';
+  static const String callsMissedCount = '/calls/missed-count';
+  static const String callsSeen = '/calls/seen';
 
   // ============== BANK LIST & VERIFICATION ==============
   static const String bankList = '/payments/banks';

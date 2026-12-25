@@ -1,3 +1,4 @@
+import 'package:drup/features/call_log/ui/calls_menu_item.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/di/providers.dart';
 import 'package:drup/features/drivers/model/driver.dart';
@@ -287,6 +288,19 @@ class DriverAppDrawer extends ConsumerWidget {
                                         onTap: () {
                                           Navigator.pop(context);
                                           context.push(AppRoutes.messagesRoute);
+                                        },
+                                      ),
+                                      // Every in app call, with the missed
+                                      // count (drupapp spec 0010, AC-18).
+                                      CallsMenuItem(
+                                        enabled: isVerified,
+                                        contentPadding: EdgeInsets.zero,
+                                        titleStyle: TextStyles.h3.copyWith(
+                                          color: context.colors.accent,
+                                        ),
+                                        onTap: () {
+                                          Navigator.pop(context);
+                                          context.push(AppRoutes.callsRoute);
                                         },
                                       ),
                                       _buildDrawerItem(

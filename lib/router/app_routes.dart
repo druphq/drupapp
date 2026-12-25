@@ -26,6 +26,7 @@ import 'package:drup/features/passenger/ui/screens/ride_request_screen.dart';
 import 'package:drup/features/passenger/ui/screens/ride_status_screen.dart';
 import 'package:drup/features/calls/ui/call_screen.dart';
 import 'package:drup/features/calls/ui/group_call_screen.dart';
+import 'package:drup/features/call_log/ui/call_log_screen.dart';
 import 'package:drup/features/auth/ui/splash_screen.dart';
 import 'package:drup/features/passenger/ui/screens/user_tracking_screen.dart';
 import 'package:drup/features/passenger/ui/screens/main_screen.dart';
@@ -68,6 +69,7 @@ class AppRoutes {
   static const String rideStatusRoute = '/ride-status';
   static const String callRoute = '/call';
   static const String groupCallRoute = '/group-call';
+  static const String callsRoute = '/calls';
   static const String nigeriaAirportsRoute = '/nigeria-airports';
   static const String rideHistoryRoute = '/ride-history';
   static const String registerDeliveryRoute = '/delivery-recipient';
@@ -238,6 +240,16 @@ class AppScreens {
     path: AppRoutes.groupCallRoute,
     pageBuilder: (context, state) =>
         fadeTransitionPage(key: state.pageKey, child: const GroupCallScreen()),
+  );
+
+  /// The call log (drupapp spec 0010, AC-18).
+  static final callsRoute = GoRoute(
+    parentNavigatorKey: rootNavigator,
+    path: AppRoutes.callsRoute,
+    pageBuilder: (context, state) => slideRightTransitionPage(
+      key: state.pageKey,
+      child: const CallLogScreen(),
+    ),
   );
 
   static final riderStatusRoute = GoRoute(

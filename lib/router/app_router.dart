@@ -119,6 +119,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       AppScreens.riderStatusRoute,
       AppScreens.callRoute,
       AppScreens.groupCallRoute,
+      AppScreens.callsRoute,
       AppScreens.paymentsRoute,
       AppScreens.paymentDetailRoute,
       AppScreens.rideDetailsRoute,
