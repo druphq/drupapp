@@ -5,6 +5,7 @@ import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/features/passenger/ui/widgets/driver_vehicle_row.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/ui/widgets/call_button.dart';
+import 'package:drup/features/chat/ui/widgets/chat_button.dart';
 import 'package:drup/features/calls/ui/widgets/riding_with_card.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:flutter/material.dart';
@@ -263,23 +264,36 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen>
                         vehicle: driver.vehicle?.displayName,
                         plate: driver.vehicle?.licensePlate,
                       ),
-                      // Call the driver in the app (spec 0009, AC-6). The
-                      // server says whether calling is open for this ride.
+                      // Call or chat with the driver in the app (spec 0009,
+                      // AC-6; drupapp spec 0012, AC-29). The server says
+                      // whether calling, and so chat, is open for this ride.
                       if (ride != null) ...[
                         const SizedBox(height: 12),
                         Align(
                           alignment: Alignment.centerLeft,
-                          child: CallButton(
-                            rideId: ride.id,
-                            otherPerson: 'your driver',
-                            calling: ride.calling,
-                            phone: driver.phone,
-                            peer: CallPeer(
-                              userId: '',
-                              firstName: driver.firstName,
-                              photoUrl: driver.profilePhoto,
-                              roleLabel: 'Your driver',
-                            ),
+                          child: Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              CallButton(
+                                rideId: ride.id,
+                                otherPerson: 'your driver',
+                                calling: ride.calling,
+                                phone: driver.phone,
+                                peer: CallPeer(
+                                  userId: '',
+                                  firstName: driver.firstName,
+                                  photoUrl: driver.profilePhoto,
+                                  roleLabel: 'Your driver',
+                                ),
+                              ),
+                              ChatButton(
+                                rideId: ride.id,
+                                calling: ride.calling,
+                                otherPerson: 'your driver',
+                              ),
+                            ],
                           ),
                         ),
                       ],

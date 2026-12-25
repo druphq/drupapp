@@ -1,0 +1,172 @@
+import 'dart:async';
+
+import 'package:drup/features/chat/model/chat.dart';
+import 'package:drup/features/chat/provider/chat_sync.dart';
+import 'package:equatable/equatable.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// One open chat as its screen shows it (drupapp spec 0012).
+class ChatViewState extends Equatable {
+  const ChatViewState({
+    this.chat,
+    this.messages = const [],
+    this.loading = true,
+    this.error,
+    this.hasOlder = true,
+    this.loadingOlder = false,
+    this.revision = 0,
+  });
+
+  final ChatInfo? chat;
+  final List<ChatMessage> messages;
+
+  /// True until the phone's copy or the server's answer is in.
+  final bool loading;
+
+  /// Plain words when the chat can't be read and the phone has no copy.
+  final String? error;
+  final bool hasOlder;
+  final bool loadingOlder;
+
+  /// Moves on when the closing time passes, so the screen checks again
+  /// whether sending is still open (AC-31).
+  final int revision;
+
+  ChatViewState copyWith({
+    ChatInfo? chat,
+    List<ChatMessage>? messages,
+    bool? loading,
+    String? error,
+    bool clearError = false,
+    bool? hasOlder,
+    bool? loadingOlder,
+    int? revision,
+  }) => ChatViewState(
+    chat: chat ?? this.chat,
+    messages: messages ?? this.messages,
+    loading: loading ?? this.loading,
+    error: clearError ? null : (error ?? this.error),
+    hasOlder: hasOlder ?? this.hasOlder,
+    loadingOlder: loadingOlder ?? this.loadingOlder,
+    revision: revision ?? this.revision,
+  );
+
+  @override
+  List<Object?> get props => [
+    chat,
+    messages,
+    loading,
+    error,
+    hasOlder,
+    loadingOlder,
+    revision,
+  ];
+}
+
+/// Runs one chat screen: shows the phone's copy at once, reads the chat and
+/// any missed messages from the server (AC-12), and sets a timer for
+/// `closesAt` so the composer swaps to the closed bar on its own (AC-31).
+class ChatViewNotifier extends StateNotifier<ChatViewState> {
+  ChatViewNotifier(this._source, this.chatId, {DateTime Function()? clock})
+    : _clock = clock ?? DateTime.now,
+      super(const ChatViewState()) {
+    final source = _source;
+    if (source == null) {
+      state = state.copyWith(loading: false, error: chatErrorFallback);
+      return;
+    }
+    source.opened(chatId);
+    _chatSub = source.watchChat(chatId).listen(_onChat);
+    _messagesSub = source.watchMessages(chatId).listen((messages) {
+      if (!mounted) return;
+      state = state.copyWith(messages: messages);
+    });
+    unawaited(refresh());
+    unawaited(source.catchUp(chatId));
+  }
+
+  final ChatSource? _source;
+  final String chatId;
+  final DateTime Function() _clock;
+  StreamSubscription<ChatInfo?>? _chatSub;
+  StreamSubscription<List<ChatMessage>>? _messagesSub;
+  Timer? _closeTimer;
+
+  /// The signed in person, to tell their own bubbles apart.
+  String get viewerId => _source?.viewerId ?? '';
+
+  void _onChat(ChatInfo? chat) {
+    if (!mounted || chat == null) return;
+    state = state.copyWith(chat: chat, loading: false, clearError: true);
+    _scheduleClose(chat);
+  }
+
+  /// When sending closes at a known time, read the chat again then (AC-31).
+  void _scheduleClose(ChatInfo chat) {
+    _closeTimer?.cancel();
+    _closeTimer = null;
+    final closesAt = chat.closesAt;
+    if (!chat.sendOpen || closesAt == null) return;
+    final wait = closesAt.difference(_clock());
+    _closeTimer = Timer(wait.isNegative ? Duration.zero : wait, () {
+      if (!mounted) return;
+      state = state.copyWith(revision: state.revision + 1);
+      unawaited(refresh());
+    });
+  }
+
+  /// Read the chat again from the server.
+  Future<void> refresh() async {
+    final source = _source;
+    if (source == null) return;
+    final error = await source.refreshChat(chatId);
+    if (!mounted) return;
+    if (error != null && state.chat == null) {
+      state = state.copyWith(loading: false, error: error);
+    }
+  }
+
+  /// Try again after the chat couldn't be read.
+  Future<void> retryLoad() async {
+    state = state.copyWith(loading: true, clearError: true);
+    await refresh();
+    final source = _source;
+    if (source != null) unawaited(source.catchUp(chatId));
+  }
+
+  /// Whether the person may send right now (AC-4, AC-31).
+  bool get canSend => state.chat?.sendOpenAt(_clock()) ?? false;
+
+  Future<void> sendText(String text) async {
+    if (text.trim().isEmpty || !canSend) return;
+    await _source?.sendText(chatId, text);
+  }
+
+  Future<void> retry(String clientId) async => _source?.retry(clientId);
+
+  Future<void> discard(String clientId) async => _source?.discard(clientId);
+
+  /// Load earlier messages when the person scrolls to the top.
+  Future<void> loadOlder() async {
+    final source = _source;
+    if (source == null || state.loadingOlder || !state.hasOlder) return;
+    state = state.copyWith(loadingOlder: true);
+    final more = await source.loadOlder(chatId);
+    if (!mounted) return;
+    state = state.copyWith(loadingOlder: false, hasOlder: more);
+  }
+
+  @override
+  void dispose() {
+    _closeTimer?.cancel();
+    unawaited(_chatSub?.cancel());
+    unawaited(_messagesSub?.cancel());
+    _source?.closed(chatId);
+    super.dispose();
+  }
+}
+
+final chatViewProvider = StateNotifierProvider.autoDispose
+    .family<ChatViewNotifier, ChatViewState, String>(
+      (ref, chatId) => ChatViewNotifier(ref.watch(chatSourceProvider), chatId),
+    );

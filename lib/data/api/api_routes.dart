@@ -84,6 +84,13 @@ class ApiRoutes {
     String action,
   ) => '/deliveries/$rideId/stops/$stopId/$action';
 
+  // ============== CHAT (drupapp spec 0012) ==============
+  /// Open (or create) the one to one chat on a ride: the rider's own ride,
+  /// or the passenger's ride for a driver.
+  static String rideChat(String rideId) => '/rides/$rideId/chat';
+  static String chat(String chatId) => '/chats/$chatId';
+  static String chatMessages(String chatId) => '/chats/$chatId/messages';
+
   // ============== APP CONFIG ==============
   /// Server switches the app reads (spec 0007, AC-1).
   static const String appConfig = '/config/app';

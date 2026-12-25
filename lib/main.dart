@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:drup/features/chat/provider/chat_sync.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -250,6 +251,9 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     ref.listen(adsProvider, (_, _) {});
     // Keep the live socket connected while someone is signed in (A20).
     ref.listen(socketSessionProvider, (_, _) {});
+    // In app chat (drupapp spec 0012): save live messages and send waiting
+    // ones while someone is signed in.
+    ref.listen(chatSyncProvider, (_, _) {});
     // In app calls (spec 0009): listen for calls from the start. The phone's
     // own ring is the only ring (AC-7); the call screen opens once Accept is
     // tapped there, or to say the call was missed. Outgoing calls open it

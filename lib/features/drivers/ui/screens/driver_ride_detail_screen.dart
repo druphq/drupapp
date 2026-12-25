@@ -2,6 +2,7 @@ import 'package:drup/features/drivers/model/request_stops.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/ui/widgets/call_button.dart';
+import 'package:drup/features/chat/ui/widgets/chat_button.dart';
 import 'dart:async';
 
 import 'package:drup/utils/photo_url.dart';
@@ -681,22 +682,37 @@ class _DriverRideDetailScreenState
           // Call the rider in the app (spec 0009, AC-20); hidden unless the
           // switch is on and calling is open for this ride. A shared ride
           // with seats calls from the Passengers card instead, one per seat.
+          // Chat sits beside it, on the same window (drupapp spec 0012,
+          // AC-29); the rider card's ride is that rider's own ride.
           if (_calling.isOpenAt(DateTime.now()) && _callFromRiderCard)
             Padding(
               padding: const EdgeInsets.only(top: 12),
-              child: CallButton(
-                rideId: _rideId,
-                // A shared ride must name the passenger, even with no seats.
-                calleeId: _isShared ? riderId : null,
-                otherPerson: otherPersonFor(_riderLabel),
-                calling: _calling,
-                phone: phone,
-                peer: CallPeer(
-                  userId: riderId,
-                  firstName: firstName.isEmpty ? null : firstName,
-                  photoUrl: photo.isEmpty ? null : photo,
-                  roleLabel: _riderLabel,
-                ),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  CallButton(
+                    rideId: _rideId,
+                    // A shared ride must name the passenger, even with no
+                    // seats.
+                    calleeId: _isShared ? riderId : null,
+                    otherPerson: otherPersonFor(_riderLabel),
+                    calling: _calling,
+                    phone: phone,
+                    peer: CallPeer(
+                      userId: riderId,
+                      firstName: firstName.isEmpty ? null : firstName,
+                      photoUrl: photo.isEmpty ? null : photo,
+                      roleLabel: _riderLabel,
+                    ),
+                  ),
+                  ChatButton(
+                    rideId: _rideId,
+                    calling: _calling,
+                    otherPerson: otherPersonFor(_riderLabel),
+                  ),
+                ],
               ),
             ),
         ],

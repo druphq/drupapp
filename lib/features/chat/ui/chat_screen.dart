@@ -1,0 +1,350 @@
+import 'package:drup/features/chat/model/chat.dart';
+import 'package:drup/features/chat/provider/chat_view_notifier.dart';
+import 'package:drup/features/chat/ui/chat_format.dart';
+import 'package:drup/features/chat/ui/widgets/chat_bubble.dart';
+import 'package:drup/features/chat/ui/widgets/chat_composer.dart';
+import 'package:drup/theme/app_style.dart';
+import 'package:drup/utils/extension.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// One chat (drupapp spec 0012): the other person at the top, messages in
+/// server order with date separators, and the composer, or the closed bar
+/// once sending has closed (AC-31, AC-32).
+class ChatScreen extends ConsumerStatefulWidget {
+  const ChatScreen({super.key, required this.chatId});
+
+  final String chatId;
+
+  @override
+  ConsumerState<ChatScreen> createState() => _ChatScreenState();
+}
+
+class _ChatScreenState extends ConsumerState<ChatScreen> {
+  final _scroll = ScrollController();
+
+  /// Messages already on screen when it opened; only later ones animate in.
+  Set<String>? _initialKeys;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_maybeLoadOlder);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// The list is reversed, so its top is the far end of the scroll.
+  void _maybeLoadOlder() {
+    if (!_scroll.hasClients) return;
+    final position = _scroll.position;
+    if (position.pixels >= position.maxScrollExtent - 200) {
+      ref.read(chatViewProvider(widget.chatId).notifier).loadOlder();
+    }
+  }
+
+  Future<void> _showFailedActions(ChatMessage message) async {
+    final clientId = message.clientId;
+    if (clientId == null) return;
+    final notifier = ref.read(chatViewProvider(widget.chatId).notifier);
+    final colors = context.colors;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: colors.surface,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(24, 20, 24, 8),
+              child: Text(
+                message.error ?? chatErrorFallback,
+                style: TextStyles.t2.copyWith(color: colors.textPrimary),
+              ),
+            ),
+            ListTile(
+              minTileHeight: 56,
+              leading: Icon(Icons.refresh, color: colors.textPrimary),
+              title: Text(
+                'Retry',
+                style: TextStyles.t2.copyWith(color: colors.textPrimary),
+              ),
+              onTap: () => Navigator.pop(context, 'retry'),
+            ),
+            ListTile(
+              minTileHeight: 56,
+              leading: Icon(Icons.delete_outline, color: colors.errorText),
+              title: Text(
+                'Delete',
+                style: TextStyles.t2.copyWith(color: colors.errorText),
+              ),
+              onTap: () => Navigator.pop(context, 'delete'),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    switch (choice) {
+      case 'retry':
+        await notifier.retry(clientId);
+      case 'delete':
+        await notifier.discard(clientId);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final state = ref.watch(chatViewProvider(widget.chatId));
+    final notifier = ref.read(chatViewProvider(widget.chatId).notifier);
+    final chat = state.chat;
+    final viewerId = notifier.viewerId;
+    final other = chat?.otherMember(viewerId);
+
+    if (state.messages.isNotEmpty && _initialKeys == null) {
+      _initialKeys = {for (final m in state.messages) m.key};
+    }
+
+    final Widget body;
+    if (chat == null && state.loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (chat == null) {
+      body = _ErrorView(
+        message: state.error ?? chatErrorFallback,
+        onRetry: notifier.retryLoad,
+      );
+    } else {
+      body = Column(
+        children: [
+          Expanded(
+            child: state.messages.isEmpty
+                ? _EmptyView(name: other?.displayName)
+                : _MessageList(
+                    controller: _scroll,
+                    messages: state.messages,
+                    viewerId: viewerId,
+                    initialKeys: _initialKeys ?? const {},
+                    loadingOlder: state.loadingOlder,
+                    onFailedTap: _showFailedActions,
+                  ),
+          ),
+          if (notifier.canSend)
+            ChatComposer(onSend: notifier.sendText)
+          else
+            ChatClosedBar(text: chatClosedText(chat.expiresAt, DateTime.now())),
+        ],
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: colors.background,
+      appBar: AppBar(
+        backgroundColor: colors.surface,
+        titleSpacing: 0,
+        title: _ChatTitle(member: other, fallback: chat?.title),
+      ),
+      body: body,
+    );
+  }
+}
+
+class _ChatTitle extends StatelessWidget {
+  const _ChatTitle({required this.member, required this.fallback});
+
+  final ChatMember? member;
+  final String? fallback;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final name = member?.displayName ?? fallback ?? 'Chat';
+    final photo = member?.photo;
+    final initial = name.isEmpty ? '' : name.substring(0, 1).toUpperCase();
+    return Row(
+      children: [
+        CircleAvatar(
+          radius: 20,
+          backgroundColor: colors.accentSoft,
+          foregroundImage: photo == null ? null : NetworkImage(photo),
+          child: Text(
+            initial,
+            style: TextStyles.t2.copyWith(color: colors.accent),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyles.t2.copyWith(color: colors.textPrimary),
+              ),
+              if (member != null)
+                Text(
+                  member!.roleLabel,
+                  style: TextStyles.t3.copyWith(
+                    fontWeight: FontWeight.w400,
+                    color: colors.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Messages bottom up (a reversed list), with a date separator before the
+/// first message of each day (AC-32).
+class _MessageList extends StatelessWidget {
+  const _MessageList({
+    required this.controller,
+    required this.messages,
+    required this.viewerId,
+    required this.initialKeys,
+    required this.loadingOlder,
+    required this.onFailedTap,
+  });
+
+  final ScrollController controller;
+  final List<ChatMessage> messages;
+  final String viewerId;
+  final Set<String> initialKeys;
+  final bool loadingOlder;
+  final ValueChanged<ChatMessage> onFailedTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final entries = <Widget>[];
+    for (var i = 0; i < messages.length; i++) {
+      final message = messages[i];
+      if (i == 0 || chatNewDay(messages[i - 1].createdAt, message.createdAt)) {
+        entries.add(
+          ChatDaySeparator(
+            key: ValueKey('day-${message.key}'),
+            label: chatDayLabel(message.createdAt, now),
+          ),
+        );
+      }
+      entries.add(
+        message.isSystem
+            ? ChatNotice(key: ValueKey(message.key), text: message.text ?? '')
+            : ChatBubble(
+                key: ValueKey(message.key),
+                message: message,
+                mine: message.isMine(viewerId),
+                animate: !initialKeys.contains(message.key),
+                onFailedTap: () => onFailedTap(message),
+              ),
+      );
+    }
+    final reversed = entries.reversed.toList();
+    return ListView.builder(
+      controller: controller,
+      reverse: true,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      itemCount: reversed.length + (loadingOlder ? 1 : 0),
+      itemBuilder: (context, index) {
+        if (index == reversed.length) {
+          return const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          );
+        }
+        return reversed[index];
+      },
+    );
+  }
+}
+
+class _EmptyView extends StatelessWidget {
+  const _EmptyView({required this.name});
+
+  final String? name;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.chat_bubble_outline,
+              size: 40,
+              color: colors.textSecondary,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              name == null ? 'No messages yet.' : 'Say hello to $name.',
+              textAlign: TextAlign.center,
+              style: TextStyles.t2.copyWith(color: colors.textSecondary),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Messages are deleted after 30 days.',
+              textAlign: TextAlign.center,
+              style: TextStyles.t3.copyWith(
+                fontWeight: FontWeight.w400,
+                color: colors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ErrorView extends StatelessWidget {
+  const _ErrorView({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.wifi_off_rounded, size: 40, color: colors.textSecondary),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: TextStyles.t2.copyWith(color: colors.textPrimary),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: colors.accent,
+                foregroundColor: colors.onAccent,
+                minimumSize: const Size(120, 48),
+              ),
+              onPressed: onRetry,
+              child: const Text('Try again'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

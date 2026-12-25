@@ -98,4 +98,16 @@ class SocketEvents {
     callEnded,
     callSignal,
   ];
+
+  // ── In app chat (drupapp spec 0012) ─────────────────────────
+  /// Receive – a new message in one of this person's chats
+  /// `{chatId, message}`, the sender's own phones included (AC-10)
+  static const String chatMessage = 'chat:message';
+
+  /// Receive – a chat's members or sending window changed `{chatId}`; the
+  /// phone reads the chat again (AC-31)
+  static const String chatUpdated = 'chat:updated';
+
+  /// Every chat event the app listens for, in either mode.
+  static const List<String> chatEvents = [chatMessage, chatUpdated];
 }

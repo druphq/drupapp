@@ -1,0 +1,187 @@
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+
+part 'chat_database.g.dart';
+
+/// Chats as the server last described them. The whole chat is kept as the
+/// server's JSON, so a new chat field never needs a database migration
+/// (drupapp spec 0012).
+@DataClassName('ChatRow')
+class ChatRows extends Table {
+  @override
+  String get tableName => 'chats';
+
+  TextColumn get id => text()();
+  TextColumn get json => text()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Messages the server has saved. They are ordered by [id], the server's
+/// message id, never by the phone's clock (AC-10).
+@DataClassName('MessageRow')
+class MessageRows extends Table {
+  @override
+  String get tableName => 'messages';
+
+  TextColumn get id => text()();
+  TextColumn get chatId => text()();
+  TextColumn get senderId => text().nullable()();
+  TextColumn get kind => text()();
+  TextColumn get body => text().nullable()();
+  TextColumn get clientId => text().nullable()();
+
+  /// The server's `createdAt`, used for the 30 day cleanup (AC-7).
+  DateTimeColumn get createdAt => dateTime()();
+
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
+/// Messages written on this phone that the server has not saved yet (AC-11).
+/// They wait here, in the order written, until a send succeeds; a refused one
+/// stays with [failed] set until the person taps Retry or Delete.
+@DataClassName('OutboxRow')
+class OutboxRows extends Table {
+  @override
+  String get tableName => 'outbox';
+
+  IntColumn get seq => integer().autoIncrement()();
+  TextColumn get clientId => text().unique()();
+  TextColumn get chatId => text()();
+
+  /// Who wrote it, so one account's waiting messages never send under the
+  /// next account's login.
+  TextColumn get ownerId => text()();
+  TextColumn get kind => text()();
+  TextColumn get body => text()();
+  DateTimeColumn get writtenAt => dateTime()();
+  BoolColumn get failed => boolean().withDefault(const Constant(false))();
+  TextColumn get error => text().nullable()();
+}
+
+/// The phone's own copy of its chats (drupapp spec 0012). Opened only by the
+/// main app, never by push background code.
+@DriftDatabase(tables: [ChatRows, MessageRows, OutboxRows])
+class ChatDatabase extends _$ChatDatabase {
+  ChatDatabase([QueryExecutor? executor])
+    : super(executor ?? driftDatabase(name: 'drup_chat'));
+
+  @override
+  int get schemaVersion => 1;
+
+  // ── Chats ──────────────────────────────────────────────────
+
+  Future<void> saveChat(String id, String json) => into(
+    chatRows,
+  ).insertOnConflictUpdate(ChatRowsCompanion.insert(id: id, json: json));
+
+  Future<ChatRow?> chat(String id) =>
+      (select(chatRows)..where((c) => c.id.equals(id))).getSingleOrNull();
+
+  Stream<ChatRow?> watchChat(String id) =>
+      (select(chatRows)..where((c) => c.id.equals(id))).watchSingleOrNull();
+
+  // ── Messages ───────────────────────────────────────────────
+
+  /// Saves server messages, skipping any the phone already has (AC-10), and
+  /// drops the waiting copy of any that this phone wrote, in one step so the
+  /// bubble never shows twice.
+  Future<void> saveMessages(List<MessageRowsCompanion> messages) async {
+    if (messages.isEmpty) return;
+    await transaction(() async {
+      await batch((b) {
+        b.insertAll(messageRows, messages, mode: InsertMode.insertOrIgnore);
+      });
+      final clientIds = [
+        for (final m in messages)
+          if (m.clientId.present && m.clientId.value != null) m.clientId.value!,
+      ];
+      if (clientIds.isNotEmpty) {
+        await (delete(
+          outboxRows,
+        )..where((o) => o.clientId.isIn(clientIds))).go();
+      }
+    });
+  }
+
+  Stream<List<MessageRow>> watchMessages(String chatId) =>
+      (select(messageRows)
+            ..where((m) => m.chatId.equals(chatId))
+            ..orderBy([(m) => OrderingTerm.asc(m.id)]))
+          .watch();
+
+  /// The newest saved message id in a chat, for catching up (AC-12).
+  Future<String?> newestMessageId(String chatId) async {
+    final row =
+        await (select(messageRows)
+              ..where((m) => m.chatId.equals(chatId))
+              ..orderBy([(m) => OrderingTerm.desc(m.id)])
+              ..limit(1))
+            .getSingleOrNull();
+    return row?.id;
+  }
+
+  /// The oldest saved message id in a chat, for loading earlier messages.
+  Future<String?> oldestMessageId(String chatId) async {
+    final row =
+        await (select(messageRows)
+              ..where((m) => m.chatId.equals(chatId))
+              ..orderBy([(m) => OrderingTerm.asc(m.id)])
+              ..limit(1))
+            .getSingleOrNull();
+    return row?.id;
+  }
+
+  // ── Outbox ─────────────────────────────────────────────────
+
+  Future<void> enqueue({
+    required String clientId,
+    required String chatId,
+    required String ownerId,
+    required String body,
+    required DateTime writtenAt,
+    String kind = 'text',
+  }) => into(outboxRows).insert(
+    OutboxRowsCompanion.insert(
+      clientId: clientId,
+      chatId: chatId,
+      ownerId: ownerId,
+      kind: kind,
+      body: body,
+      writtenAt: writtenAt,
+    ),
+  );
+
+  Stream<List<OutboxRow>> watchOutbox(String chatId) =>
+      (select(outboxRows)
+            ..where((o) => o.chatId.equals(chatId))
+            ..orderBy([(o) => OrderingTerm.asc(o.seq)]))
+          .watch();
+
+  /// Messages still waiting to send for [ownerId], oldest first.
+  Future<List<OutboxRow>> waiting(String ownerId) =>
+      (select(outboxRows)
+            ..where((o) => o.ownerId.equals(ownerId) & o.failed.equals(false))
+            ..orderBy([(o) => OrderingTerm.asc(o.seq)]))
+          .get();
+
+  Future<OutboxRow?> outboxRow(String clientId) => (select(
+    outboxRows,
+  )..where((o) => o.clientId.equals(clientId))).getSingleOrNull();
+
+  Future<void> markFailed(String clientId, String error) =>
+      (update(outboxRows)..where((o) => o.clientId.equals(clientId))).write(
+        OutboxRowsCompanion(failed: const Value(true), error: Value(error)),
+      );
+
+  /// Retry: the message waits again. It keeps its place in the order written.
+  Future<void> markWaiting(String clientId) =>
+      (update(outboxRows)..where((o) => o.clientId.equals(clientId))).write(
+        const OutboxRowsCompanion(failed: Value(false), error: Value(null)),
+      );
+
+  Future<void> removeFromOutbox(String clientId) =>
+      (delete(outboxRows)..where((o) => o.clientId.equals(clientId))).go();
+}

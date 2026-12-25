@@ -7,6 +7,7 @@ import 'package:socket_io_client/socket_io_client.dart' as io;
 import '../core/cache/cache_manager.dart';
 import '../core/constants/constants.dart';
 import '../features/calls/model/call.dart';
+import '../features/chat/model/chat.dart';
 import 'socket_events.dart';
 import 'socket_models.dart';
 
@@ -52,6 +53,7 @@ class SocketClient {
   final _nearbyCarGoneController = StreamController<String>.broadcast();
   final _riderLocationController = StreamController<RiderLocation>.broadcast();
   final _callEventController = StreamController<CallSocketEvent>.broadcast();
+  final _chatEventController = StreamController<ChatSocketEvent>.broadcast();
 
   /// Where this rider is watching nearby cars from, or null when not watching.
   /// Sent again after any reconnect, because the server forgets rooms.
@@ -64,6 +66,10 @@ class SocketClient {
   // ── Public streams ─────────────────────────────────────────
   /// Every in app call event for this person, in either mode (spec 0009).
   Stream<CallSocketEvent> get onCallEvent => _callEventController.stream;
+
+  /// Every in app chat event for this person, in either mode (drupapp spec
+  /// 0012).
+  Stream<ChatSocketEvent> get onChatEvent => _chatEventController.stream;
 
   /// Emits new ride/delivery requests – only relevant for **drivers**.
   Stream<RideNewEvent> get onRideNew => _rideNewController.stream;
@@ -236,7 +242,8 @@ class SocketClient {
     final held = List.of(_held);
     _held.clear();
     for (final message in held) {
-      if (message.at.isAfter(cutoff)) _socket?.emit(message.event, message.data);
+      if (message.at.isAfter(cutoff))
+        _socket?.emit(message.event, message.data);
     }
   }
 
@@ -332,6 +339,16 @@ class SocketClient {
           _callEventController.add(
             CallSocketEvent(event, Map<String, dynamic>.from(data)),
           );
+        }
+      });
+    }
+
+    // In app chat (drupapp spec 0012): delivered to this person's room in
+    // either mode.
+    for (final event in SocketEvents.chatEvents) {
+      _socket!.on(event, (data) {
+        if (data is Map) {
+          _chatEventController.add(ChatSocketEvent(event, _asJson(data)));
         }
       });
     }
@@ -500,6 +517,7 @@ class SocketClient {
     _driverLocationController.close();
     _connectionController.close();
     _callEventController.close();
+    _chatEventController.close();
     _instance = null;
   }
 }

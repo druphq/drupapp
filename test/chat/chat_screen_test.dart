@@ -1,0 +1,277 @@
+import 'dart:async';
+
+import 'package:drup/features/chat/model/chat.dart';
+import 'package:drup/features/chat/provider/chat_sync.dart';
+import 'package:drup/features/chat/ui/chat_screen.dart';
+import 'package:drup/theme/app_theme.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// The chat screen (drupapp spec 0012): bubbles in order with date
+/// separators (AC-32), a clock on a waiting message (AC-9), "Not sent. Tap
+/// to retry." with Retry and Delete (AC-11), the composer while sending is
+/// open and the closed bar after (AC-31), and plain words on errors (AC-41).
+void main() {
+  final today = DateTime.now();
+  final yesterday = today.subtract(const Duration(days: 1));
+
+  ChatInfo chat({
+    bool sendOpen = true,
+    DateTime? closesAt,
+    DateTime? expiresAt,
+  }) => ChatInfo(
+    id: 'c1',
+    kind: 'direct',
+    rideId: 'r1',
+    members: const [
+      ChatMember(userId: 'me', firstName: 'Ada', role: 'rider'),
+      ChatMember(userId: 'd1', firstName: 'Tunde', role: 'driver'),
+    ],
+    sendOpen: sendOpen,
+    closesAt: closesAt,
+    expiresAt: expiresAt,
+  );
+
+  ChatMessage message(
+    String id, {
+    String sender = 'd1',
+    DateTime? at,
+    ChatMessageStatus status = ChatMessageStatus.sent,
+    String? error,
+  }) => ChatMessage(
+    id: status == ChatMessageStatus.sent ? id : null,
+    clientId: 'client-$id',
+    chatId: 'c1',
+    senderId: sender,
+    kind: 'text',
+    text: 'text $id',
+    createdAt: at ?? today,
+    status: status,
+    error: error,
+  );
+
+  Widget host(_FakeSource source) => ProviderScope(
+    overrides: [chatSourceProvider.overrideWithValue(source)],
+    child: MaterialApp(
+      theme: AppTheme.light,
+      home: const ChatScreen(chatId: 'c1'),
+    ),
+  );
+
+  testWidgets('shows the other person, date separators and messages', (
+    tester,
+  ) async {
+    final source = _FakeSource(
+      chat: chat(),
+      messages: [
+        message('a1', at: yesterday),
+        message('a2', sender: 'me'),
+      ],
+    );
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+
+    expect(find.text('Tunde'), findsOneWidget);
+    expect(find.text('Driver'), findsOneWidget);
+    expect(find.text('Yesterday'), findsOneWidget);
+    expect(find.text('Today'), findsOneWidget);
+    expect(find.text('text a1'), findsOneWidget);
+    expect(find.text('text a2'), findsOneWidget);
+    expect(find.byTooltip('Send'), findsOneWidget);
+    expect(source.openedCount, 1);
+  });
+
+  testWidgets('a waiting message shows a clock, a saved one a tick', (
+    tester,
+  ) async {
+    final source = _FakeSource(
+      chat: chat(),
+      messages: [
+        message('a1', sender: 'me'),
+        message('a2', sender: 'me', status: ChatMessageStatus.waiting),
+      ],
+    );
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+
+    expect(find.byIcon(Icons.done), findsOneWidget);
+    expect(find.byIcon(Icons.schedule), findsOneWidget);
+  });
+
+  testWidgets('Send writes the text and clears the box', (tester) async {
+    final source = _FakeSource(chat: chat());
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+
+    await tester.enterText(find.byType(TextField), '  On my way  ');
+    await tester.pump();
+    await tester.tap(find.byTooltip('Send'));
+    await tester.pump();
+
+    expect(source.sent, ['On my way']);
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, isEmpty);
+  });
+
+  testWidgets('a refused message offers Retry and Delete', (tester) async {
+    final source = _FakeSource(
+      chat: chat(),
+      messages: [
+        message(
+          'a1',
+          sender: 'me',
+          status: ChatMessageStatus.failed,
+          error: 'This chat has closed.',
+        ),
+      ],
+    );
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+
+    expect(find.text('Not sent. Tap to retry.'), findsOneWidget);
+    await tester.tap(find.text('Not sent. Tap to retry.'));
+    await tester.pumpAndSettle();
+    expect(find.text('This chat has closed.'), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(source.retried, ['client-a1']);
+
+    await tester.tap(find.text('Not sent. Tap to retry.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(source.discarded, ['client-a1']);
+  });
+
+  testWidgets('a closed chat shows the closed bar instead of the composer', (
+    tester,
+  ) async {
+    final source = _FakeSource(
+      chat: chat(sendOpen: false, expiresAt: DateTime(today.year, 1, 24, 12)),
+    );
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+
+    expect(
+      find.text('This chat is closed. You can read it until 24 Jan.'),
+      findsOneWidget,
+    );
+    expect(find.byType(TextField), findsNothing);
+  });
+
+  testWidgets('the composer swaps to the closed bar when closesAt passes', (
+    tester,
+  ) async {
+    final source = _FakeSource(
+      chat: chat(closesAt: DateTime.now().add(const Duration(seconds: 30))),
+    );
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+    expect(find.byType(TextField), findsOneWidget);
+
+    // The server says closed when the screen reads the chat again.
+    source.refreshed = chat(sendOpen: false);
+
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pump();
+
+    expect(find.byType(TextField), findsNothing);
+    expect(find.textContaining('This chat is closed.'), findsOneWidget);
+  });
+
+  testWidgets('a chat that cannot be read shows plain words and Try again', (
+    tester,
+  ) async {
+    final source = _FakeSource(chat: null)
+      ..refreshError = "You can't chat on this ride.";
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text("You can't chat on this ride."), findsOneWidget);
+    source.refreshError = null;
+    source.refreshed = chat();
+    await tester.tap(find.text('Try again'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('Tunde'), findsOneWidget);
+  });
+
+  testWidgets('an empty chat invites a first message', (tester) async {
+    final source = _FakeSource(chat: chat());
+    await tester.pumpWidget(host(source));
+    await tester.pump();
+    expect(find.text('Say hello to Tunde.'), findsOneWidget);
+  });
+}
+
+class _FakeSource implements ChatSource {
+  _FakeSource({ChatInfo? chat, List<ChatMessage> messages = const []})
+    : _latestChat = chat,
+      _latestMessages = messages;
+
+  final _chat = StreamController<ChatInfo?>.broadcast();
+  final _messages = StreamController<List<ChatMessage>>.broadcast();
+  ChatInfo? _latestChat;
+  final List<ChatMessage> _latestMessages;
+
+  /// What [refreshChat] puts in place, if anything.
+  ChatInfo? refreshed;
+  String? refreshError;
+  final sent = <String>[];
+  final retried = <String>[];
+  final discarded = <String>[];
+  int openedCount = 0;
+
+  @override
+  String get viewerId => 'me';
+
+  @override
+  Stream<ChatInfo?> watchChat(String chatId) async* {
+    yield _latestChat;
+    yield* _chat.stream;
+  }
+
+  @override
+  Stream<List<ChatMessage>> watchMessages(String chatId) async* {
+    yield _latestMessages;
+    yield* _messages.stream;
+  }
+
+  @override
+  Future<void> saveChat(ChatInfo chat) async {
+    _latestChat = chat;
+    _chat.add(chat);
+  }
+
+  @override
+  Future<String?> refreshChat(String chatId) async {
+    if (refreshError != null) return refreshError;
+    final next = refreshed;
+    if (next != null) await saveChat(next);
+    return null;
+  }
+
+  @override
+  Future<void> catchUp(String chatId) async {}
+
+  @override
+  Future<bool> loadOlder(String chatId) async => false;
+
+  @override
+  Future<void> sendText(String chatId, String text) async => sent.add(text);
+
+  @override
+  Future<void> retry(String clientId) async => retried.add(clientId);
+
+  @override
+  Future<void> discard(String clientId) async => discarded.add(clientId);
+
+  @override
+  void opened(String chatId) => openedCount++;
+
+  @override
+  void closed(String chatId) {}
+}

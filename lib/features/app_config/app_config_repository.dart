@@ -24,6 +24,10 @@ class AppConfigRepository {
   /// They also need [audioCalls]. Read fresh, false while loading or on error.
   Future<bool> groupCalls() => _flag('groupCalls');
 
+  /// Whether in app chat may show (drupapp spec 0012, AC-1). Read fresh and
+  /// false while loading or on any error, like [audioCalls].
+  Future<bool> chat() => _flag('chat');
+
   Future<bool> _flag(String field) async {
     try {
       final response = await _apiService.get<Map<String, dynamic>>(
@@ -64,3 +68,11 @@ final groupCallsEnabledProvider = FutureProvider.autoDispose<bool>((ref) async {
   ]);
   return results.every((on) => on);
 });
+
+/// The chat switch, read once each time a ride screen with a Chat button or
+/// a chat opens: it is dropped when the last such screen closes, so the next
+/// one reads it again (drupapp spec 0012, AC-1). False while it loads, fails
+/// or is off.
+final chatEnabledProvider = FutureProvider.autoDispose<bool>(
+  (ref) => ref.watch(appConfigRepositoryProvider).chat(),
+);

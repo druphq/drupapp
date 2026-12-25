@@ -1,7 +1,7 @@
 # 0012. In app chat for rides, deliveries and shared ride groups
 
 **Date**: 2026-12-25
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 

@@ -1,0 +1,233 @@
+import 'package:drup/core/animation/reduce_motion.dart';
+import 'package:drup/features/chat/model/chat.dart';
+import 'package:drup/features/chat/ui/chat_format.dart';
+import 'package:drup/resources/app_dimen.dart';
+import 'package:drup/theme/app_style.dart';
+import 'package:drup/utils/extension.dart';
+import 'package:flutter/material.dart';
+
+/// One message (drupapp spec 0012): your own on the right with a clock while
+/// it waits and one tick once saved (AC-9, AC-20), others on the left, and a
+/// refused one in red with "Not sent. Tap to retry." (AC-11).
+class ChatBubble extends StatelessWidget {
+  const ChatBubble({
+    super.key,
+    required this.message,
+    required this.mine,
+    this.onFailedTap,
+    this.animate = false,
+  });
+
+  final ChatMessage message;
+  final bool mine;
+
+  /// Opens Retry or Delete for a refused message.
+  final VoidCallback? onFailedTap;
+
+  /// Settle in when it first appears (a message just sent or received).
+  final bool animate;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final failed = message.status == ChatMessageStatus.failed;
+    final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
+    final background = mine ? colors.accent : colors.surfaceMuted;
+    final foreground = mine ? colors.onAccent : colors.textPrimary;
+    final meta = mine
+        ? colors.onAccent.withValues(alpha: 0.8)
+        : colors.textSecondary;
+
+    final bubble = Container(
+      constraints: BoxConstraints(
+        maxWidth: MediaQuery.sizeOf(context).width * 0.78,
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      decoration: BoxDecoration(
+        color: background,
+        border: failed ? Border.all(color: colors.error, width: 1.5) : null,
+        borderRadius: BorderRadius.only(
+          topLeft: const Radius.circular(16),
+          topRight: const Radius.circular(16),
+          bottomLeft: Radius.circular(mine ? 16 : 4),
+          bottomRight: Radius.circular(mine ? 4 : 16),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1,
+            child: SelectableText(
+              message.text ?? '',
+              style: TextStyles.t2.copyWith(
+                fontSize: 16,
+                fontWeight: FontWeight.w400,
+                height: 1.35,
+                color: foreground,
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                chatTime(message.createdAt, use24Hour: use24Hour),
+                style: TextStyles.body1.copyWith(fontSize: 12, color: meta),
+              ),
+              if (mine) ...[
+                const SizedBox(width: 4),
+                _StatusIcon(status: message.status, color: meta),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+
+    Widget content = Column(
+      crossAxisAlignment: mine
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        bubble,
+        if (failed)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.error_outline, size: 16, color: colors.error),
+                const SizedBox(width: 4),
+                Text(
+                  'Not sent. Tap to retry.',
+                  style: TextStyles.t3.copyWith(color: colors.errorText),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+
+    if (failed && onFailedTap != null) {
+      content = Semantics(
+        button: true,
+        label: 'Message not sent. Double tap for Retry or Delete.',
+        child: InkWell(
+          onTap: onFailedTap,
+          borderRadius: BorderRadius.circular(16),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: content,
+          ),
+        ),
+      );
+    }
+
+    final aligned = Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+        child: content,
+      ),
+    );
+
+    if (!animate || prefersLessMotion(context)) return aligned;
+    // A new bubble rises and settles from the composer side.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: DurationsConfig.fast,
+      curve: Curves.easeOutBack,
+      builder: (context, t, child) => Opacity(
+        opacity: t.clamp(0, 1),
+        child: Transform.translate(
+          offset: Offset(0, (1 - t) * 12),
+          child: Transform.scale(
+            scale: 0.96 + 0.04 * t,
+            alignment: mine ? Alignment.bottomRight : Alignment.bottomLeft,
+            child: child,
+          ),
+        ),
+      ),
+      child: aligned,
+    );
+  }
+}
+
+class _StatusIcon extends StatelessWidget {
+  const _StatusIcon({required this.status, required this.color});
+
+  final ChatMessageStatus status;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => switch (status) {
+    ChatMessageStatus.waiting => Icon(
+      Icons.schedule,
+      size: 14,
+      color: color,
+      semanticLabel: 'Sending',
+    ),
+    ChatMessageStatus.sent => Icon(
+      Icons.done,
+      size: 16,
+      color: color,
+      semanticLabel: 'Sent',
+    ),
+    ChatMessageStatus.failed => Icon(
+      Icons.error_outline,
+      size: 14,
+      color: context.colors.error,
+      semanticLabel: 'Not sent',
+    ),
+  };
+}
+
+/// A system notice, centred in small text (AC-32).
+class ChatNotice extends StatelessWidget {
+  const ChatNotice({super.key, required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 8),
+    child: Text(
+      text,
+      textAlign: TextAlign.center,
+      style: TextStyles.t3.copyWith(color: context.colors.textSecondary),
+    ),
+  );
+}
+
+/// A date separator: "Today", "Yesterday" or "d MMM" (AC-32).
+class ChatDaySeparator extends StatelessWidget {
+  const ChatDaySeparator({super.key, required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Center(
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          decoration: BoxDecoration(
+            color: colors.surface,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: colors.divider),
+          ),
+          child: Text(
+            label,
+            style: TextStyles.t3.copyWith(color: colors.textSecondary),
+          ),
+        ),
+      ),
+    );
+  }
+}
