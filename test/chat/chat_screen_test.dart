@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/provider/chat_sync.dart';
 import 'package:drup/features/chat/ui/chat_screen.dart';
 import 'package:drup/theme/app_theme.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -373,6 +375,34 @@ class _FakeSource implements ChatSource {
 
   @override
   Future<void> sendText(String chatId, String text) async => sent.add(text);
+
+  final photos = <({String path, String caption})>[];
+  final pins = <ChatLocation>[];
+
+  @override
+  Future<void> sendPhoto(
+    String chatId, {
+    required String path,
+    String caption = '',
+    int? width,
+    int? height,
+  }) async => photos.add((path: path, caption: caption));
+
+  @override
+  Future<void> sendLocation(String chatId, ChatLocation location) async =>
+      pins.add(location);
+
+  final progress = <String, ValueNotifier<double?>>{};
+
+  @override
+  ValueListenable<double?> uploadProgress(String clientId) =>
+      progress.putIfAbsent(clientId, () => ValueNotifier<double?>(null));
+
+  /// The file each photo message shows; null means it didn't load.
+  File? photoFile;
+
+  @override
+  Future<File?> mediaFile(ChatMessage message) async => photoFile;
 
   @override
   Future<void> retry(String clientId) async => retried.add(clientId);

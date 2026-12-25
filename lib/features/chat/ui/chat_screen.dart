@@ -3,11 +3,15 @@ import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/ui/widgets/call_button.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/provider/chat_view_notifier.dart';
+import 'dart:io';
+
+import 'package:drup/features/chat/ui/chat_attach.dart';
 import 'package:drup/features/chat/ui/chat_format.dart';
 import 'package:drup/features/chat/ui/widgets/chat_bubble.dart';
 import 'package:drup/features/chat/ui/widgets/chat_composer.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -48,6 +52,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (position.pixels >= position.maxScrollExtent - 200) {
       ref.read(chatViewProvider(widget.chatId).notifier).loadOlder();
     }
+  }
+
+  /// The attach button: a photo from the camera or gallery, previewed with a
+  /// caption, or the current location after a check (AC-14, AC-17).
+  Future<void> _attach() async {
+    final notifier = ref.read(chatViewProvider(widget.chatId).notifier);
+    final choice = await showChatAttachSheet(context);
+    if (choice == null || !mounted) return;
+    if (choice == ChatAttachChoice.location) {
+      final location = await findChatLocation(context);
+      if (location == null || !mounted) return;
+      if (await confirmChatLocation(context, location)) {
+        await notifier.sendLocation(location);
+      }
+      return;
+    }
+    final photo = await pickChatPhoto(context, choice);
+    if (photo == null || !mounted) return;
+    final caption = await Navigator.of(context).push<String>(
+      MaterialPageRoute(
+        builder: (_) => ChatPhotoSendScreen(image: FileImage(File(photo.path))),
+      ),
+    );
+    if (caption == null) return;
+    await notifier.sendPhoto(
+      path: photo.path,
+      caption: caption,
+      width: photo.width,
+      height: photo.height,
+    );
   }
 
   Future<void> _showFailedActions(ChatMessage message) async {
@@ -156,12 +190,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     initialKeys: _initialKeys ?? const {},
                     loadingOlder: state.loadingOlder,
                     onFailedTap: _showFailedActions,
+                    loadMedia: notifier.mediaFile,
+                    uploadProgress: notifier.uploadProgress,
                   ),
           ),
           if (notifier.canSend)
             ChatComposer(
               onSend: notifier.sendText,
               onChanged: notifier.composing,
+              onAttach: _attach,
             )
           else
             ChatClosedBar(text: chatClosedText(chat.expiresAt, DateTime.now())),
@@ -300,7 +337,12 @@ class _MessageList extends StatelessWidget {
     required this.initialKeys,
     required this.loadingOlder,
     required this.onFailedTap,
+    required this.loadMedia,
+    required this.uploadProgress,
   });
+
+  final Future<File?> Function(ChatMessage message) loadMedia;
+  final ValueListenable<double?>? Function(String clientId) uploadProgress;
 
   final ScrollController controller;
   final List<ChatMessage> messages;
@@ -334,6 +376,12 @@ class _MessageList extends StatelessWidget {
                 ticks: ticksFor(message, chat, viewerId),
                 animate: !initialKeys.contains(message.key),
                 onFailedTap: () => onFailedTap(message),
+                loadMedia: loadMedia,
+                uploadProgress:
+                    message.status == ChatMessageStatus.waiting &&
+                        message.clientId != null
+                    ? uploadProgress(message.clientId!)
+                    : null,
               ),
       );
     }

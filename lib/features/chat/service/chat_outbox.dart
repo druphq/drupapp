@@ -4,8 +4,16 @@ import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/repository/chat_repository.dart';
 import 'package:flutter/foundation.dart';
 
-/// One message waiting to send, as the outbox needs it.
-typedef OutboxItem = ({String clientId, String chatId, String body});
+/// One message waiting to send, as the outbox needs it: its [kind], the
+/// text or caption in [body], and anything else the send needs as JSON in
+/// [extra] (a photo's file and token, or a location pin).
+typedef OutboxItem = ({
+  String clientId,
+  String chatId,
+  String body,
+  String kind,
+  String? extra,
+});
 
 /// Where the outbox keeps its messages: the drift database in the app, an
 /// in memory fake in tests.

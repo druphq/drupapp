@@ -174,6 +174,7 @@ class ChatRow extends ConsumerWidget {
     final unread = chat.unreadCount;
     final closed = !chat.sendOpenAt(now);
     final at = chat.lastMessageAt;
+    final preview = last == null ? null : chatPreviewLine(last.kind, last.text);
     final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
     final ticks = mine && last?.id != null && at != null
         ? ticksFor(
@@ -193,7 +194,8 @@ class ChatRow extends ConsumerWidget {
 
     final semantics = [
       title,
-      if (last?.text != null) '${mine ? 'You' : title}: ${last!.text}',
+      if (preview != null && preview.isNotEmpty)
+        '${mine ? 'You' : title}: $preview',
       if (at != null) chatRowTime(at, now, use24Hour: use24Hour),
       if (unread > 0) '$unread unread ${unread == 1 ? 'message' : 'messages'}',
       if (chat.muted) 'Muted',
@@ -267,7 +269,7 @@ class ChatRow extends ConsumerWidget {
                           ],
                           Expanded(
                             child: Text(
-                              last?.text ?? '',
+                              preview ?? '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyles.t2.copyWith(

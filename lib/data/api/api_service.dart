@@ -150,11 +150,16 @@ class ApiService {
     Map<String, dynamic>? headers,
     void Function(int sent, int total)? onSendProgress,
     CancelToken? cancelToken,
+    DioMediaType? contentType,
   }) async {
     return _safeRequest<T>(() async {
       final fileName = file.path.split('/').last;
       final formData = FormData.fromMap({
-        fieldName: await MultipartFile.fromFile(file.path, filename: fileName),
+        fieldName: await MultipartFile.fromFile(
+          file.path,
+          filename: fileName,
+          contentType: contentType,
+        ),
         ...?additionalFields,
       });
 

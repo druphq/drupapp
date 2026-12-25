@@ -34,6 +34,10 @@ class MessageRows extends Table {
   TextColumn get body => text().nullable()();
   TextColumn get clientId => text().nullable()();
 
+  /// A photo's file facts and links, or a location pin, as JSON (AC-17,
+  /// AC-19); null for text. Added in version 2.
+  TextColumn get extra => text().nullable()();
+
   /// The server's `createdAt`, used for the 30 day cleanup (AC-7).
   DateTimeColumn get createdAt => dateTime()();
 
@@ -57,7 +61,14 @@ class OutboxRows extends Table {
   /// next account's login.
   TextColumn get ownerId => text()();
   TextColumn get kind => text()();
+
+  /// The text, or a photo's caption (empty for none).
   TextColumn get body => text()();
+
+  /// What else the send needs, as JSON: a photo's file on this phone, its
+  /// size and, once uploaded, its media token; or a location pin. Added in
+  /// version 2.
+  TextColumn get extra => text().nullable()();
   DateTimeColumn get writtenAt => dateTime()();
   BoolColumn get failed => boolean().withDefault(const Constant(false))();
   TextColumn get error => text().nullable()();
@@ -87,7 +98,18 @@ class ChatDatabase extends _$ChatDatabase {
     : super(executor ?? driftDatabase(name: 'drup_chat'));
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onUpgrade: (m, from, to) async {
+      // Version 2: photos and location pins (drupapp spec 0012, slice 4).
+      if (from < 2) {
+        await m.addColumn(messageRows, messageRows.extra);
+        await m.addColumn(outboxRows, outboxRows.extra);
+      }
+    },
+  );
 
   // ── Chats ──────────────────────────────────────────────────
 
@@ -173,6 +195,7 @@ class ChatDatabase extends _$ChatDatabase {
     required String body,
     required DateTime writtenAt,
     String kind = 'text',
+    String? extra,
   }) => into(outboxRows).insert(
     OutboxRowsCompanion.insert(
       clientId: clientId,
@@ -180,9 +203,29 @@ class ChatDatabase extends _$ChatDatabase {
       ownerId: ownerId,
       kind: kind,
       body: body,
+      extra: Value(extra),
       writtenAt: writtenAt,
     ),
   );
+
+  /// Keep what a send learned on the way, such as a photo's media token.
+  Future<void> setOutboxExtra(String clientId, String? extra) =>
+      (update(outboxRows)..where((o) => o.clientId.equals(clientId))).write(
+        OutboxRowsCompanion(extra: Value(extra)),
+      );
+
+  /// Every message id and waiting message on the phone, so files that
+  /// belong to neither can go (AC-7).
+  Future<({Set<String> messageIds, Set<String> clientIds})> fileOwners() async {
+    final ids = await (selectOnly(messageRows)..addColumns([messageRows.id]))
+        .map((r) => r.read(messageRows.id)!)
+        .get();
+    final clientIds =
+        await (selectOnly(outboxRows)..addColumns([outboxRows.clientId]))
+            .map((r) => r.read(outboxRows.clientId)!)
+            .get();
+    return (messageIds: ids.toSet(), clientIds: clientIds.toSet());
+  }
 
   Stream<List<OutboxRow>> watchOutbox(String chatId) =>
       (select(outboxRows)

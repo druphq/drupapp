@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/provider/chat_sync.dart';
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -242,6 +244,38 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
     if (_sentTyping != 'idle') _sendTyping('idle', _clock());
     await _source?.sendText(chatId, text);
   }
+
+  /// Send a photo already shrunk on this phone, with an optional caption
+  /// (AC-14).
+  Future<void> sendPhoto({
+    required String path,
+    String caption = '',
+    int? width,
+    int? height,
+  }) async {
+    if (!canSend) return;
+    await _source?.sendPhoto(
+      chatId,
+      path: path,
+      caption: caption,
+      width: width,
+      height: height,
+    );
+  }
+
+  /// Send a location pin (AC-17).
+  Future<void> sendLocation(ChatLocation location) async {
+    if (!canSend) return;
+    await _source?.sendLocation(chatId, location);
+  }
+
+  /// A photo's file on this phone, downloading it the first time (AC-19).
+  Future<File?> mediaFile(ChatMessage message) async =>
+      await _source?.mediaFile(message);
+
+  /// A waiting photo's upload progress (AC-14).
+  ValueListenable<double?>? uploadProgress(String clientId) =>
+      _source?.uploadProgress(clientId);
 
   Future<void> retry(String clientId) async => _source?.retry(clientId);
 

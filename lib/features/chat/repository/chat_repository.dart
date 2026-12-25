@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:dio/dio.dart';
 import 'package:drup/data/api/api_routes.dart';
 import 'package:drup/data/api/api_service.dart';
 import 'package:drup/features/chat/model/chat.dart';
@@ -24,6 +27,28 @@ class ChatSendRefused extends ChatSendResult {
 
 /// No answer, too fast (429) or a server fault: it keeps waiting and tries
 /// again later.
+/// What happened to one photo upload (AC-18).
+sealed class ChatUploadResult {
+  const ChatUploadResult();
+}
+
+/// Uploaded: the token the send carries, good for one hour.
+class ChatUploaded extends ChatUploadResult {
+  const ChatUploaded(this.mediaToken);
+  final String mediaToken;
+}
+
+/// Refused for good (too big, wrong type, chat closed): plain words.
+class ChatUploadRefused extends ChatUploadResult {
+  const ChatUploadRefused(this.message);
+  final String message;
+}
+
+/// No answer or a server fault: try again later.
+class ChatUploadRetryLater extends ChatUploadResult {
+  const ChatUploadRetryLater();
+}
+
 class ChatSendRetryLater extends ChatSendResult {
   const ChatSendRetryLater();
 }
@@ -147,11 +172,28 @@ class ChatRepository {
     String chatId, {
     required String clientId,
     required String text,
+  }) => send(chatId, clientId: clientId, kind: 'text', text: text);
+
+  /// Send any message: text, a photo with its [mediaToken] and an optional
+  /// caption in [text], or a [location] pin (AC-9, AC-14, AC-17).
+  Future<ChatSendResult> send(
+    String chatId, {
+    required String clientId,
+    required String kind,
+    String? text,
+    String? mediaToken,
+    ChatLocation? location,
   }) async {
     try {
       final response = await _apiService.post<Map<String, dynamic>>(
         ApiRoutes.chatMessages(chatId),
-        data: {'clientId': clientId, 'kind': 'text', 'text': text},
+        data: {
+          'clientId': clientId,
+          'kind': kind,
+          if (text != null && text.isNotEmpty) 'text': text,
+          'mediaToken': ?mediaToken,
+          if (location != null) 'location': location.toJson(),
+        },
       );
       final message = _data(response)?['message'];
       if (message is Map) {
@@ -171,6 +213,59 @@ class ChatRepository {
     } catch (e) {
       debugPrint('ChatRepository: send: $e');
       return const ChatSendRetryLater();
+    }
+  }
+
+  /// Upload a photo as a private file and get the token its message carries
+  /// (AC-18). [onProgress] hears from 0 to 1 as the bytes go.
+  Future<ChatUploadResult> uploadPhoto(
+    String chatId, {
+    required File file,
+    int? width,
+    int? height,
+    void Function(double progress)? onProgress,
+  }) async {
+    try {
+      final response = await _apiService.uploadFile<Map<String, dynamic>>(
+        ApiRoutes.chatMedia(chatId),
+        file: file,
+        contentType: DioMediaType('image', 'jpeg'),
+        additionalFields: {
+          'kind': 'photo',
+          'width': ?width?.toString(),
+          'height': ?height?.toString(),
+        },
+        onSendProgress: (sent, total) {
+          if (total > 0) onProgress?.call(sent / total);
+        },
+      );
+      final token = _data(response)?['mediaToken'];
+      if (token is String && token.isNotEmpty) return ChatUploaded(token);
+      if (!response.success && _refusedStatuses.contains(response.statusCode)) {
+        return ChatUploadRefused(
+          plainServerMessage(response.message, chatErrorFallback),
+        );
+      }
+      return const ChatUploadRetryLater();
+    } catch (e) {
+      debugPrint('ChatRepository: upload: $e');
+      return const ChatUploadRetryLater();
+    }
+  }
+
+  /// A fresh one hour link for a message's file, when the stored one ran out
+  /// before the download (AC-19). Null when it can't be had.
+  Future<String?> mediaLink(String chatId, String messageId) async {
+    try {
+      final response = await _apiService.get<Map<String, dynamic>>(
+        ApiRoutes.chatMessageMedia(chatId, messageId),
+        noCache: true,
+      );
+      final url = _data(response)?['url'];
+      return url is String && url.isNotEmpty ? url : null;
+    } catch (e) {
+      debugPrint('ChatRepository: media link: $e');
+      return null;
     }
   }
 

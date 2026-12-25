@@ -269,6 +269,15 @@ class $MessageRowsTable extends MessageRows
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _extraMeta = const VerificationMeta('extra');
+  @override
+  late final GeneratedColumn<String> extra = GeneratedColumn<String>(
+    'extra',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -288,6 +297,7 @@ class $MessageRowsTable extends MessageRows
     kind,
     body,
     clientId,
+    extra,
     createdAt,
   ];
   @override
@@ -341,6 +351,12 @@ class $MessageRowsTable extends MessageRows
         clientId.isAcceptableOrUnknown(data['client_id']!, _clientIdMeta),
       );
     }
+    if (data.containsKey('extra')) {
+      context.handle(
+        _extraMeta,
+        extra.isAcceptableOrUnknown(data['extra']!, _extraMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -382,6 +398,10 @@ class $MessageRowsTable extends MessageRows
         DriftSqlType.string,
         data['${effectivePrefix}client_id'],
       ),
+      extra: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}extra'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -403,6 +423,10 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
   final String? body;
   final String? clientId;
 
+  /// A photo's file facts and links, or a location pin, as JSON (AC-17,
+  /// AC-19); null for text. Added in version 2.
+  final String? extra;
+
   /// The server's `createdAt`, used for the 30 day cleanup (AC-7).
   final DateTime createdAt;
   const MessageRow({
@@ -412,6 +436,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     required this.kind,
     this.body,
     this.clientId,
+    this.extra,
     required this.createdAt,
   });
   @override
@@ -429,6 +454,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     if (!nullToAbsent || clientId != null) {
       map['client_id'] = Variable<String>(clientId);
     }
+    if (!nullToAbsent || extra != null) {
+      map['extra'] = Variable<String>(extra);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -445,6 +473,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       clientId: clientId == null && nullToAbsent
           ? const Value.absent()
           : Value(clientId),
+      extra: extra == null && nullToAbsent
+          ? const Value.absent()
+          : Value(extra),
       createdAt: Value(createdAt),
     );
   }
@@ -461,6 +492,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       kind: serializer.fromJson<String>(json['kind']),
       body: serializer.fromJson<String?>(json['body']),
       clientId: serializer.fromJson<String?>(json['clientId']),
+      extra: serializer.fromJson<String?>(json['extra']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -474,6 +506,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       'kind': serializer.toJson<String>(kind),
       'body': serializer.toJson<String?>(body),
       'clientId': serializer.toJson<String?>(clientId),
+      'extra': serializer.toJson<String?>(extra),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -485,6 +518,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     String? kind,
     Value<String?> body = const Value.absent(),
     Value<String?> clientId = const Value.absent(),
+    Value<String?> extra = const Value.absent(),
     DateTime? createdAt,
   }) => MessageRow(
     id: id ?? this.id,
@@ -493,6 +527,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     kind: kind ?? this.kind,
     body: body.present ? body.value : this.body,
     clientId: clientId.present ? clientId.value : this.clientId,
+    extra: extra.present ? extra.value : this.extra,
     createdAt: createdAt ?? this.createdAt,
   );
   MessageRow copyWithCompanion(MessageRowsCompanion data) {
@@ -503,6 +538,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       kind: data.kind.present ? data.kind.value : this.kind,
       body: data.body.present ? data.body.value : this.body,
       clientId: data.clientId.present ? data.clientId.value : this.clientId,
+      extra: data.extra.present ? data.extra.value : this.extra,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -516,6 +552,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           ..write('kind: $kind, ')
           ..write('body: $body, ')
           ..write('clientId: $clientId, ')
+          ..write('extra: $extra, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -523,7 +560,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
 
   @override
   int get hashCode =>
-      Object.hash(id, chatId, senderId, kind, body, clientId, createdAt);
+      Object.hash(id, chatId, senderId, kind, body, clientId, extra, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -534,6 +571,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           other.kind == this.kind &&
           other.body == this.body &&
           other.clientId == this.clientId &&
+          other.extra == this.extra &&
           other.createdAt == this.createdAt);
 }
 
@@ -544,6 +582,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
   final Value<String> kind;
   final Value<String?> body;
   final Value<String?> clientId;
+  final Value<String?> extra;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const MessageRowsCompanion({
@@ -553,6 +592,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
     this.kind = const Value.absent(),
     this.body = const Value.absent(),
     this.clientId = const Value.absent(),
+    this.extra = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -563,6 +603,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
     required String kind,
     this.body = const Value.absent(),
     this.clientId = const Value.absent(),
+    this.extra = const Value.absent(),
     required DateTime createdAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -576,6 +617,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
     Expression<String>? kind,
     Expression<String>? body,
     Expression<String>? clientId,
+    Expression<String>? extra,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -586,6 +628,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
       if (kind != null) 'kind': kind,
       if (body != null) 'body': body,
       if (clientId != null) 'client_id': clientId,
+      if (extra != null) 'extra': extra,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -598,6 +641,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
     Value<String>? kind,
     Value<String?>? body,
     Value<String?>? clientId,
+    Value<String?>? extra,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -608,6 +652,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
       kind: kind ?? this.kind,
       body: body ?? this.body,
       clientId: clientId ?? this.clientId,
+      extra: extra ?? this.extra,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -634,6 +679,9 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
     if (clientId.present) {
       map['client_id'] = Variable<String>(clientId.value);
     }
+    if (extra.present) {
+      map['extra'] = Variable<String>(extra.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -652,6 +700,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
           ..write('kind: $kind, ')
           ..write('body: $body, ')
           ..write('clientId: $clientId, ')
+          ..write('extra: $extra, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -728,6 +777,15 @@ class $OutboxRowsTable extends OutboxRows
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _extraMeta = const VerificationMeta('extra');
+  @override
+  late final GeneratedColumn<String> extra = GeneratedColumn<String>(
+    'extra',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _writtenAtMeta = const VerificationMeta(
     'writtenAt',
   );
@@ -769,6 +827,7 @@ class $OutboxRowsTable extends OutboxRows
     ownerId,
     kind,
     body,
+    extra,
     writtenAt,
     failed,
     error,
@@ -831,6 +890,12 @@ class $OutboxRowsTable extends OutboxRows
     } else if (isInserting) {
       context.missing(_bodyMeta);
     }
+    if (data.containsKey('extra')) {
+      context.handle(
+        _extraMeta,
+        extra.isAcceptableOrUnknown(data['extra']!, _extraMeta),
+      );
+    }
     if (data.containsKey('written_at')) {
       context.handle(
         _writtenAtMeta,
@@ -884,6 +949,10 @@ class $OutboxRowsTable extends OutboxRows
         DriftSqlType.string,
         data['${effectivePrefix}body'],
       )!,
+      extra: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}extra'],
+      ),
       writtenAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}written_at'],
@@ -914,7 +983,14 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
   /// next account's login.
   final String ownerId;
   final String kind;
+
+  /// The text, or a photo's caption (empty for none).
   final String body;
+
+  /// What else the send needs, as JSON: a photo's file on this phone, its
+  /// size and, once uploaded, its media token; or a location pin. Added in
+  /// version 2.
+  final String? extra;
   final DateTime writtenAt;
   final bool failed;
   final String? error;
@@ -925,6 +1001,7 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
     required this.ownerId,
     required this.kind,
     required this.body,
+    this.extra,
     required this.writtenAt,
     required this.failed,
     this.error,
@@ -938,6 +1015,9 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
     map['owner_id'] = Variable<String>(ownerId);
     map['kind'] = Variable<String>(kind);
     map['body'] = Variable<String>(body);
+    if (!nullToAbsent || extra != null) {
+      map['extra'] = Variable<String>(extra);
+    }
     map['written_at'] = Variable<DateTime>(writtenAt);
     map['failed'] = Variable<bool>(failed);
     if (!nullToAbsent || error != null) {
@@ -954,6 +1034,9 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
       ownerId: Value(ownerId),
       kind: Value(kind),
       body: Value(body),
+      extra: extra == null && nullToAbsent
+          ? const Value.absent()
+          : Value(extra),
       writtenAt: Value(writtenAt),
       failed: Value(failed),
       error: error == null && nullToAbsent
@@ -974,6 +1057,7 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
       ownerId: serializer.fromJson<String>(json['ownerId']),
       kind: serializer.fromJson<String>(json['kind']),
       body: serializer.fromJson<String>(json['body']),
+      extra: serializer.fromJson<String?>(json['extra']),
       writtenAt: serializer.fromJson<DateTime>(json['writtenAt']),
       failed: serializer.fromJson<bool>(json['failed']),
       error: serializer.fromJson<String?>(json['error']),
@@ -989,6 +1073,7 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
       'ownerId': serializer.toJson<String>(ownerId),
       'kind': serializer.toJson<String>(kind),
       'body': serializer.toJson<String>(body),
+      'extra': serializer.toJson<String?>(extra),
       'writtenAt': serializer.toJson<DateTime>(writtenAt),
       'failed': serializer.toJson<bool>(failed),
       'error': serializer.toJson<String?>(error),
@@ -1002,6 +1087,7 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
     String? ownerId,
     String? kind,
     String? body,
+    Value<String?> extra = const Value.absent(),
     DateTime? writtenAt,
     bool? failed,
     Value<String?> error = const Value.absent(),
@@ -1012,6 +1098,7 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
     ownerId: ownerId ?? this.ownerId,
     kind: kind ?? this.kind,
     body: body ?? this.body,
+    extra: extra.present ? extra.value : this.extra,
     writtenAt: writtenAt ?? this.writtenAt,
     failed: failed ?? this.failed,
     error: error.present ? error.value : this.error,
@@ -1024,6 +1111,7 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
       ownerId: data.ownerId.present ? data.ownerId.value : this.ownerId,
       kind: data.kind.present ? data.kind.value : this.kind,
       body: data.body.present ? data.body.value : this.body,
+      extra: data.extra.present ? data.extra.value : this.extra,
       writtenAt: data.writtenAt.present ? data.writtenAt.value : this.writtenAt,
       failed: data.failed.present ? data.failed.value : this.failed,
       error: data.error.present ? data.error.value : this.error,
@@ -1039,6 +1127,7 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
           ..write('ownerId: $ownerId, ')
           ..write('kind: $kind, ')
           ..write('body: $body, ')
+          ..write('extra: $extra, ')
           ..write('writtenAt: $writtenAt, ')
           ..write('failed: $failed, ')
           ..write('error: $error')
@@ -1054,6 +1143,7 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
     ownerId,
     kind,
     body,
+    extra,
     writtenAt,
     failed,
     error,
@@ -1068,6 +1158,7 @@ class OutboxRow extends DataClass implements Insertable<OutboxRow> {
           other.ownerId == this.ownerId &&
           other.kind == this.kind &&
           other.body == this.body &&
+          other.extra == this.extra &&
           other.writtenAt == this.writtenAt &&
           other.failed == this.failed &&
           other.error == this.error);
@@ -1080,6 +1171,7 @@ class OutboxRowsCompanion extends UpdateCompanion<OutboxRow> {
   final Value<String> ownerId;
   final Value<String> kind;
   final Value<String> body;
+  final Value<String?> extra;
   final Value<DateTime> writtenAt;
   final Value<bool> failed;
   final Value<String?> error;
@@ -1090,6 +1182,7 @@ class OutboxRowsCompanion extends UpdateCompanion<OutboxRow> {
     this.ownerId = const Value.absent(),
     this.kind = const Value.absent(),
     this.body = const Value.absent(),
+    this.extra = const Value.absent(),
     this.writtenAt = const Value.absent(),
     this.failed = const Value.absent(),
     this.error = const Value.absent(),
@@ -1101,6 +1194,7 @@ class OutboxRowsCompanion extends UpdateCompanion<OutboxRow> {
     required String ownerId,
     required String kind,
     required String body,
+    this.extra = const Value.absent(),
     required DateTime writtenAt,
     this.failed = const Value.absent(),
     this.error = const Value.absent(),
@@ -1117,6 +1211,7 @@ class OutboxRowsCompanion extends UpdateCompanion<OutboxRow> {
     Expression<String>? ownerId,
     Expression<String>? kind,
     Expression<String>? body,
+    Expression<String>? extra,
     Expression<DateTime>? writtenAt,
     Expression<bool>? failed,
     Expression<String>? error,
@@ -1128,6 +1223,7 @@ class OutboxRowsCompanion extends UpdateCompanion<OutboxRow> {
       if (ownerId != null) 'owner_id': ownerId,
       if (kind != null) 'kind': kind,
       if (body != null) 'body': body,
+      if (extra != null) 'extra': extra,
       if (writtenAt != null) 'written_at': writtenAt,
       if (failed != null) 'failed': failed,
       if (error != null) 'error': error,
@@ -1141,6 +1237,7 @@ class OutboxRowsCompanion extends UpdateCompanion<OutboxRow> {
     Value<String>? ownerId,
     Value<String>? kind,
     Value<String>? body,
+    Value<String?>? extra,
     Value<DateTime>? writtenAt,
     Value<bool>? failed,
     Value<String?>? error,
@@ -1152,6 +1249,7 @@ class OutboxRowsCompanion extends UpdateCompanion<OutboxRow> {
       ownerId: ownerId ?? this.ownerId,
       kind: kind ?? this.kind,
       body: body ?? this.body,
+      extra: extra ?? this.extra,
       writtenAt: writtenAt ?? this.writtenAt,
       failed: failed ?? this.failed,
       error: error ?? this.error,
@@ -1179,6 +1277,9 @@ class OutboxRowsCompanion extends UpdateCompanion<OutboxRow> {
     if (body.present) {
       map['body'] = Variable<String>(body.value);
     }
+    if (extra.present) {
+      map['extra'] = Variable<String>(extra.value);
+    }
     if (writtenAt.present) {
       map['written_at'] = Variable<DateTime>(writtenAt.value);
     }
@@ -1200,6 +1301,7 @@ class OutboxRowsCompanion extends UpdateCompanion<OutboxRow> {
           ..write('ownerId: $ownerId, ')
           ..write('kind: $kind, ')
           ..write('body: $body, ')
+          ..write('extra: $extra, ')
           ..write('writtenAt: $writtenAt, ')
           ..write('failed: $failed, ')
           ..write('error: $error')
@@ -1593,6 +1695,7 @@ typedef $$MessageRowsTableCreateCompanionBuilder =
       required String kind,
       Value<String?> body,
       Value<String?> clientId,
+      Value<String?> extra,
       required DateTime createdAt,
       Value<int> rowid,
     });
@@ -1604,6 +1707,7 @@ typedef $$MessageRowsTableUpdateCompanionBuilder =
       Value<String> kind,
       Value<String?> body,
       Value<String?> clientId,
+      Value<String?> extra,
       Value<DateTime> createdAt,
       Value<int> rowid,
     });
@@ -1644,6 +1748,11 @@ class $$MessageRowsTableFilterComposer
 
   ColumnFilters<String> get clientId => $composableBuilder(
     column: $table.clientId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get extra => $composableBuilder(
+    column: $table.extra,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1692,6 +1801,11 @@ class $$MessageRowsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get extra => $composableBuilder(
+    column: $table.extra,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -1724,6 +1838,9 @@ class $$MessageRowsTableAnnotationComposer
 
   GeneratedColumn<String> get clientId =>
       $composableBuilder(column: $table.clientId, builder: (column) => column);
+
+  GeneratedColumn<String> get extra =>
+      $composableBuilder(column: $table.extra, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -1766,6 +1883,7 @@ class $$MessageRowsTableTableManager
                 Value<String> kind = const Value.absent(),
                 Value<String?> body = const Value.absent(),
                 Value<String?> clientId = const Value.absent(),
+                Value<String?> extra = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MessageRowsCompanion(
@@ -1775,6 +1893,7 @@ class $$MessageRowsTableTableManager
                 kind: kind,
                 body: body,
                 clientId: clientId,
+                extra: extra,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -1786,6 +1905,7 @@ class $$MessageRowsTableTableManager
                 required String kind,
                 Value<String?> body = const Value.absent(),
                 Value<String?> clientId = const Value.absent(),
+                Value<String?> extra = const Value.absent(),
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
               }) => MessageRowsCompanion.insert(
@@ -1795,6 +1915,7 @@ class $$MessageRowsTableTableManager
                 kind: kind,
                 body: body,
                 clientId: clientId,
+                extra: extra,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -1840,6 +1961,7 @@ typedef $$OutboxRowsTableCreateCompanionBuilder =
       required String ownerId,
       required String kind,
       required String body,
+      Value<String?> extra,
       required DateTime writtenAt,
       Value<bool> failed,
       Value<String?> error,
@@ -1852,6 +1974,7 @@ typedef $$OutboxRowsTableUpdateCompanionBuilder =
       Value<String> ownerId,
       Value<String> kind,
       Value<String> body,
+      Value<String?> extra,
       Value<DateTime> writtenAt,
       Value<bool> failed,
       Value<String?> error,
@@ -1893,6 +2016,11 @@ class $$OutboxRowsTableFilterComposer
 
   ColumnFilters<String> get body => $composableBuilder(
     column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get extra => $composableBuilder(
+    column: $table.extra,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1951,6 +2079,11 @@ class $$OutboxRowsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get extra => $composableBuilder(
+    column: $table.extra,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get writtenAt => $composableBuilder(
     column: $table.writtenAt,
     builder: (column) => ColumnOrderings(column),
@@ -1993,6 +2126,9 @@ class $$OutboxRowsTableAnnotationComposer
 
   GeneratedColumn<String> get body =>
       $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<String> get extra =>
+      $composableBuilder(column: $table.extra, builder: (column) => column);
 
   GeneratedColumn<DateTime> get writtenAt =>
       $composableBuilder(column: $table.writtenAt, builder: (column) => column);
@@ -2041,6 +2177,7 @@ class $$OutboxRowsTableTableManager
                 Value<String> ownerId = const Value.absent(),
                 Value<String> kind = const Value.absent(),
                 Value<String> body = const Value.absent(),
+                Value<String?> extra = const Value.absent(),
                 Value<DateTime> writtenAt = const Value.absent(),
                 Value<bool> failed = const Value.absent(),
                 Value<String?> error = const Value.absent(),
@@ -2051,6 +2188,7 @@ class $$OutboxRowsTableTableManager
                 ownerId: ownerId,
                 kind: kind,
                 body: body,
+                extra: extra,
                 writtenAt: writtenAt,
                 failed: failed,
                 error: error,
@@ -2063,6 +2201,7 @@ class $$OutboxRowsTableTableManager
                 required String ownerId,
                 required String kind,
                 required String body,
+                Value<String?> extra = const Value.absent(),
                 required DateTime writtenAt,
                 Value<bool> failed = const Value.absent(),
                 Value<String?> error = const Value.absent(),
@@ -2073,6 +2212,7 @@ class $$OutboxRowsTableTableManager
                 ownerId: ownerId,
                 kind: kind,
                 body: body,
+                extra: extra,
                 writtenAt: writtenAt,
                 failed: failed,
                 error: error,

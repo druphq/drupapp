@@ -19,8 +19,10 @@
     <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- The call plugin asks for the camera for video calls; Drup calls are audio only. -->
-    <uses-permission android:name="android.permission.CAMERA" tools:node="remove" />
+    <!-- Taking photos in chat (drupapp spec 0012, AC-14, AC-42). Not every phone has a camera. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- The call plugin asks for a camera foreground service for video calls; Drup calls are audio only. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" tools:node="remove" />
     
     <application

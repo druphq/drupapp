@@ -8,6 +8,26 @@ const chatErrorFallback =
 /// The longest text message the server takes (AC-9).
 const chatTextMaxLength = 2000;
 
+/// The longest photo caption the server takes (AC-14).
+const chatCaptionMaxLength = 1000;
+
+/// What a location pin is called when the phone found no address (AC-17).
+const chatLocationFallbackLabel = 'Shared location';
+
+/// The line a list or a quote shows for a message: its text, a photo's
+/// caption after its icon, or the kind's label (AC-26, AC-28).
+String chatPreviewLine(String kind, String? text) {
+  final words = text?.trim() ?? '';
+  switch (kind) {
+    case 'photo':
+      return words.isEmpty ? '📷 Photo' : '📷 $words';
+    case 'location':
+      return '📍 Location';
+    default:
+      return words;
+  }
+}
+
 DateTime? _date(Object? value) =>
     value == null ? null : DateTime.tryParse(value.toString())?.toLocal();
 
@@ -397,6 +417,100 @@ ChatTicks ticksFor(ChatMessage message, ChatInfo? chat, String viewerId) {
   return ChatTicks.sent;
 }
 
+int? _int(Object? value) => value is num
+    ? value.toInt()
+    : int.tryParse(value?.toString() ?? '');
+
+double? _double(Object? value) => value is num
+    ? value.toDouble()
+    : double.tryParse(value?.toString() ?? '');
+
+/// A message's file (AC-18, AC-19): links that work for an hour from the
+/// server, or, while it waits to send, the photo on this phone.
+class ChatMedia extends Equatable {
+  const ChatMedia({
+    this.url,
+    this.expiresAt,
+    this.format,
+    this.width,
+    this.height,
+    this.localPath,
+  });
+
+  /// The one hour download link; null while waiting to send.
+  final String? url;
+  final DateTime? expiresAt;
+
+  /// The stored format, such as `jpg`; names the file in the phone's cache.
+  final String? format;
+  final int? width;
+  final int? height;
+
+  /// The photo on this phone while it waits to send.
+  final String? localPath;
+
+  /// Width over height, for a placeholder of the right shape.
+  double? get aspectRatio {
+    final w = width, h = height;
+    if (w == null || h == null || w <= 0 || h <= 0) return null;
+    return w / h;
+  }
+
+  static ChatMedia? fromJson(Object? json) {
+    if (json is! Map) return null;
+    return ChatMedia(
+      url: _text(json['url']),
+      expiresAt: _date(json['expiresAt']),
+      format: _text(json['format']),
+      width: _int(json['width']),
+      height: _int(json['height']),
+      localPath: _text(json['localPath']),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'url': url,
+    'expiresAt': expiresAt?.toUtc().toIso8601String(),
+    'format': format,
+    'width': width,
+    'height': height,
+    'localPath': localPath,
+  };
+
+  @override
+  List<Object?> get props => [url, expiresAt, format, width, height, localPath];
+}
+
+/// A location pin (AC-17).
+class ChatLocation extends Equatable {
+  const ChatLocation({
+    required this.lat,
+    required this.lng,
+    required this.label,
+  });
+
+  final double lat;
+  final double lng;
+  final String label;
+
+  static ChatLocation? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final lat = _double(json['lat']);
+    final lng = _double(json['lng']);
+    if (lat == null || lng == null) return null;
+    return ChatLocation(
+      lat: lat,
+      lng: lng,
+      label: _text(json['label']) ?? chatLocationFallbackLabel,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {'lat': lat, 'lng': lng, 'label': label};
+
+  @override
+  List<Object?> get props => [lat, lng, label];
+}
+
 /// One message in a chat, from the server or waiting in the outbox.
 class ChatMessage extends Equatable {
   const ChatMessage({
@@ -406,6 +520,8 @@ class ChatMessage extends Equatable {
     this.senderId,
     required this.kind,
     this.text,
+    this.media,
+    this.location,
     required this.createdAt,
     this.status = ChatMessageStatus.sent,
     this.error,
@@ -419,9 +535,13 @@ class ChatMessage extends Equatable {
   /// Null for a system notice.
   final String? senderId;
 
-  /// `text` or `system` in this slice.
+  /// `text`, `photo`, `location` or `system`.
   final String kind;
+
+  /// The text, a notice, or a photo's caption.
   final String? text;
+  final ChatMedia? media;
+  final ChatLocation? location;
 
   /// The server's time for a saved message; the time written for one that
   /// waits. Used for date separators and the time on the bubble only, never
@@ -446,8 +566,18 @@ class ChatMessage extends Equatable {
     senderId: _text(json['senderId']),
     kind: (json['kind'] ?? 'text').toString(),
     text: json['text']?.toString(),
+    media: ChatMedia.fromJson(json['media']),
+    location: ChatLocation.fromJson(json['location']),
     createdAt: _date(json['createdAt']) ?? DateTime.now(),
   );
+
+  /// The media and location as the phone keeps them beside a message.
+  Map<String, dynamic>? get extraJson => media == null && location == null
+      ? null
+      : {
+          if (media != null) 'media': media!.toJson(),
+          if (location != null) 'location': location!.toJson(),
+        };
 
   @override
   List<Object?> get props => [
@@ -457,6 +587,8 @@ class ChatMessage extends Equatable {
     senderId,
     kind,
     text,
+    media,
+    location,
     createdAt,
     status,
     error,

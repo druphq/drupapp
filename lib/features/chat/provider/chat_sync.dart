@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:drift/drift.dart' show Value;
@@ -8,10 +9,12 @@ import 'package:drup/features/auth/provider/auth_notifier.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/repository/chat_repository.dart';
 import 'package:drup/features/chat/service/chat_database.dart';
+import 'package:drup/features/chat/service/chat_media_store.dart';
 import 'package:drup/features/chat/service/chat_outbox.dart';
 import 'package:drup/features/chat/service/chat_push.dart';
 import 'package:drup/network/socket_client.dart';
 import 'package:drup/network/socket_events.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
@@ -46,6 +49,27 @@ abstract class ChatSource {
 
   /// Write a text message: it shows at once with a clock icon (AC-9).
   Future<void> sendText(String chatId, String text);
+
+  /// Write a photo (already shrunk on this phone) with an optional caption:
+  /// it shows at once with a progress ring while it uploads (AC-14, AC-18).
+  Future<void> sendPhoto(
+    String chatId, {
+    required String path,
+    String caption = '',
+    int? width,
+    int? height,
+  });
+
+  /// Write a location pin (AC-17).
+  Future<void> sendLocation(String chatId, ChatLocation location);
+
+  /// How far a waiting photo's upload has got, from 0 to 1; null when it
+  /// isn't uploading (AC-14).
+  ValueListenable<double?> uploadProgress(String clientId);
+
+  /// The message's file on this phone, downloading it the first time
+  /// (AC-19). Null when it can't be had right now.
+  Future<File?> mediaFile(ChatMessage message);
 
   /// Try a refused message again (AC-11).
   Future<void> retry(String clientId);
@@ -86,9 +110,11 @@ class ChatSync implements ChatSource {
     Future<List<({String chatId, String clientId, String text})>> Function()?
     pendingReplies,
     Future<void> Function(DateTime cutoff)? pruneNotifications,
+    ChatMediaStore? media,
     DateTime Function()? clock,
     @visibleForTesting Duration cleanupEvery = ChatSync.cleanupEvery,
   }) : _pruneNotifications = pruneNotifications,
+       _media = media,
        _clock = clock ?? DateTime.now,
        _cleanupEvery = cleanupEvery,
        _db = db,
@@ -98,14 +124,137 @@ class ChatSync implements ChatSource {
        _onSeen = onSeen,
        _pendingReplies = pendingReplies {
     _outbox = ChatOutbox(
-      store: _DatabaseOutboxStore(db, onSaved: _arrived),
+      store: _DatabaseOutboxStore(db, onSaved: _savedFromOutbox),
       ownerId: viewerId,
-      send: (item) => _repository.sendText(
-        item.chatId,
-        clientId: item.clientId,
-        text: item.body,
-      ),
+      send: _sendItem,
     );
+  }
+
+  /// The phone's chat files; null in tests that don't need them.
+  final ChatMediaStore? _media;
+
+  /// Upload progress of each waiting photo, by client id (AC-14).
+  final _progress = <String, ValueNotifier<double?>>{};
+
+  /// A media token is good for an hour; one older than this is uploaded
+  /// again rather than risk the send refusing it (AC-18).
+  static const _tokenFresh = Duration(minutes: 50);
+
+  @override
+  ValueListenable<double?> uploadProgress(String clientId) =>
+      _progress.putIfAbsent(clientId, () => ValueNotifier<double?>(null));
+
+  @override
+  Future<File?> mediaFile(ChatMessage message) async =>
+      await _media?.fetch(message);
+
+  static Map<String, dynamic> _extra(String? json) {
+    if (json == null || json.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(json);
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Send one waiting message by its kind (AC-9, AC-14, AC-17, AC-18).
+  Future<ChatSendResult> _sendItem(OutboxItem item) async {
+    switch (item.kind) {
+      case 'photo':
+        return _sendPhotoItem(item);
+      case 'location':
+        final location = ChatLocation.fromJson(_extra(item.extra));
+        if (location == null) {
+          return const ChatSendRefused(chatErrorFallback);
+        }
+        return _repository.send(
+          item.chatId,
+          clientId: item.clientId,
+          kind: 'location',
+          location: location,
+        );
+      default:
+        return _repository.sendText(
+          item.chatId,
+          clientId: item.clientId,
+          text: item.body,
+        );
+    }
+  }
+
+  /// A photo uploads first, unless it has a fresh token from an earlier try;
+  /// the token is kept so a failed send never uploads it twice (AC-18).
+  Future<ChatSendResult> _sendPhotoItem(OutboxItem item) async {
+    final extra = _extra(item.extra);
+    var token = extra['mediaToken'] as String?;
+    final tokenAt = DateTime.tryParse(extra['tokenAt']?.toString() ?? '');
+    final fresh =
+        token != null &&
+        tokenAt != null &&
+        _clock().toUtc().difference(tokenAt) < _tokenFresh;
+    if (!fresh) {
+      final path = extra['path'] as String?;
+      final file = path == null ? null : File(path);
+      if (file == null || !await file.exists()) {
+        return const ChatSendRefused(
+          "We couldn't find that photo. Please choose it again.",
+        );
+      }
+      final progress = _progress.putIfAbsent(
+        item.clientId,
+        () => ValueNotifier<double?>(null),
+      )..value = 0;
+      final uploaded = await _repository.uploadPhoto(
+        item.chatId,
+        file: file,
+        width: extra['width'] as int?,
+        height: extra['height'] as int?,
+        onProgress: (p) {
+          if (!_disposed) progress.value = p;
+        },
+      );
+      if (!_disposed) progress.value = null;
+      switch (uploaded) {
+        case ChatUploadRefused(:final message):
+          return ChatSendRefused(message);
+        case ChatUploadRetryLater():
+          return const ChatSendRetryLater();
+        case ChatUploaded(:final mediaToken):
+          token = mediaToken;
+          await _db.setOutboxExtra(
+            item.clientId,
+            jsonEncode({
+              ...extra,
+              'mediaToken': mediaToken,
+              'tokenAt': _clock().toUtc().toIso8601String(),
+            }),
+          );
+      }
+    }
+    return _repository.send(
+      item.chatId,
+      clientId: item.clientId,
+      kind: 'photo',
+      text: item.body,
+      mediaToken: token,
+    );
+  }
+
+  /// The server saved a message this phone wrote: a photo's waiting file
+  /// becomes the saved message's cached copy, then it is kept like a live
+  /// one.
+  Future<void> _savedFromOutbox(String clientId, ChatMessage message) async {
+    final id = message.id;
+    if (message.kind == 'photo' && id != null) {
+      await _media?.adopt(
+        clientId: clientId,
+        messageId: id,
+        format: message.media?.format,
+      );
+    }
+    _progress.remove(clientId)?.dispose();
+    await _arrived(message);
   }
 
   final ChatDatabase _db;
@@ -231,6 +380,14 @@ class ChatSync implements ChatSource {
         unawaited(_onSeen?.call(chatId));
       }
       await _pruneNotifications?.call(cutoff);
+      final media = _media;
+      if (media != null && !_disposed) {
+        final owners = await _db.fileOwners();
+        await media.prune(
+          messageIds: owners.messageIds,
+          clientIds: owners.clientIds,
+        );
+      }
     } catch (e) {
       debugPrint('ChatSync: cleanup: $e');
     }
@@ -461,6 +618,7 @@ class ChatSync implements ChatSource {
         kind: m.kind,
         body: Value(m.text),
         clientId: Value(m.clientId),
+        extra: Value(m.extraJson == null ? null : jsonEncode(m.extraJson)),
         createdAt: m.createdAt.toUtc(),
       );
 
@@ -607,13 +765,64 @@ class ChatSync implements ChatSource {
   }
 
   @override
+  Future<void> sendPhoto(
+    String chatId, {
+    required String path,
+    String caption = '',
+    int? width,
+    int? height,
+  }) async {
+    final clientId = const Uuid().v4();
+    final kept = await _media?.keepOutboxPhoto(clientId, path) ?? path;
+    final words = caption.trim();
+    await _db.enqueue(
+      clientId: clientId,
+      chatId: chatId,
+      ownerId: viewerId,
+      kind: 'photo',
+      body: words.length > chatCaptionMaxLength
+          ? words.substring(0, chatCaptionMaxLength)
+          : words,
+      extra: jsonEncode({'path': kept, 'width': width, 'height': height}),
+      writtenAt: DateTime.now().toUtc(),
+    );
+    _outbox.kick();
+  }
+
+  @override
+  Future<void> sendLocation(String chatId, ChatLocation location) async {
+    await _db.enqueue(
+      clientId: const Uuid().v4(),
+      chatId: chatId,
+      ownerId: viewerId,
+      kind: 'location',
+      body: '',
+      extra: jsonEncode(location.toJson()),
+      writtenAt: DateTime.now().toUtc(),
+    );
+    _outbox.kick();
+  }
+
+  @override
   Future<void> retry(String clientId) async {
+    // A refused photo uploads again: its token may be what was refused.
+    final row = await _db.outboxRow(clientId);
+    if (row != null && row.kind == 'photo') {
+      final extra = _extra(row.extra)
+        ..remove('mediaToken')
+        ..remove('tokenAt');
+      await _db.setOutboxExtra(clientId, jsonEncode(extra));
+    }
     await _db.markWaiting(clientId);
     _outbox.kick(fresh: true);
   }
 
   @override
-  Future<void> discard(String clientId) => _db.removeFromOutbox(clientId);
+  Future<void> discard(String clientId) async {
+    await _db.removeFromOutbox(clientId);
+    await _media?.removeOutbox(clientId);
+    _progress.remove(clientId)?.dispose();
+  }
 
   @override
   void opened(String chatId) {
@@ -635,6 +844,10 @@ class ChatSync implements ChatSource {
     _disposed = true;
     _cleanup?.cancel();
     _outbox.dispose();
+    for (final p in _progress.values) {
+      p.dispose();
+    }
+    _progress.clear();
     unawaited(_typing.close());
     unawaited(_changes.close());
     _lifecycle?.dispose();
@@ -662,15 +875,7 @@ List<ChatMessage> mergeMessages(
   final queued = [...waiting]..sort((a, b) => a.seq.compareTo(b.seq));
   return [
     for (final m in sorted)
-      ChatMessage(
-        id: m.id,
-        clientId: m.clientId,
-        chatId: m.chatId,
-        senderId: m.senderId,
-        kind: m.kind,
-        text: m.body,
-        createdAt: m.createdAt.toLocal(),
-      ),
+      _savedMessage(m),
     for (final o in queued)
       if (!savedClientIds.contains(o.clientId))
         ChatMessage(
@@ -679,6 +884,10 @@ List<ChatMessage> mergeMessages(
           senderId: o.ownerId,
           kind: o.kind,
           text: o.body,
+          media: o.kind == 'photo' ? _waitingPhoto(o.extra) : null,
+          location: o.kind == 'location'
+              ? ChatLocation.fromJson(ChatSync._extra(o.extra))
+              : null,
           createdAt: o.writtenAt.toLocal(),
           status: o.failed
               ? ChatMessageStatus.failed
@@ -694,17 +903,23 @@ class _DatabaseOutboxStore implements OutboxStore {
   final ChatDatabase _db;
 
   /// Keeps the saved message the way a live one is kept.
-  final Future<void> Function(ChatMessage message) onSaved;
+  final Future<void> Function(String clientId, ChatMessage message) onSaved;
 
   @override
   Future<List<OutboxItem>> waiting(String ownerId) async => [
     for (final row in await _db.waiting(ownerId))
-      (clientId: row.clientId, chatId: row.chatId, body: row.body),
+      (
+        clientId: row.clientId,
+        chatId: row.chatId,
+        body: row.body,
+        kind: row.kind,
+        extra: row.extra,
+      ),
   ];
 
   @override
   Future<void> saved(String clientId, ChatMessage message) async {
-    await onSaved(message);
+    await onSaved(clientId, message);
     await _db.removeFromOutbox(clientId);
   }
 
@@ -719,6 +934,12 @@ final chatDatabaseProvider = Provider<ChatDatabase>((ref) {
   final db = ChatDatabase();
   ref.onDispose(db.close);
   return db;
+});
+
+/// The phone's chat files (drupapp spec 0012, AC-19).
+final chatMediaStoreProvider = Provider<ChatMediaStore>((ref) {
+  final repository = ref.watch(chatRepositoryProvider);
+  return ChatMediaStore(freshLink: repository.mediaLink);
 });
 
 /// The chat layer while someone is signed in; null when signed out. Watched
@@ -737,6 +958,7 @@ final chatSyncProvider = Provider<ChatSync?>((ref) {
     onSeen: (chatId) async => (await ChatPushHandler.standard()).clear(chatId),
     pruneNotifications: (cutoff) async =>
         (await ChatPushHandler.standard()).prune(cutoff),
+    media: ref.watch(chatMediaStoreProvider),
     pendingReplies: () async => [
       for (final r in await (await ChatPushStore.open()).takePending())
         (chatId: r.chatId, clientId: r.clientId, text: r.text),
@@ -771,6 +993,7 @@ final chatWipeProvider = Provider<Future<void> Function()>((ref) {
     } catch (e) {
       debugPrint('Wiping chats failed: $e');
     }
+    await ref.read(chatMediaStoreProvider).wipe();
     try {
       await (await ChatPushHandler.standard()).clearAll();
     } catch (e) {
@@ -778,3 +1001,31 @@ final chatWipeProvider = Provider<Future<void> Function()>((ref) {
     }
   };
 });
+
+ChatMessage _savedMessage(MessageRow m) {
+  final extra = ChatSync._extra(m.extra);
+  return ChatMessage(
+    id: m.id,
+    clientId: m.clientId,
+    chatId: m.chatId,
+    senderId: m.senderId,
+    kind: m.kind,
+    text: m.body,
+    media: ChatMedia.fromJson(extra['media']),
+    location: ChatLocation.fromJson(extra['location']),
+    createdAt: m.createdAt.toLocal(),
+  );
+}
+
+/// A waiting photo, shown from its file on this phone.
+ChatMedia? _waitingPhoto(String? extraJson) {
+  final extra = ChatSync._extra(extraJson);
+  final path = extra['path'] as String?;
+  if (path == null) return null;
+  return ChatMedia(
+    localPath: path,
+    format: 'jpg',
+    width: extra['width'] as int?,
+    height: extra['height'] as int?,
+  );
+}

@@ -166,7 +166,13 @@ class _MemoryStore implements OutboxStore {
   final refused = <String, String>{};
 
   void add(String clientId, String chatId, {String owner = 'me'}) {
-    items.add((clientId: clientId, chatId: chatId, body: 'text $clientId'));
+    items.add((
+      clientId: clientId,
+      chatId: chatId,
+      body: 'text $clientId',
+      kind: 'text',
+      extra: null,
+    ));
     owners[clientId] = owner;
   }
 

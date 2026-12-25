@@ -1,14 +1,19 @@
 import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/features/chat/model/chat.dart';
+import 'dart:io';
+
 import 'package:drup/features/chat/ui/chat_format.dart';
+import 'package:drup/features/chat/ui/widgets/chat_media_views.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 /// One message (drupapp spec 0012): your own on the right with a clock while
 /// it waits and one tick once saved (AC-9, AC-20), others on the left, and a
-/// refused one in red with "Not sent. Tap to retry." (AC-11).
+/// refused one in red with "Not sent. Tap to retry." (AC-11). A photo or a
+/// location pin sits above any caption (AC-14, AC-17).
 class ChatBubble extends StatelessWidget {
   const ChatBubble({
     super.key,
@@ -17,7 +22,19 @@ class ChatBubble extends StatelessWidget {
     this.ticks = ChatTicks.sent,
     this.onFailedTap,
     this.animate = false,
+    this.loadMedia,
+    this.uploadProgress,
+    this.showMap = true,
   });
+
+  /// Finds or downloads a photo's file on this phone (AC-19).
+  final Future<File?> Function(ChatMessage message)? loadMedia;
+
+  /// A waiting photo's upload progress (AC-14).
+  final ValueListenable<double?>? uploadProgress;
+
+  /// False shows a location pin's card instead of a map (tests).
+  final bool showMap;
 
   final ChatMessage message;
   final bool mine;
@@ -42,11 +59,22 @@ class ChatBubble extends StatelessWidget {
         ? colors.onAccent.withValues(alpha: 0.8)
         : colors.textSecondary;
 
+    final load = loadMedia;
+    final location = message.location;
+    final Widget? media = message.kind == 'photo' && load != null
+        ? ChatPhoto(message: message, load: load, progress: uploadProgress)
+        : message.kind == 'location' && location != null
+        ? ChatLocationPin(location: location, showMap: showMap)
+        : null;
+    final words = message.text ?? '';
+
     final bubble = Container(
       constraints: BoxConstraints(
         maxWidth: MediaQuery.sizeOf(context).width * 0.78,
       ),
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+      padding: media == null
+          ? const EdgeInsets.fromLTRB(12, 8, 12, 6)
+          : const EdgeInsets.fromLTRB(4, 4, 4, 6),
       decoration: BoxDecoration(
         color: background,
         border: failed ? Border.all(color: colors.error, width: 1.5) : null,
@@ -61,32 +89,47 @@ class ChatBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            widthFactor: 1,
-            child: SelectableText(
-              message.text ?? '',
-              style: TextStyles.t2.copyWith(
-                fontSize: 16,
-                fontWeight: FontWeight.w400,
-                height: 1.35,
-                color: foreground,
+          ?media,
+          if (media == null || words.isNotEmpty)
+            Padding(
+              padding: media == null
+                  ? EdgeInsets.zero
+                  : const EdgeInsets.fromLTRB(8, 6, 8, 0),
+              child: SizedBox(
+                width: media == null ? null : chatMediaWidth - 16,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: media == null ? 1 : null,
+                  child: SelectableText(
+                    words,
+                    style: TextStyles.t2.copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w400,
+                      height: 1.35,
+                      color: foreground,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ),
           const SizedBox(height: 2),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                chatTime(message.createdAt, use24Hour: use24Hour),
-                style: TextStyles.body1.copyWith(fontSize: 12, color: meta),
-              ),
-              if (mine) ...[
-                const SizedBox(width: 4),
-                ChatTickIcon(ticks: ticks, color: meta),
+          Padding(
+            padding: media == null
+                ? EdgeInsets.zero
+                : const EdgeInsets.only(right: 8),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  chatTime(message.createdAt, use24Hour: use24Hour),
+                  style: TextStyles.body1.copyWith(fontSize: 12, color: meta),
+                ),
+                if (mine) ...[
+                  const SizedBox(width: 4),
+                  ChatTickIcon(ticks: ticks, color: meta),
+                ],
               ],
-            ],
+            ),
           ),
         ],
       ),

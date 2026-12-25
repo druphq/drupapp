@@ -8,10 +8,20 @@ import 'package:flutter/services.dart';
 
 /// The text box and Send button (drupapp spec 0012, AC-9). Send shows only
 /// as enabled once there is something to send; the bubble appears at once.
+/// The attach button beside the box opens Camera, Gallery and Location
+/// (AC-14, AC-17).
 class ChatComposer extends StatefulWidget {
-  const ChatComposer({super.key, required this.onSend, this.onChanged});
+  const ChatComposer({
+    super.key,
+    required this.onSend,
+    this.onChanged,
+    this.onAttach,
+  });
 
   final ValueChanged<String> onSend;
+
+  /// Opens the attach sheet; no attach button when null.
+  final VoidCallback? onAttach;
 
   /// Every change to the text, for "typing…" (AC-21).
   final ValueChanged<String>? onChanged;
@@ -57,10 +67,21 @@ class _ChatComposerState extends State<ChatComposer> {
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+          padding: EdgeInsets.fromLTRB(widget.onAttach == null ? 12 : 4, 8, 8, 8),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
+              if (widget.onAttach != null)
+                IconButton(
+                  tooltip: 'Attach a photo or location',
+                  constraints: const BoxConstraints.tightFor(
+                    width: 48,
+                    height: 48,
+                  ),
+                  color: colors.textSecondary,
+                  onPressed: widget.onAttach,
+                  icon: const Icon(Icons.add_circle_outline, size: 26),
+                ),
               Expanded(
                 child: TextField(
                   controller: _controller,
