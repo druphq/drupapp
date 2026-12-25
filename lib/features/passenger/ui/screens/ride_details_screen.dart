@@ -472,7 +472,6 @@ class _RideDetailsScreenState extends ConsumerState<RideDetailsScreen> {
                   rideId: ride.id,
                   otherPerson: 'your driver',
                   calling: ride.calling,
-                  phone: driver.phone,
                   peer: CallPeer(
                     userId: '',
                     firstName: driver.firstName,

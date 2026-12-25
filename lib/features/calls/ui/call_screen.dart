@@ -14,7 +14,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// "mm:ss" for a number of seconds.
 String formatCallDuration(int seconds) {
@@ -234,7 +233,6 @@ class _CallScreenState extends ConsumerState<CallScreen> {
                     onAudioOutput: () => _onAudioButton(context, ref),
                     onClose: notifier.dismiss,
                     onCallAgain: notifier.callAgain,
-                    onCallByPhone: _callByPhone,
                   ),
                   const Gap(32),
                 ],
@@ -245,11 +243,6 @@ class _CallScreenState extends ConsumerState<CallScreen> {
       ),
     );
   }
-}
-
-/// Opens the phone's dialer with the other person's number (AC-20).
-void _callByPhone(String phone) {
-  launchUrl(Uri(scheme: 'tel', path: phone));
 }
 
 String _otherPersonWords(CallPeer? peer) => otherPersonFor(peer?.roleLabel);
@@ -289,7 +282,6 @@ class _Controls extends StatelessWidget {
     required this.onAudioOutput,
     required this.onClose,
     required this.onCallAgain,
-    required this.onCallByPhone,
   });
 
   final CallState state;
@@ -299,7 +291,6 @@ class _Controls extends StatelessWidget {
   final VoidCallback onAudioOutput;
   final VoidCallback onClose;
   final VoidCallback onCallAgain;
-  final void Function(String phone) onCallByPhone;
 
   @override
   Widget build(BuildContext context) {
@@ -324,7 +315,6 @@ class _Controls extends StatelessWidget {
           state: state,
           onClose: onClose,
           onCallAgain: onCallAgain,
-          onCallByPhone: onCallByPhone,
         );
       case CallPhase.outgoing:
         return CallRoundButton(
@@ -540,27 +530,24 @@ Future<void> showAudioRouteSheet(
 }
 
 /// The buttons under a call that didn't go through: Call again first when it
-/// may help (no answer, declined, busy, couldn't connect, dropped), then Call
-/// by phone when this phone has the number, then Close (AC-9 to AC-13).
-/// One filled button at a time, so the next step is obvious.
+/// may help (no answer, declined, busy, couldn't connect, dropped), then
+/// Close (AC-9 to AC-13). Riders and drivers never get each other's numbers,
+/// so there is no Call by phone. One filled button at a time, so the next
+/// step is obvious.
 class _OutcomeActions extends StatelessWidget {
   const _OutcomeActions({
     required this.state,
     required this.onClose,
     required this.onCallAgain,
-    required this.onCallByPhone,
   });
 
   final CallState state;
   final VoidCallback onClose;
   final VoidCallback onCallAgain;
-  final void Function(String phone) onCallByPhone;
 
   @override
   Widget build(BuildContext context) {
-    final phone = state.peerPhone?.trim() ?? '';
     final callAgain = state.canCallAgain;
-    final byPhone = phone.isNotEmpty && state.outcome != CallOutcome.notOnRide;
     const size = Size(double.infinity, 56);
 
     return Column(
@@ -577,19 +564,8 @@ class _OutcomeActions extends StatelessWidget {
                   : 'Call again',
             ),
           ),
-        if (byPhone) ...[
-          if (callAgain) const Gap(12),
-          (callAgain ? OutlinedButton.icon : FilledButton.icon)(
-            style: callAgain
-                ? OutlinedButton.styleFrom(minimumSize: size)
-                : FilledButton.styleFrom(minimumSize: size),
-            onPressed: () => onCallByPhone(phone),
-            icon: const Icon(Icons.dialpad),
-            label: const Text('Call by phone'),
-          ),
-        ],
         const Gap(12),
-        if (callAgain || byPhone)
+        if (callAgain)
           TextButton(
             style: TextButton.styleFrom(minimumSize: size),
             onPressed: onClose,

@@ -120,6 +120,18 @@ void main() {
     expect(button.otherPerson, 'the sender');
   });
 
+  testWidgets("the sender's phone number never shows, even when sent", (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      _ride(user: {'_id': 'u1', 'firstName': 'Ada', 'phone': '+2348000000002'}),
+    );
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.textContaining('2348000000002'), findsNothing);
+    expect(find.textContaining('by phone'), findsNothing);
+  });
+
   testWidgets('a sender with no name falls back to "Sender"', (tester) async {
     await _open(tester, _ride(user: {'_id': 'u1'}));
     // The card title and the name line.

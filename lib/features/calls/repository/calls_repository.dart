@@ -7,13 +7,13 @@ import 'package:drup/features/calls/model/group_call.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// What a person sees when the server gives no usable answer (AC-25).
-const callErrorFallback =
-    'Something went wrong with the call. Try again, or call by phone.';
+/// What a person sees when the server gives no usable answer (AC-25). It
+/// never offers calling by phone: riders and drivers don't get each other's
+/// numbers.
+const callErrorFallback = 'Something went wrong with the call. Try again.';
 
-/// The same for a group call: riders have no phone numbers for each other,
-/// so it never offers calling by phone (drupapp spec 0010, AC-24).
-const groupCallErrorFallback = 'Something went wrong with the call. Try again.';
+/// The same for a group call (drupapp spec 0010, AC-24).
+const groupCallErrorFallback = callErrorFallback;
 
 /// Talks to drup-api's call endpoints (spec 0009). Failures come back as a
 /// failed [ApiResponse] whose message is already plain words.

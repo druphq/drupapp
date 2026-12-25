@@ -668,7 +668,6 @@ class _DriverRideDetailScreenState
     final name =
         '${p['firstName'] ?? p['first_name'] ?? ''} ${p['lastName'] ?? p['last_name'] ?? ''}'
             .trim();
-    final phone = (p['phone'] ?? p['phoneNumber'] ?? '').toString();
     final photo = photoUrlOf(p['profilePhoto'] ?? p['avatar']);
     final firstName = (p['firstName'] ?? p['first_name'] ?? '').toString();
     final riderId = (p['_id'] ?? p['id'] ?? '').toString();
@@ -678,7 +677,7 @@ class _DriverRideDetailScreenState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _passengerRow(name: name, phone: phone, photo: photo),
+          _passengerRow(name: name, photo: photo),
           // Call the rider in the app (spec 0009, AC-20); hidden unless the
           // switch is on and calling is open for this ride. A shared ride
           // with seats calls from the Passengers card instead, one per seat.
@@ -699,7 +698,6 @@ class _DriverRideDetailScreenState
                     calleeId: _isShared ? riderId : null,
                     otherPerson: otherPersonFor(_riderLabel),
                     calling: _calling,
-                    phone: phone,
                     peer: CallPeer(
                       userId: riderId,
                       firstName: firstName.isEmpty ? null : firstName,
@@ -729,11 +727,9 @@ class _DriverRideDetailScreenState
   bool get _callFromRiderCard =>
       !_isShared || (!_loadingPassengers && _passengers.isEmpty);
 
-  Widget _passengerRow({
-    required String name,
-    required String phone,
-    required String photo,
-  }) {
+  /// The rider as the driver sees them: name and photo, never their number
+  /// (riders and drivers keep in touch through in app calls and chat).
+  Widget _passengerRow({required String name, required String photo}) {
     return Row(
       children: [
         CircleAvatar(
@@ -756,16 +752,6 @@ class _DriverRideDetailScreenState
                   fontWeight: FontWeight.w600,
                 ),
               ),
-              if (phone.isNotEmpty) ...[
-                const Gap(2),
-                Text(
-                  phone,
-                  style: TextStyles.t2.copyWith(
-                    fontSize: 13,
-                    color: context.colors.textSecondary,
-                  ),
-                ),
-              ],
             ],
           ),
         ),
@@ -890,7 +876,6 @@ class _DriverRideDetailScreenState
                           calleeId: userId,
                           otherPerson: 'your passenger',
                           calling: calling,
-                          phone: (u['phone'] ?? '').toString(),
                           peer: CallPeer(
                             userId: userId,
                             firstName: firstName.isEmpty ? null : firstName,

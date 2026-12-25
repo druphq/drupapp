@@ -15,7 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// switch says yes and the ride's calling window is open. It stays hidden
 /// while the switch loads, when it can't be read, and when it is off.
 /// AC-12 and AC-20: it carries the missed call badge for that person, and
-/// "Call by phone instead" beside it.
+/// Never "Call by phone": riders and drivers don't see each other's numbers.
 void main() {
   const peer = CallPeer(
     userId: '',
@@ -28,7 +28,6 @@ void main() {
     required CallingWindow calling,
     MissedCalls missed = MissedCalls.none,
     CallPeer callPeer = peer,
-    String? phone,
   }) => ProviderScope(
     overrides: [
       audioCallsEnabledProvider.overrideWith((ref) => audioCalls()),
@@ -48,7 +47,6 @@ void main() {
           peer: callPeer,
           otherPerson: 'your driver',
           calling: calling,
-          phone: phone,
         ),
       ),
     ),
@@ -143,45 +141,12 @@ void main() {
     expect(badge.isLabelVisible, isFalse);
   });
 
-  testWidgets('Call by phone instead sits next to Call when there is a number '
-      '(AC-20)', (tester) async {
-    await tester.pumpWidget(
-      host(
-        audioCalls: () async => true,
-        calling: live,
-        phone: '+2348000000001',
-      ),
-    );
+  testWidgets('never offers Call by phone', (tester) async {
+    await tester.pumpWidget(host(audioCalls: () async => true, calling: live));
     await tester.pump();
-    expect(find.text('Call by phone instead'), findsOneWidget);
-    final size = tester.getSize(
-      find.ancestor(
-        of: find.text('Call by phone instead'),
-        matching: find.byType(TextButton),
-      ),
-    );
-    expect(size.height, greaterThanOrEqualTo(48));
-
-    // No number, no phone action.
-    await tester.pumpWidget(
-      host(audioCalls: () async => true, calling: live, phone: '  '),
-    );
-    await tester.pump();
-    expect(find.text('Call by phone instead'), findsNothing);
-  });
-
-  testWidgets('with the Call button hidden the screen stays as before', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      host(
-        audioCalls: () async => false,
-        calling: live,
-        phone: '+2348000000001',
-      ),
-    );
-    await tester.pump();
-    expect(find.text('Call by phone instead'), findsNothing);
+    expect(find.text('Call'), findsOneWidget);
+    expect(find.textContaining('by phone'), findsNothing);
+    expect(find.byIcon(Icons.dialpad), findsNothing);
   });
 
   test('reads calling from a ride and treats anything else as closed', () {

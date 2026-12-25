@@ -9,16 +9,14 @@ import 'package:drup/utils/extension.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// "Call" on a ride: checks the microphone, opens the call screen at once and
 /// starts the call (spec 0009, AC-5, AC-6). It carries the missed call badge
-/// for this person (AC-12) and, beside it, "Call by phone instead" (AC-20).
+/// for this person (AC-12). There is no "Call by phone": riders and drivers
+/// never see each other's numbers.
 ///
 /// Shows nothing unless the admin switch is on (read fresh, hidden while
 /// loading or on error, AC-1) and the ride's [calling] window is open (AC-3).
-/// The phone action shows only next to the Call button; with it hidden the
-/// screen stays as it was before in app calls.
 class CallButton extends ConsumerWidget {
   const CallButton({
     super.key,
@@ -27,7 +25,6 @@ class CallButton extends ConsumerWidget {
     required this.otherPerson,
     required this.calling,
     this.calleeId,
-    this.phone,
   });
 
   /// The ride this screen shows: the rider's own ride, or the driver's (the
@@ -48,10 +45,6 @@ class CallButton extends ConsumerWidget {
   /// Which passenger a driver calls; required on a shared ride (AC-2).
   final String? calleeId;
 
-  /// The other person's number, for "Call by phone instead" and for Call by
-  /// phone if the call fails.
-  final String? phone;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final enabled = ref.watch(audioCallsEnabledProvider).valueOrNull == true;
@@ -62,7 +55,6 @@ class CallButton extends ConsumerWidget {
     final missed = ref.watch(
       missedCallsProvider(rideId).select((m) => m.countFrom(peer.userId)),
     );
-    final number = phone?.trim() ?? '';
 
     final call = SizedBox(
       height: 48,
@@ -87,7 +79,6 @@ class CallButton extends ConsumerWidget {
             calleeId: calleeId,
             peer: peer,
             otherPerson: otherPerson,
-            phone: phone,
           );
         },
         icon: const Icon(Icons.call, size: 20),
@@ -98,42 +89,18 @@ class CallButton extends ConsumerWidget {
       ),
     );
 
-    return Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        Semantics(
-          label: missed == 0
-              ? null
-              : '$missed missed ${missed == 1 ? 'call' : 'calls'} from $otherPerson',
-          child: Badge(
-            isLabelVisible: missed > 0,
-            backgroundColor: colors.error,
-            textColor: FixedColors.white,
-            offset: const Offset(-2, -4),
-            label: ExcludeSemantics(child: Text('$missed')),
-            child: call,
-          ),
-        ),
-        if (number.isNotEmpty)
-          TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: colors.textSecondary,
-              minimumSize: const Size(48, 48),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-            ),
-            onPressed: () => launchUrl(Uri(scheme: 'tel', path: number)),
-            icon: const Icon(Icons.dialpad, size: 18),
-            label: Text(
-              'Call by phone instead',
-              style: TextStyles.t2.copyWith(
-                fontSize: 14,
-                color: colors.textSecondary,
-              ),
-            ),
-          ),
-      ],
+    return Semantics(
+      label: missed == 0
+          ? null
+          : '$missed missed ${missed == 1 ? 'call' : 'calls'} from $otherPerson',
+      child: Badge(
+        isLabelVisible: missed > 0,
+        backgroundColor: colors.error,
+        textColor: FixedColors.white,
+        offset: const Offset(-2, -4),
+        label: ExcludeSemantics(child: Text('$missed')),
+        child: call,
+      ),
     );
   }
 }
@@ -148,7 +115,6 @@ Future<void> placeCall(
   String? calleeId,
   required CallPeer peer,
   required String otherPerson,
-  String? phone,
 }) async {
   final allowed = await ensureMicrophone(context, otherPerson: otherPerson);
   if (!allowed || !context.mounted) return;
@@ -157,10 +123,5 @@ Future<void> placeCall(
   // One call at a time: not while in a group call (drupapp spec 0010, AC-7).
   if (ref.read(groupCallNotifierProvider).isLive) return;
   context.push(AppRoutes.callRoute);
-  await notifier.startCall(
-    rideId: rideId,
-    calleeId: calleeId,
-    peer: peer,
-    phone: phone,
-  );
+  await notifier.startCall(rideId: rideId, calleeId: calleeId, peer: peer);
 }

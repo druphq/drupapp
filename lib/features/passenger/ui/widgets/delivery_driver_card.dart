@@ -10,7 +10,7 @@ import 'package:gap/gap.dart';
 
 /// The driver carrying a sender's delivery, on the delivery details screen
 /// (spec 0009, AC-28): who they are and which car, and under it the in app
-/// Call button with its missed badge and "Call by phone instead".
+/// Call button with its missed badge.
 ///
 /// Shows nothing until a driver has accepted. Once calling closes, or with the
 /// admin switch off, the card stays as a record and [CallButton] hides itself
@@ -55,7 +55,6 @@ class DeliveryDriverCard extends StatelessWidget {
             rideId: delivery.id,
             otherPerson: 'your driver',
             calling: delivery.calling,
-            phone: driver.phone,
             // The driver's user id isn't on the ride read (`id` is their
             // driver profile), so the badge counts every caller, as on the
             // rider's ride screen; only the driver calls a sender (AC-12).

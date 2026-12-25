@@ -1,5 +1,5 @@
 // Spec 0009, AC-28: the sender's delivery details show the driver who
-// accepted, with the in app Call button and "Call by phone instead" while
+// accepted, with the in app Call button (never a phone number) while
 // calling is open; the card stays as a record without them once calling
 // closes or the switch is off, and nothing shows before a driver accepts.
 import 'package:drup/di/notifiers.dart';
@@ -118,19 +118,19 @@ void main() {
     });
   });
 
-  testWidgets('shows the driver, Call and Call by phone while calling is '
-      'open', (tester) async {
+  testWidgets('shows the driver and Call, never the number, while calling '
+      'is open', (tester) async {
     await tester.pumpWidget(_host(_delivery(calling: {'open': true})));
     await tester.pump();
     expect(find.text('Your driver'), findsOneWidget);
     expect(find.text('Chinedu Okafor'), findsOneWidget);
     expect(find.text('ABC123XY'), findsOneWidget);
     expect(find.text('Call'), findsOneWidget);
-    expect(find.text('Call by phone instead'), findsOneWidget);
+    expect(find.textContaining('by phone'), findsNothing);
+    expect(find.text('+2348000000003'), findsNothing);
 
     final button = tester.widget<CallButton>(find.byType(CallButton));
     expect(button.rideId, 'd1');
-    expect(button.phone, '+2348000000003');
     expect(button.otherPerson, 'your driver');
     // The badge counts every caller: the ride read has the driver's profile
     // id, not their user id (AC-12).

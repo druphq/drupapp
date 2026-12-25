@@ -343,7 +343,7 @@ void main() {
   });
 
   group('slice 2: outcomes, Call again, both calling', () {
-    test('busy offers Call again and Call by phone (AC-13)', () async {
+    test('busy offers Call again (AC-13)', () async {
       repo.onStart = () async => ApiResponse.failure(
         message: "They're on another call. Try again in a moment.",
         statusCode: 409,
@@ -353,7 +353,6 @@ void main() {
         rideId: 'host',
         calleeId: 'p2',
         peer: _driverPeer,
-        phone: '+2348000000000',
       );
       expect(notifier.state.outcome, CallOutcome.busy);
       expect(
@@ -361,7 +360,6 @@ void main() {
         "They're on another call. Try again in a moment.",
       );
       expect(notifier.state.canCallAgain, isTrue);
-      expect(notifier.state.peerPhone, '+2348000000000');
     });
 
     test('Call again calls the same passenger on the same ride', () async {

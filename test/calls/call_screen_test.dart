@@ -267,7 +267,6 @@ void main() {
     CallState ended(
       CallOutcome outcome, {
       bool isCaller = true,
-      String? phone = '+2348000000000',
       String? message,
       int? duration,
     }) => CallState(
@@ -275,7 +274,6 @@ void main() {
       callId: 'c1',
       rideId: 'r1',
       peer: driver,
-      peerPhone: phone,
       isCaller: isCaller,
       outcome: outcome,
       message: message,
@@ -286,32 +284,32 @@ void main() {
       'no answer': (
         ended(CallOutcome.noAnswer),
         'No answer.',
-        ['Call again', 'Call by phone', 'Close'],
+        ['Call again', 'Close'],
       ),
       'declined': (
         ended(CallOutcome.declined),
         "They can't take your call right now.",
-        ['Call again', 'Call by phone', 'Close'],
+        ['Call again', 'Close'],
       ),
       'busy': (
         ended(CallOutcome.busy),
         "They're on another call. Try again in a moment.",
-        ['Call again', 'Call by phone', 'Close'],
+        ['Call again', 'Close'],
       ),
       "couldn't connect": (
         ended(CallOutcome.failed),
         "We couldn't connect the call.",
-        ['Call again', 'Call by phone', 'Close'],
+        ['Call again', 'Close'],
       ),
       'dropped': (
         ended(CallOutcome.dropped),
         'Call dropped.',
-        ['Call again', 'Call by phone', 'Close'],
+        ['Call again', 'Close'],
       ),
       'dropped, for the person who was called': (
         ended(CallOutcome.dropped, isCaller: false),
         'Call dropped.',
-        ['Call by phone', 'Close'],
+        ['Close'],
       ),
       'no longer on the ride': (
         ended(CallOutcome.notOnRide),
@@ -321,19 +319,18 @@ void main() {
       'the ring ran out while deciding': (
         ended(CallOutcome.missedHere, isCaller: false),
         'You missed this call.',
-        ['Call back', 'Call by phone', 'Close'],
+        ['Call back', 'Close'],
       ),
       'a refusal in the server words': (
         ended(
           CallOutcome.error,
-          phone: null,
           message: 'Calling is closed for this ride.',
         ),
         'Calling is closed for this ride.',
         ['Close'],
       ),
       'an error with no words of its own (AC-25)': (
-        ended(CallOutcome.error, phone: null),
+        ended(CallOutcome.error),
         callErrorFallback,
         ['Close'],
       ),

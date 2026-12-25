@@ -54,7 +54,6 @@ class CallState {
     this.rideId,
     this.calleeId,
     this.peer,
-    this.peerPhone,
     this.isCaller = false,
     this.ringConfirmed = false,
     this.connectedAt,
@@ -79,9 +78,6 @@ class CallState {
   /// The other person (filled from the ride at once, then from the server).
   final CallPeer? peer;
 
-  /// The other person's phone number, for Call by phone; empty when this
-  /// phone doesn't have it (AC-20).
-  final String? peerPhone;
   final bool isCaller;
 
   /// True once the server confirmed the call is ringing ("Calling…" turns
@@ -151,7 +147,6 @@ class CallState {
     String? rideId,
     String? calleeId,
     CallPeer? peer,
-    String? peerPhone,
     bool? isCaller,
     bool? ringConfirmed,
     DateTime? connectedAt,
@@ -170,7 +165,6 @@ class CallState {
     rideId: rideId ?? this.rideId,
     calleeId: calleeId ?? this.calleeId,
     peer: peer ?? this.peer,
-    peerPhone: peerPhone ?? this.peerPhone,
     isCaller: isCaller ?? this.isCaller,
     ringConfirmed: ringConfirmed ?? this.ringConfirmed,
     connectedAt: connectedAt ?? this.connectedAt,
@@ -342,12 +336,11 @@ class CallNotifier extends StateNotifier<CallState> {
 
   /// Call the other person on [rideId]. [peer] fills the screen at once from
   /// the ride the app already has (AC-6). A driver on a shared ride names the
-  /// passenger with [calleeId] (AC-2); [phone] is kept for Call by phone.
+  /// passenger with [calleeId] (AC-2).
   Future<void> startCall({
     required String rideId,
     String? calleeId,
     CallPeer? peer,
-    String? phone,
   }) async {
     if (state.phase != CallPhase.idle && state.phase != CallPhase.ended) return;
     _clear();
@@ -356,7 +349,6 @@ class CallNotifier extends StateNotifier<CallState> {
       rideId: rideId,
       calleeId: calleeId,
       peer: peer,
-      peerPhone: phone,
       isCaller: true,
     );
 
@@ -560,12 +552,7 @@ class CallNotifier extends StateNotifier<CallState> {
       // Call back is looking at their missed calls (AC-12).
       unawaited(_repository.markMissedSeen(rideId, callerId));
     }
-    await startCall(
-      rideId: rideId,
-      calleeId: state.calleeId,
-      peer: state.peer,
-      phone: state.peerPhone,
-    );
+    await startCall(rideId: rideId, calleeId: state.calleeId, peer: state.peer);
   }
 
   /// A call push that reached the open app (spec 0009, App push handling):
@@ -1113,7 +1100,6 @@ class CallNotifier extends StateNotifier<CallState> {
       rideId: state.rideId,
       calleeId: state.calleeId,
       peer: state.peer,
-      peerPhone: state.peerPhone,
       isCaller: state.isCaller,
       outcome: outcome,
       durationSeconds: durationSeconds,
