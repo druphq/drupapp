@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:drup/features/ads/model/ad.dart';
 import 'package:drup/features/ads/ui/ad_slot.dart';
 import 'package:drup/di/notifiers.dart';
@@ -44,6 +46,11 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
   _StatusFilter _ridesFilter = _StatusFilter.upcoming;
   _StatusFilter _deliveryFilter = _StatusFilter.upcoming;
 
+  /// Live changes to any of the person's rides or deliveries (matched, picked
+  /// up, finished, cancelled), so the lists never show a stale status.
+  StreamSubscription<String>? _updates;
+  Timer? _refreshSoon;
+
   @override
   void initState() {
     super.initState();
@@ -51,17 +58,32 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetchAllData();
     });
-  }
-
-  Future<void> _fetchAllData() async {
-    await Future.wait([_fetchUpcomingRides(), _fetchRideHistory()]);
-  }
-
-  Future<void> _fetchUpcomingRides() async {
-    setState(() {
-      _isLoadingUpcoming = true;
-      _upcomingError = null;
+    // One change can send a few events (the person's own and the ride
+    // room's), so wait for them to settle and read once, without spinners.
+    _updates = ref.read(socketClientProvider).onRideUpdated.listen((_) {
+      _refreshSoon?.cancel();
+      _refreshSoon = Timer(const Duration(milliseconds: 400), () {
+        if (mounted) _fetchAllData(quiet: true);
+      });
     });
+  }
+
+  /// Reads both lists. [quiet] keeps what is on screen while it loads, and
+  /// keeps it (with no error) if the read fails.
+  Future<void> _fetchAllData({bool quiet = false}) async {
+    await Future.wait([
+      _fetchUpcomingRides(quiet: quiet),
+      _fetchRideHistory(quiet: quiet),
+    ]);
+  }
+
+  Future<void> _fetchUpcomingRides({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        _isLoadingUpcoming = true;
+        _upcomingError = null;
+      });
+    }
 
     try {
       final rideRepo = ref.read(rideRepositoryProvider);
@@ -69,7 +91,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
       final status = response.statusCode;
       // No active ride is an ordinary answer. Only a real fault is an error.
       final failed = !response.success && (status == null || status >= 500);
-      if (!mounted) return;
+      if (!mounted || (quiet && failed)) return;
       setState(() {
         _upcomingRides = response.success && response.data?.ride != null
             ? [response.data!.ride!]
@@ -79,7 +101,7 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
       });
     } catch (_) {
       // A reply the app could not read must not leave the spinner on.
-      if (!mounted) return;
+      if (!mounted || quiet) return;
       setState(() {
         _upcomingRides = [];
         _upcomingError = _loadFailedMessage;
@@ -91,14 +113,16 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
   static const _loadFailedMessage =
       'We could not load your rides. Check your connection and try again.';
 
-  Future<void> _fetchRideHistory() async {
-    setState(() {
-      _isLoadingHistory = true;
-      _historyError = null;
-    });
+  Future<void> _fetchRideHistory({bool quiet = false}) async {
+    if (!quiet) {
+      setState(() {
+        _isLoadingHistory = true;
+        _historyError = null;
+      });
+    }
 
     final ok = await ref.read(rideNotifierProvider.notifier).fetchRideHistory();
-    if (!mounted) return;
+    if (!mounted || (quiet && !ok)) return;
     final RideState rideState = ref.read(rideNotifierProvider);
 
     setState(() {
@@ -138,6 +162,8 @@ class _RideHistoryScreenState extends ConsumerState<RideHistoryScreen>
 
   @override
   void dispose() {
+    _updates?.cancel();
+    _refreshSoon?.cancel();
     _tabController.dispose();
     super.dispose();
   }

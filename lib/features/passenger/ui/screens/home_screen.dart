@@ -864,8 +864,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                           : CurrentTripCard(
                               ride: currentTrip,
                               onOpen: () => context.push(
-                                '${AppRoutes.rideStatusRoute}?rideId='
-                                '${Uri.encodeQueryComponent(currentTrip.id)}',
+                                currentTripLocation(currentTrip),
                               ),
                             ),
                     ),
