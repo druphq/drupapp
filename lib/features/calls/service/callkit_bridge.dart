@@ -337,7 +337,10 @@ CallKitParams _params(IncomingRing ring) => CallKitParams(
   android: const AndroidParams(
     isCustomNotification: true,
     isShowLogo: false,
-    isShowCallID: false,
+    // The handle carries the role line ("Your driver", "Passenger", "Shared
+    // ride call"): shown under the name on the ring, full screen and heads up
+    // (spec 0009 AC-7, drupapp spec 0010 AC-6). It is never a phone number.
+    isShowCallID: true,
     isShowFullLockedScreen: true,
     // Drup's own ring, so people know the call is from Drup, not the phone
     // (AC-7). The file is res/raw/drup_call_ring.wav; it plays on the ring

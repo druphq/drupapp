@@ -201,7 +201,7 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     final callId = data['callId']?.toString() ?? '';
     if (rideId.isEmpty) return;
     PendingPush.run(() {
-      if (ref.read(isDriverMode)) return;
+      if (ref.read(isInDriverModeProvider)) return;
       unawaited(ref.read(callsRepositoryProvider).markGroupMissedSeen(rideId));
       final context = rootNavigator.currentContext;
       if (join && callId.isNotEmpty && context != null) {
@@ -221,7 +221,7 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     handleMissedCallTap(
       data,
       callBack: callBack,
-      isDriver: () => ref.read(isDriverMode),
+      isDriver: () => ref.read(isInDriverModeProvider),
       markSeen: ref.read(callsRepositoryProvider).markMissedSeen,
       openRoute: (route) => ref.read(routerProvider).push(route),
       callBackTo: (call) {

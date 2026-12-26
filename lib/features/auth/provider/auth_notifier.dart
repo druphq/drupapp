@@ -275,6 +275,17 @@ final isDriverMode = Provider<bool>((ref) {
   );
 });
 
+/// The app is in driver mode now: the stored `activeRole`, which flips when
+/// the person switches modes. Not [isDriverMode], which is true for anyone
+/// whose account can drive, even while they ride as a passenger.
+final isInDriverModeProvider = Provider<bool>((ref) {
+  final authState = ref.watch(authNotifierProvider);
+  return authState.maybeWhen(
+    data: (user) => user?.activeRole == 'driver',
+    orElse: () => false,
+  );
+});
+
 // Provider instance
 final authNotifierProvider =
     StateNotifierProvider<AuthNotifier, AsyncValue<User?>>((ref) {

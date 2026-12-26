@@ -709,13 +709,21 @@ class GroupCallNotifier extends StateNotifier<GroupCallState> {
           callId,
           CallPeer(
             userId: '',
-            firstName: '$groupCallRoleLabel · ${_inCall.length} in call',
-            roleLabel: groupCallRoleLabel,
+            firstName: ongoingCallTitle(_inCall.length),
+            roleLabel: 'Call in progress',
           ),
         ),
       );
     }
   }
+
+  /// The ongoing notification's title (AC-16). Android can't change it once
+  /// shown, so the count shows only when others are already in the call: the
+  /// starter goes live alone, and "1 in call" would stay wrong all call long.
+  @visibleForTesting
+  static String ongoingCallTitle(int inCall) => inCall > 1
+      ? '$groupCallRoleLabel · $inCall in call'
+      : groupCallRoleLabel;
 
   /// Ask again anyone who was in the call and has not offered yet (AC-8).
   void _resendReady() {

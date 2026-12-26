@@ -21,6 +21,16 @@ const ada = 'u-ada';
 const chi = 'u-chi';
 
 void main() {
+  // Android can't change the ongoing notification once shown, so a starter
+  // who goes live alone never sees a count that stays wrong (AC-16).
+  test('the ongoing title counts only when others are already in', () {
+    expect(GroupCallNotifier.ongoingCallTitle(1), 'Shared ride call');
+    expect(
+      GroupCallNotifier.ongoingCallTitle(3),
+      'Shared ride call · 3 in call',
+    );
+  });
+
   late StreamController<CallSocketEvent> events;
   Map<String, dynamic> ringData() => {
     'call': {
@@ -554,7 +564,7 @@ void main() {
       expect(await liveStore.read(), 'call-1');
       expect(live, [true]);
       expect(ringer.ongoing.single.$1, 'call-1');
-      expect(ringer.ongoing.single.$2, startsWith('Shared ride call · '));
+      expect(ringer.ongoing.single.$2, startsWith('Shared ride call'));
 
       await notifier.hangUp();
       expect(await liveStore.read(), isNull);

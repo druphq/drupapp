@@ -11,7 +11,7 @@ _Steps derived from drupapp spec 0010 acceptance criteria, slice 1 (one group ca
 - [ ] A rider alone on a shared trip, or on an individual ride → no "Riding with" card → AC-2, AC-4
 - [ ] A taps Call group for the first time → the microphone explainer reads "Drup needs your microphone so you can talk to the other riders", then the system prompt → AC-5
 - [x] After allowing, the group call screen shows within 100 ms with "Shared ride call" and B's tile reading "Calling…" → AC-5, AC-12
-- [ ] B's phone rings with Drup's ring, showing A's first name and photo and the role line "Shared ride call" → AC-6 · **FAILED 2026-12-26: the heads up ring reads "Incoming call" and the lock screen ring shows only the name; the role line never shows**
+- [ ] B's phone rings with Drup's ring, showing A's first name and photo and the role line "Shared ride call" → AC-6 · **Failed 2026-12-26 (no role line); fixed, the heads up ring now reads "Dan · Shared ride call" on the emulator; the lock screen ring not rechecked**
 - [x] B accepts → both tiles go "Connecting…" then "In the call"; A and B hear each other both ways through the relay; the timer counts from the first join → AC-8, AC-12
 - [x] Mute, Speaker and Hang up show on both, Hang up the largest at the bottom centre; Mute silences that phone → AC-12
 - [x] B hangs up → A sees "Call ended · mm:ss" for about 1.5 s and returns to the trip screen; B also returns → AC-13
@@ -28,7 +28,7 @@ _Steps derived from drupapp spec 0010 acceptance criteria, slice 1 (one group ca
 - [ ] Host ride: B sends their own ride id and finds the host ride's group (same `group.id` as A's) → AC-2
 - [ ] Card names and photos come from `User.firstName` / `profilePhoto` (change B's first name, reopen A's trip screen) → AC-4
 - [ ] Card visibility: `audio_calls_enabled` off → no card; on → card (the `groupCalls` switch comes in slice 2) → AC-1
-- [ ] Ring starter name and photo: A's `User.firstName` and `profilePhoto` → AC-6 · **FAILED 2026-12-26: name shows, role line missing (see the ring step)**
+- [ ] Ring starter name and photo: A's `User.firstName` and `profilePhoto` → AC-6 · **Fixed with the ring step**
 - [x] Tiles and states: the start, accept or join answer's `members` and `inCall`, then `call:group` events → AC-12
 - [x] Timer: counts from the call's `answeredAt` → AC-8
 
@@ -54,7 +54,7 @@ _Setup as above, plus a third rider C (shared_3) on a second emulator for the bu
 - [ ] Every other rider busy → A sees "The other riders are on another call. Try again in a moment." → AC-7
 - [ ] B is being rung for the group call and tries to call the driver → "Finish your current call first."; the driver calling B finds B busy → AC-7
 - [ ] The Call group button shows a red count of B's missed group calls; tapping Call group, Join or the notice clears it → AC-10
-- [ ] Tapping the missed notice opens B's trip screen; its Join button (app open) joins the call while live, or shows "That call has ended." with Call again → AC-10 · **FAILED 2026-12-26: Join on the notice of an ended call does nothing (no message, trip screen not opened)**
+- [ ] Tapping the missed notice opens B's trip screen; its Join button (app open) joins the call while live, or shows "That call has ended." with Call again → AC-10 · **Failed 2026-12-26 for a rider whose account can also drive (the tap read "can drive" as "in driver mode"); fixed, rechecked on the emulator: Join on an ended call shows "That call has ended." with Call again, a plain tap opens the trip**
 - [x] Tapping Call group while one's own phone is ringing for the call joins it and stops the ring → AC-8
 - [ ] Three riders in one call all hear each other (each phone holds two connections) → AC-8
 - [x] Six starts in ten minutes → the seventh says "You've called a lot in a short time. Please wait a few minutes." → spec 0009 rate limit
@@ -71,7 +71,7 @@ _Setup as above, plus a third rider C (shared_3) on a second emulator for the bu
 - [ ] One connection never comes up (block one phone's relay port, or a poor network) → that tile reads "Can't connect" after 15 s while the others still hear each other → AC-15
 - [ ] A phone loses every connection for 15 s → it leaves with "Call dropped." (or "We couldn't connect the call." if it never connected) and Call again; the call goes on for the others → AC-15
 - [ ] A bad network on one connection → "Weak connection" on that rider's tile → AC-15
-- [ ] With the screen locked or the app in the background, the call keeps going and Android shows the ongoing call notification "Shared ride call · N in call" with Hang up (N is the count when it was shown; it does not update) → AC-16 · **FAILED 2026-12-26: the notification reads "Shared ride call · 1 in call" with 2 in the call, text "On-going call"**
+- [ ] With the screen locked or the app in the background, the call keeps going and Android shows the ongoing call notification "Shared ride call · N in call" with Hang up (N is the count when it was shown; it does not update) → AC-16 · **Failed 2026-12-26 (the starter goes live alone and Android can't update the count); changed: the starter's reads "Shared ride call · Call in progress", someone who answered the ring sees "Dan · Shared ride call"; the count shows only when others are already in. For /architect to ratify against AC-16**
 - [ ] Swipe the app away mid call, open it again → the server no longer lists that rider in the call (the others see "Left") → AC-16
 - [ ] Toggle airplane mode briefly mid call (on the emulator) → the socket comes back and the phone rejoins with a fresh connection instead of hanging up → AC-16
 
