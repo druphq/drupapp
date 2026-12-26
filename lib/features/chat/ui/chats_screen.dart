@@ -233,6 +233,7 @@ class ChatRow extends ConsumerWidget {
                     ],
                     // As wide as a single photo with its ring, so titles line up.
                     size: 56,
+                    tintOf: (m) => chatMemberTint(context, chat, m.userId),
                   )
                 else
                   GroupRiderAvatar(

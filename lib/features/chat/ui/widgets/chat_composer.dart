@@ -1,6 +1,7 @@
 import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/service/voice_recorder.dart';
+import 'package:drup/features/chat/ui/widgets/chat_group_avatars.dart';
 import 'package:drup/features/chat/ui/widgets/chat_mentions.dart';
 import 'package:drup/features/chat/ui/widgets/chat_reply.dart';
 import 'package:drup/features/chat/ui/widgets/chat_voice_note.dart';
@@ -38,7 +39,11 @@ class ChatComposer extends StatefulWidget {
     this.mentionable = const [],
     this.viewerId = '',
     this.onSendMentions,
+    this.mentionTint,
   });
+
+  /// Each rider's colour in the `@` list.
+  final ChatTint? Function(ChatMember member)? mentionTint;
 
   /// In a group, the current members `@` lists (AC-35); empty elsewhere.
   final List<ChatMember> mentionable;
@@ -338,6 +343,7 @@ class _ChatComposerState extends State<ChatComposer>
                 child: ChatMentionPicker(
                   members: mentions,
                   onPick: _pickMention,
+                  tintOf: widget.mentionTint,
                 ),
               ),
             if (chips)

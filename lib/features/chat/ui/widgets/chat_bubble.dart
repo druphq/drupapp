@@ -44,8 +44,23 @@ class ChatBubble extends StatelessWidget {
     this.onSwipeReply,
     this.highlighted = false,
     this.senderName,
+    this.senderColor,
+    this.senderFace,
+    this.faceSpace = false,
     this.mentionNames = const [],
   });
+
+  /// The colour of [senderName]: the sender's own colour in a group, so two
+  /// riders with the same first name can be told apart.
+  final Color? senderColor;
+
+  /// In a group, the sender's photo or initial beside the first bubble of
+  /// their run.
+  final Widget? senderFace;
+
+  /// In a group, leave the face's room beside the later bubbles of a run,
+  /// so they line up under the first.
+  final bool faceSpace;
 
   /// In a group, the sender's first name above the first of their bubbles
   /// in a row (AC-32); null elsewhere.
@@ -271,7 +286,7 @@ class ChatBubble extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: TextStyles.t3.copyWith(
                 fontWeight: FontWeight.w700,
-                color: colors.accent,
+                color: senderColor ?? colors.accent,
               ),
             ),
           ),
@@ -332,6 +347,23 @@ class ChatBubble extends StatelessWidget {
       );
     }
 
+    // In a group, the sender's face sits beside the first bubble of a run
+    // and later bubbles keep its room, so a run lines up.
+    final face = senderFace;
+    if (!mine && (face != null || faceSpace)) {
+      content = Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: SizedBox.square(dimension: 32, child: face),
+          ),
+          const SizedBox(width: 8),
+          Flexible(child: content),
+        ],
+      );
+    }
     final aligned = Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Padding(

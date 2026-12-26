@@ -1,5 +1,4 @@
-import 'package:drup/features/calls/model/group_call.dart';
-import 'package:drup/features/calls/ui/widgets/group_rider_avatar.dart';
+import 'package:drup/features/chat/ui/widgets/chat_group_avatars.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
@@ -80,10 +79,15 @@ class ChatMentionPicker extends StatelessWidget {
     super.key,
     required this.members,
     required this.onPick,
+    this.tintOf,
   });
 
   final List<ChatMember> members;
   final ValueChanged<ChatMember> onPick;
+
+  /// Each rider's colour in the group, so two riders with the same first
+  /// name can be told apart here as over their bubbles.
+  final ChatTint? Function(ChatMember member)? tintOf;
 
   @override
   Widget build(BuildContext context) {
@@ -109,13 +113,10 @@ class ChatMentionPicker extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                     child: Row(
                       children: [
-                        GroupRiderAvatar(
-                          rider: GroupRider(
-                            userId: m.userId,
-                            firstName: m.displayName,
-                            photoUrl: m.photo,
-                          ),
-                          radius: 16,
+                        ChatMemberFace(
+                          member: m,
+                          radius: 18,
+                          tint: tintOf?.call(m),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -124,7 +125,7 @@ class ChatMentionPicker extends StatelessWidget {
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyles.t2.copyWith(
-                              color: colors.textPrimary,
+                              color: tintOf?.call(m)?.fg ?? colors.textPrimary,
                             ),
                           ),
                         ),

@@ -1,5 +1,3 @@
-import 'package:drup/features/calls/model/group_call.dart';
-import 'package:drup/features/calls/ui/widgets/group_rider_avatar.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
@@ -10,10 +8,18 @@ import 'package:flutter/material.dart';
 /// single one, each a photo or the first letter of the first name. [size] is
 /// the whole stack's width and height.
 class ChatGroupAvatars extends StatelessWidget {
-  const ChatGroupAvatars({super.key, required this.members, this.size = 44});
+  const ChatGroupAvatars({
+    super.key,
+    required this.members,
+    this.size = 44,
+    this.tintOf,
+  });
 
   final List<ChatMember> members;
   final double size;
+
+  /// Each rider's colour in the group (`chatMemberTint`).
+  final ChatTint? Function(ChatMember member)? tintOf;
 
   /// How far the ring around the front photo reaches.
   static const ring = 2.0;
@@ -31,7 +37,11 @@ class ChatGroupAvatars extends StatelessWidget {
                 backgroundColor: colors.accentSoft,
                 child: Icon(Icons.groups, color: colors.accent),
               )
-            : _Face(member: shown.first, radius: size / 2),
+            : ChatMemberFace(
+                member: shown.first,
+                radius: size / 2,
+                tint: tintOf?.call(shown.first),
+              ),
       );
     }
     // Each photo is 70% of the box; together they fill it corner to corner.
@@ -43,7 +53,11 @@ class ChatGroupAvatars extends StatelessWidget {
           Positioned(
             left: 0,
             top: 0,
-            child: _Face(member: shown[0], radius: face / 2),
+            child: ChatMemberFace(
+              member: shown[0],
+              radius: face / 2,
+              tint: tintOf?.call(shown[0]),
+            ),
           ),
           Positioned(
             right: 0,
@@ -55,7 +69,11 @@ class ChatGroupAvatars extends StatelessWidget {
                 shape: BoxShape.circle,
                 color: colors.surface,
               ),
-              child: _Face(member: shown[1], radius: face / 2 - ring),
+              child: ChatMemberFace(
+                member: shown[1],
+                radius: face / 2 - ring,
+                tint: tintOf?.call(shown[1]),
+              ),
             ),
           ),
         ],
@@ -64,12 +82,42 @@ class ChatGroupAvatars extends StatelessWidget {
   }
 }
 
-/// One rider's photo, or the first letter of their first name.
-class _Face extends StatelessWidget {
-  const _Face({required this.member, required this.radius});
+/// A colour pair that marks one rider in a group: [fg] for their name and
+/// initial, [bg] behind the initial.
+typedef ChatTint = ({Color fg, Color bg});
+
+/// The colour that marks [userId] in a group chat, so two riders with the
+/// same first name can be told apart over bubbles, in the header, the `@`
+/// list and Members (AC-35's "told apart"). Taken from their place in the
+/// chat's member list, which is the same on every phone. Null outside a
+/// group or for someone who was never a member.
+ChatTint? chatMemberTint(BuildContext context, ChatInfo chat, String? userId) {
+  if (!chat.isGroup) return null;
+  final index = chat.members.indexWhere((m) => m.userId == userId);
+  if (index < 0) return null;
+  final c = context.colors;
+  final tints = <ChatTint>[
+    (fg: c.accent, bg: c.accentSoft),
+    (fg: c.successText, bg: c.successSoft),
+    (fg: c.warningText, bg: c.warningSoft),
+    (fg: c.infoText, bg: c.info.withValues(alpha: 0.18)),
+  ];
+  return tints[index % tints.length];
+}
+
+/// One rider's photo, or the first letter of their first name on their own
+/// colour in a group ([tint]).
+class ChatMemberFace extends StatelessWidget {
+  const ChatMemberFace({
+    super.key,
+    required this.member,
+    required this.radius,
+    this.tint,
+  });
 
   final ChatMember member;
   final double radius;
+  final ChatTint? tint;
 
   @override
   Widget build(BuildContext context) {
@@ -78,12 +126,12 @@ class _Face extends StatelessWidget {
     final name = member.displayName;
     return CircleAvatar(
       radius: radius,
-      backgroundColor: colors.accentSoft,
+      backgroundColor: tint?.bg ?? colors.accentSoft,
       foregroundImage: photo == null ? null : NetworkImage(photo),
       child: Text(
         name.isEmpty ? '' : name.substring(0, 1).toUpperCase(),
         style: TextStyles.t2.copyWith(
-          color: colors.accent,
+          color: tint?.fg ?? colors.accent,
           fontSize: radius * 0.8,
         ),
       ),
@@ -130,13 +178,10 @@ Future<void> showChatMembers(
                 for (final m in ordered)
                   ListTile(
                     minTileHeight: 56,
-                    leading: GroupRiderAvatar(
-                      rider: GroupRider(
-                        userId: m.userId,
-                        firstName: m.displayName,
-                        photoUrl: m.photo,
-                      ),
-                      radius: 18,
+                    leading: ChatMemberFace(
+                      member: m,
+                      radius: 20,
+                      tint: chatMemberTint(context, chat, m.userId),
                     ),
                     title: Text(
                       m.userId == viewerId

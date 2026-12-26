@@ -463,6 +463,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
             ChatComposer(
               onSend: notifier.sendText,
               mentionable: isGroup ? chat.currentMembers : const [],
+              mentionTint: (m) => chatMemberTint(context, chat, m.userId),
               viewerId: viewerId,
               onSendMentions: isGroup
                   ? (text, mentions) =>
@@ -670,7 +671,11 @@ class _GroupTitle extends StatelessWidget {
         : ['You', ...others.map((m) => m.displayName)].join(', ');
     return Row(
       children: [
-        ChatGroupAvatars(members: others, size: 40),
+        ChatGroupAvatars(
+          members: others,
+          size: 40,
+          tintOf: (m) => chatMemberTint(context, chat, m.userId),
+        ),
         const SizedBox(width: 12),
         Expanded(
           child: Column(
@@ -683,8 +688,29 @@ class _GroupTitle extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyles.t2.copyWith(color: colors.textPrimary),
               ),
-              Text(
-                typingLine ?? names,
+              // Each rider's name in their own colour, so two with the
+              // same first name can be told apart.
+              Text.rich(
+                TextSpan(
+                  children: typingLine != null || others.isEmpty
+                      ? [TextSpan(text: typingLine ?? names)]
+                      : [
+                          const TextSpan(text: 'You'),
+                          for (final m in others) ...[
+                            const TextSpan(text: ', '),
+                            TextSpan(
+                              text: m.displayName,
+                              style: TextStyle(
+                                color: chatMemberTint(
+                                  context,
+                                  chat,
+                                  m.userId,
+                                )?.fg,
+                              ),
+                            ),
+                          ],
+                        ],
+                ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyles.t3.copyWith(
@@ -837,6 +863,8 @@ class _MessageList extends StatelessWidget {
           ),
         );
       }
+      final senderName = _groupSenderName(chat, messages, i, viewerId);
+      final sender = chat.memberById(message.senderId);
       entries.add(
         message.isSystem
             ? ChatNotice(key: ValueKey(message.key), text: message.text ?? '')
@@ -844,7 +872,20 @@ class _MessageList extends StatelessWidget {
                 key: places.putIfAbsent(message.key, GlobalKey.new),
                 message: message,
                 viewerId: viewerId,
-                senderName: _groupSenderName(chat, messages, i, viewerId),
+                senderName: senderName,
+                senderColor: chatMemberTint(
+                  context,
+                  chat,
+                  message.senderId,
+                )?.fg,
+                senderFace: senderName == null || sender == null
+                    ? null
+                    : ChatMemberFace(
+                        member: sender,
+                        radius: 16,
+                        tint: chatMemberTint(context, chat, sender.userId),
+                      ),
+                faceSpace: chat.isGroup && !message.isMine(viewerId),
                 mentionNames: _mentionNames(chat, message),
                 highlighted: highlighted == message.key,
                 quoteName: quoteName,

@@ -6,6 +6,7 @@ import 'package:drup/features/chat/provider/chat_sync.dart';
 import 'package:drup/features/chat/service/voice_player.dart';
 import 'package:drup/features/chat/service/voice_recorder.dart';
 import 'package:drup/features/chat/ui/chat_screen.dart';
+import 'package:drup/features/chat/ui/widgets/chat_group_avatars.dart';
 import 'package:drup/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -594,6 +595,50 @@ void main() {
       expect(find.text('Chi'), findsOneWidget);
       // Never your own name.
       expect(find.text('Ada'), findsNothing);
+    });
+
+    testWidgets('two riders with the same first name get their own colours '
+        'and faces', (tester) async {
+      final twins = ChatInfo(
+        id: 'c1',
+        kind: 'group',
+        rideId: 'host1',
+        title: 'Shared ride',
+        members: const [
+          ChatMember(userId: 'me', firstName: 'Dan', role: 'rider'),
+          ChatMember(userId: 'a1', firstName: 'Ada', role: 'rider'),
+          ChatMember(userId: 'a2', firstName: 'Ada', role: 'rider'),
+        ],
+        sendOpen: true,
+      );
+      final source = _FakeSource(
+        chat: twins,
+        messages: [
+          said('m1', 'a1', 'Door 3'),
+          said('m2', 'a1', 'Red cap'),
+          said('m3', 'a2', 'Gate 2'),
+        ],
+      );
+      await tester.pumpWidget(host(source));
+      await tester.pump();
+
+      final names = tester
+          .widgetList<Text>(find.text('Ada'))
+          .map((t) => t.style?.color)
+          .toList();
+      expect(names, hasLength(2));
+      expect(names[0], isNot(names[1]));
+      // A face beside the first bubble of each run, none for the second.
+      expect(find.byType(ChatMemberFace), findsNWidgets(2 + 2));
+      // The header names them in the same colours.
+      final header = tester.widget<Text>(find.text('You, Ada, Ada'));
+      final spans = (header.textSpan! as TextSpan).children!
+          .whereType<TextSpan>()
+          .where((t) => t.text == 'Ada')
+          .map((t) => t.style?.color)
+          .toList();
+      // The list is built bottom up, so compare without order.
+      expect(spans, unorderedEquals(names));
     });
 
     testWidgets('Members lists every rider, you, and who left the trip', (
