@@ -474,6 +474,41 @@ void main() {
       voice.dispose();
     });
 
+    testWidgets('during a call a press says why and records nothing', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.bottomCenter,
+              child: ChatComposer(
+                onSend: (_) {},
+                voice: voice,
+                microphoneReady: () async => true,
+                onVoiceNote: notes.add,
+                onRecording: recordingSignals.add,
+                recordingBlocked: () =>
+                    "You can't record a voice note during a call.",
+              ),
+            ),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(tester.getCenter(mic()));
+      await tester.pump();
+      await gesture.up();
+      await tester.pump();
+      expect(
+        find.text("You can't record a voice note during a call."),
+        findsOneWidget,
+      );
+      expect(recorder.started, 0);
+      expect(recordingSignals, isEmpty);
+      voice.dispose();
+    });
+
     testWidgets('typing swaps the mic for Send', (tester) async {
       await tester.pumpWidget(host());
       expect(mic(), findsOneWidget);

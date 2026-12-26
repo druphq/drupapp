@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'package:drup/di/notifiers.dart';
+import 'package:drup/features/calls/provider/call_notifier.dart';
+import 'package:drup/features/calls/provider/group_call_notifier.dart';
 import 'package:drup/features/app_config/app_config_repository.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/service/microphone_permission.dart';
@@ -68,6 +71,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       blocked:
           "Drup can't use your microphone. Turn it on in Settings to record voice notes.",
     );
+  }
+
+  static bool _callOn(CallPhase p) =>
+      p != CallPhase.idle && p != CallPhase.ended;
+  static bool _groupCallOn(GroupCallPhase p) =>
+      p != GroupCallPhase.idle && p != GroupCallPhase.ended;
+
+  /// A call owns the microphone while it is on, so no voice note then.
+  String? _recordingBlocked() {
+    final onCall =
+        _callOn(ref.read(callNotifierProvider).phase) ||
+        _groupCallOn(ref.read(groupCallNotifierProvider).phase);
+    return onCall ? "You can't record a voice note during a call." : null;
+  }
+
+  /// A call coming in (or starting) mid hold throws the note away.
+  void _callStarted(bool? before, bool on) {
+    if (!on || before == true || !_voice.recording) return;
+    unawaited(_voice.cancel());
+    _recording(false);
   }
 
   void _recording(bool on) {
@@ -199,6 +222,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
+    ref.listen<bool>(
+      callNotifierProvider.select((s) => _callOn(s.phase)),
+      _callStarted,
+    );
+    ref.listen<bool>(
+      groupCallNotifierProvider.select((s) => _groupCallOn(s.phase)),
+      _callStarted,
+    );
     final state = ref.watch(chatViewProvider(widget.chatId));
     final notifier = ref.read(chatViewProvider(widget.chatId).notifier);
     final chat = state.chat;
@@ -244,6 +275,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               microphoneReady: _microphoneReady,
               askMicrophone: _askMicrophone,
               onRecording: _recording,
+              recordingBlocked: _recordingBlocked,
               onVoiceNote: (note) => notifier.sendVoice(
                 path: note.path,
                 durationMs: note.durationMs,

@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:drup/di/notifiers.dart';
+import 'package:drup/features/calls/provider/call_notifier.dart';
+import 'package:drup/features/calls/provider/group_call_notifier.dart';
 import 'package:equatable/equatable.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -166,9 +169,27 @@ class JustAudioVoicePlayer implements VoicePlayer {
   }
 }
 
-/// The one voice note player for the app; overridden in widget tests.
+/// The one voice note player for the app; overridden in widget tests. A
+/// call starting (ringing out, ringing in, or a group call) pauses whatever
+/// note is playing, so it never plays over the call.
 final voicePlayerProvider = Provider<VoicePlayer>((ref) {
   final player = JustAudioVoicePlayer();
   ref.onDispose(player.dispose);
+  void pauseFor(bool? before, bool calling) {
+    if (calling && before != true) unawaited(player.pause());
+  }
+
+  ref.listen<bool>(
+    callNotifierProvider.select(
+      (s) => s.phase != CallPhase.idle && s.phase != CallPhase.ended,
+    ),
+    pauseFor,
+  );
+  ref.listen<bool>(
+    groupCallNotifierProvider.select(
+      (s) => s.phase != GroupCallPhase.idle && s.phase != GroupCallPhase.ended,
+    ),
+    pauseFor,
+  );
   return player;
 });

@@ -26,6 +26,7 @@ class ChatComposer extends StatefulWidget {
     this.askMicrophone,
     this.onVoiceNote,
     this.onRecording,
+    this.recordingBlocked,
   });
 
   final ValueChanged<String> onSend;
@@ -45,6 +46,10 @@ class ChatComposer extends StatefulWidget {
 
   /// Recording started or stopped, for "recording audio…" (AC-21).
   final ValueChanged<bool>? onRecording;
+
+  /// Plain words for why a voice note can't be recorded right now (a call is
+  /// on), or null when it can. A press then says them and records nothing.
+  final String? Function()? recordingBlocked;
 
   /// Opens the attach sheet; no attach button when null.
   final VoidCallback? onAttach;
@@ -134,6 +139,11 @@ class _ChatComposerState extends State<ChatComposer>
   Future<void> _micDown(PointerDownEvent event) async {
     final voice = widget.voice;
     if (voice == null || _starting || voice.recording) return;
+    final blocked = widget.recordingBlocked?.call();
+    if (blocked != null) {
+      _say(blocked);
+      return;
+    }
     _holding = true;
     _starting = true;
     _startX = event.position.dx;

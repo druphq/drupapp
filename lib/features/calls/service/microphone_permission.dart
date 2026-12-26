@@ -19,14 +19,19 @@ Future<bool> ensureMicrophone(
   line: 'Drup needs your microphone so you can talk to $otherPerson.',
   blocked:
       "Drup can't use your microphone. Turn it on in Settings to make calls.",
+  hintAfterAnyRefusal: true,
 );
 
 /// The same check with its own words: [line] in the explainer, [blocked]
-/// after a refusal for good (drupapp spec 0012, AC-42, for voice notes).
+/// in the Open Settings hint (drupapp spec 0012, AC-42, for voice notes). The
+/// hint shows only once the microphone was refused for good; an ordinary
+/// refusal just returns false. Calls ([hintAfterAnyRefusal]) show it after
+/// any refusal (spec 0009, AC-5).
 Future<bool> ensureMicrophoneFor(
   BuildContext context, {
   required String line,
   required String blocked,
+  bool hintAfterAnyRefusal = false,
 }) async {
   var status = await Permission.microphone.status;
   if (status.isGranted) return true;
@@ -42,6 +47,7 @@ Future<bool> ensureMicrophoneFor(
     if (!allowed) return false;
     status = await Permission.microphone.request();
     if (status.isGranted) return true;
+    if (!hintAfterAnyRefusal && !status.isPermanentlyDenied) return false;
   }
 
   if (context.mounted) await _showMicrophoneBlocked(context, blocked);
