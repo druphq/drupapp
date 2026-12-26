@@ -95,6 +95,17 @@ Four details the spec left open were settled in the build, then confirmed by you
 
 The list's `before` cursor carries the chat id as well as `lastMessageAt`, so chats with the same last message time are never skipped between pages.
 
+### Calls made while building slice 4 (confirmed 2026-12-26)
+
+Six details the spec left open were settled in the build, then confirmed by you:
+
+- **The retention job's first run looks back 30 days past its cutoff.** With no memory of a last deleted day, it would otherwise delete only the folder exactly 31 days old, and any older folder from testing or a late deploy would stay in Cloudinary for ever. Thirty more days is about 30 quick calls, once. Runner up: only the cutoff day.
+- **The lock and the last deleted day live in a `jobleases` collection.** One row per job, nothing new to run, and later jobs (report cleanup) can reuse it. Runner up: a row in `SystemConfig`, which needs no new collection but mixes admin settings with job state.
+- **Location labels are cut at 200 characters on the server.** Real addresses fit easily, it matches the push preview length, and a long label is cut rather than refused, so a pin never fails to send over its wording. Runner up: no cap, which lets any length into the database and pushes.
+- **A waiting photo is uploaded again once its token is 50 minutes old.** The token lasts an hour; the 10 minutes spare covers slow networks and a phone clock that runs a little off. Runner up: send with the old token and upload again only after a 422, which saves an upload now and then but adds a failed round trip.
+- **The map card shows with no connection, or when no map appears within 8 seconds.** Google's lite map gives no clear failure signal, so the spec's "fails to load" needed a rule. Eight seconds covers both cases the spec names without leaving a grey box for long. Runner up: a shorter wait, which shows the card on slow phones whose map would have loaded.
+- **A confirm sheet shows the address before a pin sends.** A location is personal, and one look prevents sending the wrong spot. Runner up: send at once on tapping Location.
+
 ## Evidence
 
 **Existing code this builds on** (read during design, 2026-12-25):
