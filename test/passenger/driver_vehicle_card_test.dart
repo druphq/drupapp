@@ -52,7 +52,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Dan Okafor'), findsOneWidget);
+    expect(find.text('Dan'), findsOneWidget);
+    expect(find.textContaining('Okafor'), findsNothing);
     expect(find.text('Black Toyota Corolla'), findsOneWidget);
     expect(find.text('LND 123 AB'), findsOneWidget);
     expect(find.bySemanticsLabel('Plate number LND 123 AB'), findsOneWidget);
@@ -85,7 +86,8 @@ void main() {
 
     await pump(tester, DriverInfoCard(bookedRide: booked));
 
-    expect(find.text('Dan Okafor'), findsOneWidget);
+    expect(find.text('Dan'), findsOneWidget);
+    expect(find.textContaining('Okafor'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('Plate number')), findsNothing);
   });
 

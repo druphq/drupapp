@@ -41,7 +41,7 @@ class DriverMatchedWidget extends StatelessWidget {
           if (driver != null) ...[
             const Gap(24.0),
             DriverVehicleRow(
-              name: driver.fullName,
+              name: driver.firstName,
               photoUrl: driver.profilePhoto,
               vehicle: driver.vehicle?.displayName,
               plate: driver.vehicle?.licensePlate,

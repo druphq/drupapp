@@ -259,7 +259,7 @@ class _RideStatusScreenState extends ConsumerState<RideStatusScreen>
                     if (ride?.driver case final driver?
                         when !trip.isFinished) ...[
                       DriverVehicleRow(
-                        name: driver.fullName,
+                        name: driver.firstName,
                         photoUrl: driver.profilePhoto,
                         vehicle: driver.vehicle?.displayName,
                         plate: driver.vehicle?.licensePlate,

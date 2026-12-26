@@ -147,7 +147,7 @@ class _UserTrackingScreenState extends ConsumerState<UserTrackingScreen>
                     child: Column(
                       children: [
                         DriverVehicleRow(
-                          name: driver.fullName,
+                          name: driver.firstName,
                           photoUrl: driver.profilePhoto,
                           vehicle: [
                             driver.vehicle?.color,

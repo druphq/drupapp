@@ -123,7 +123,8 @@ void main() {
     await tester.pumpWidget(_host(_delivery(calling: {'open': true})));
     await tester.pump();
     expect(find.text('Your driver'), findsOneWidget);
-    expect(find.text('Chinedu Okafor'), findsOneWidget);
+    expect(find.text('Chinedu'), findsOneWidget);
+    expect(find.textContaining('Okafor'), findsNothing);
     expect(find.text('ABC123XY'), findsOneWidget);
     expect(find.text('Call'), findsOneWidget);
     expect(find.textContaining('by phone'), findsNothing);
@@ -160,7 +161,7 @@ void main() {
       _host(_delivery(calling: {'open': true}), audioCalls: false),
     );
     await tester.pump();
-    expect(find.text('Chinedu Okafor'), findsOneWidget);
+    expect(find.text('Chinedu'), findsOneWidget);
     expect(find.text('Call'), findsNothing);
     expect(find.text('Call by phone instead'), findsNothing);
   });
@@ -177,7 +178,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text('Chinedu Okafor'), findsOneWidget);
+    expect(find.text('Chinedu'), findsOneWidget);
     expect(find.text('Call'), findsNothing);
     expect(find.text('Call by phone instead'), findsNothing);
   });

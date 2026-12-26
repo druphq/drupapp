@@ -23,7 +23,7 @@ class DriverInfoCard extends StatelessWidget {
       padding: const EdgeInsets.all(16.0),
       child: driverInfo != null
           ? DriverVehicleRow(
-              name: driverInfo.fullName,
+              name: driverInfo.firstName,
               photoUrl: driverInfo.profilePhoto,
               vehicle: driverInfo.vehicle?.displayName,
               plate: driverInfo.vehicle?.licensePlate,

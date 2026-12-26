@@ -45,7 +45,7 @@ class DeliveryDriverCard extends StatelessWidget {
           ),
           const Gap(12),
           DriverVehicleRow(
-            name: driver.fullName,
+            name: driver.firstName,
             photoUrl: driver.profilePhoto,
             vehicle: driver.vehicle?.displayName,
             plate: driver.vehicle?.licensePlate,
