@@ -267,7 +267,7 @@ class _ChatComposerState extends State<ChatComposer>
                           children: [
                             if (widget.onAttach != null)
                               IconButton(
-                                tooltip: 'Attach a photo or location',
+                                tooltip: 'Attach a photo, video or location',
                                 constraints: const BoxConstraints.tightFor(
                                   width: 48,
                                   height: 48,

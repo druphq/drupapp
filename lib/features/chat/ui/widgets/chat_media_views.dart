@@ -154,7 +154,7 @@ class _ChatPhotoState extends State<ChatPhoto> {
               fit: StackFit.expand,
               children: [
                 picture,
-                if (waiting) _UploadRing(progress: widget.progress),
+                if (waiting) ChatUploadRing(progress: widget.progress),
               ],
             );
           },
@@ -166,8 +166,8 @@ class _ChatPhotoState extends State<ChatPhoto> {
 
 /// A dim cover with the upload's progress ring (AC-14). Before the bytes
 /// start moving (offline, or waiting its turn) the ring just turns.
-class _UploadRing extends StatelessWidget {
-  const _UploadRing({required this.progress});
+class ChatUploadRing extends StatelessWidget {
+  const ChatUploadRing({super.key, required this.progress});
 
   final ValueListenable<double?>? progress;
 

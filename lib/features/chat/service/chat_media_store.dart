@@ -8,29 +8,38 @@ import 'package:path_provider/path_provider.dart';
 
 /// Chat files on this phone (drupapp spec 0012, AC-19). Each file is
 /// downloaded once into the app's own storage and shown from there, named by
-/// its message id. A photo or voice note waiting to send is kept by its
-/// client id until the server saves it, then moved into the cache under its
-/// message id, so the sender never downloads their own file.
+/// its message id. A photo, voice note or video waiting to send is kept by
+/// its client id until the server saves it, then moved into the cache under
+/// its message id, so the sender never downloads their own file. A video's
+/// preview image sits beside it as `<id>.thumb.jpg`; everything before the
+/// first dot is always the owner's id.
 ///
 /// Downloads use a plain Dio with no login: Cloudinary's links carry their
 /// own signature, and the app's client would send the login token to them.
 class ChatMediaStore {
   ChatMediaStore({
-    required Future<String?> Function(String chatId, String messageId)
-    freshLink,
+    required Future<ChatMediaLinks?> Function(String chatId, String messageId)
+    freshLinks,
     Future<Directory> Function()? root,
     Dio? dio,
-  }) : _freshLink = freshLink,
+  }) : _freshLinks = freshLinks,
        _root = root ?? getApplicationSupportDirectory,
        _dio = dio ?? Dio();
 
-  /// A new one hour link from the server, for when a stored one ran out.
-  final Future<String?> Function(String chatId, String messageId) _freshLink;
+  /// New one hour links from the server, for when stored ones ran out.
+  final Future<ChatMediaLinks?> Function(String chatId, String messageId)
+  _freshLinks;
   final Future<Directory> Function() _root;
   final Dio _dio;
 
   /// Downloads in flight, so two bubbles for one message share one download.
   final _fetching = <String, Future<File?>>{};
+
+  /// How far each download in flight has got, from 0 to 1, by file name.
+  final _progress = <String, ValueNotifier<double?>>{};
+
+  /// The second name part of a video's preview image.
+  static const _thumbMark = 'thumb';
 
   static const _mediaDir = 'chat_media';
   static const _outboxDir = 'chat_outbox';
@@ -48,6 +57,11 @@ class ChatMediaStore {
 
   Future<File> _mediaFile(String messageId, String? format) async =>
       File('${(await _dir(_mediaDir)).path}/$messageId.${_format(format)}');
+
+  Future<File> _thumbFile(String messageId) async =>
+      File('${(await _dir(_mediaDir)).path}/$messageId.$_thumbMark.jpg');
+
+  static bool _isThumb(String name) => name.split('.').contains(_thumbMark);
 
   /// Copy a picked photo into the app's own storage, where it waits to send
   /// (the picker's copy may be cleared by the phone).
@@ -75,16 +89,31 @@ class ChatMediaStore {
     return target.path;
   }
 
-  /// The waiting file for [clientId], whatever its extension.
-  Future<File?> _waitingFile(String clientId) async {
+  /// Keep a video's preview image waiting to send as
+  /// `<clientId>.thumb.jpg`; the source (made by this app) is deleted.
+  Future<String> keepOutboxThumb(String clientId, String sourcePath) async {
+    final target = File(
+      '${(await _dir(_outboxDir)).path}/$clientId.$_thumbMark.jpg',
+    );
+    final source = File(sourcePath);
+    await source.copy(target.path);
+    try {
+      await source.delete();
+    } catch (_) {}
+    return target.path;
+  }
+
+  /// Every waiting file for [clientId]: its media, and a video's preview.
+  Future<List<File>> _waitingFiles(String clientId) async {
     final dir = await _dir(_outboxDir);
-    await for (final entry in dir.list()) {
-      if (entry is File &&
-          entry.uri.pathSegments.last.split('.').first == clientId) {
-        return entry;
-      }
-    }
-    return null;
+    // The outbox holds a few files at most; a plain read is far quicker
+    // than waiting on a directory stream, and a send waits on this.
+    return [
+      for (final entry in dir.listSync())
+        if (entry is File &&
+            entry.uri.pathSegments.last.split('.').first == clientId)
+          entry,
+    ];
   }
 
   /// The server saved a file this phone sent: its waiting file becomes the
@@ -95,28 +124,39 @@ class ChatMediaStore {
     String? format,
   }) async {
     try {
-      final waiting = await _waitingFile(clientId);
-      if (waiting == null) return;
-      final target = await _mediaFile(messageId, format);
-      if (await target.exists()) {
-        await waiting.delete();
-      } else {
-        await waiting.rename(target.path);
+      for (final waiting in await _waitingFiles(clientId)) {
+        final target = _isThumb(waiting.uri.pathSegments.last)
+            ? await _thumbFile(messageId)
+            : await _mediaFile(messageId, format);
+        if (await target.exists()) {
+          await waiting.delete();
+        } else {
+          await waiting.rename(target.path);
+        }
       }
     } catch (e) {
       debugPrint('ChatMediaStore: adopt: $e');
     }
   }
 
-  /// A waiting photo or voice note was deleted from the outbox.
+  /// A waiting photo, voice note or video was deleted from the outbox.
   Future<void> removeOutbox(String clientId) async {
     try {
-      final file = await _waitingFile(clientId);
-      if (file != null) await file.delete();
+      for (final file in await _waitingFiles(clientId)) {
+        await file.delete();
+      }
     } catch (e) {
       debugPrint('ChatMediaStore: remove: $e');
     }
   }
+
+  /// How far the download of [message]'s file has got, from 0 to 1; null
+  /// when nothing is downloading.
+  ValueListenable<double?> downloadProgress(ChatMessage message) =>
+      _progress.putIfAbsent(
+        message.id ?? message.clientId ?? '',
+        () => ValueNotifier<double?>(null),
+      );
 
   /// The message's file on this phone, downloading it the first time. A link
   /// that fails (most often one that ran out) is swapped once for a fresh one
@@ -133,32 +173,66 @@ class ChatMediaStore {
     });
   }
 
-  Future<File?> _download(ChatMessage message) async {
+  /// A video's preview image on this phone, downloading it the first time
+  /// (AC-16). Null when there is none or it can't be had right now.
+  Future<File?> fetchThumb(ChatMessage message) {
+    final local = message.media?.thumbPath;
+    if (local != null) return Future.value(File(local));
+    final id = message.id;
+    if (id == null || message.media == null) return Future.value(null);
+    final key = '$id.$_thumbMark';
+    return _fetching[key] ??= _download(message, thumb: true).whenComplete(() {
+      _fetching.remove(key);
+    });
+  }
+
+  Future<File?> _download(ChatMessage message, {bool thumb = false}) async {
     final id = message.id!;
-    final file = await _mediaFile(id, message.media?.format);
+    final file = thumb
+        ? await _thumbFile(id)
+        : await _mediaFile(id, message.media?.format);
     if (await file.exists()) return file;
-    final stored = message.media?.url;
+    final stored = thumb ? message.media?.thumbUrl : message.media?.url;
     final expires = message.media?.expiresAt;
     final usable =
         stored != null &&
         (expires == null ||
             expires.isAfter(DateTime.now().add(const Duration(minutes: 1))));
-    if (usable && await _get(stored, file)) return file;
-    final fresh = await _freshLink(message.chatId, id);
-    if (fresh != null && await _get(fresh, file)) return file;
+    final progress = thumb ? null : _progress[id];
+    if (usable && await _get(stored, file, progress)) return file;
+    // A video sent with no preview has none to ask for.
+    if (thumb && message.media?.thumbUrl == null) return null;
+    final fresh = await _freshLinks(message.chatId, id);
+    final link = thumb ? fresh?.thumbUrl : fresh?.url;
+    if (link != null && await _get(link, file, progress)) return file;
     return null;
   }
 
-  Future<bool> _get(String url, File file) async {
+  Future<bool> _get(
+    String url,
+    File file, [
+    ValueNotifier<double?>? progress,
+  ]) async {
     final part = File('${file.path}.part');
     try {
-      await _dio.download(url, part.path);
+      progress?.value = 0;
+      await _dio.download(
+        url,
+        part.path,
+        onReceiveProgress: progress == null
+            ? null
+            : (received, total) {
+                if (total > 0) progress.value = received / total;
+              },
+      );
       await part.rename(file.path);
       return true;
     } catch (e) {
       debugPrint('ChatMediaStore: download failed');
       if (await part.exists()) await part.delete();
       return false;
+    } finally {
+      progress?.value = null;
     }
   }
 

@@ -14,6 +14,7 @@ import 'dart:io';
 
 import 'package:drup/features/chat/ui/chat_attach.dart';
 import 'package:drup/features/chat/ui/chat_format.dart';
+import 'package:drup/features/chat/ui/chat_video.dart';
 import 'package:drup/features/chat/ui/widgets/chat_bubble.dart';
 import 'package:drup/features/chat/ui/widgets/chat_composer.dart';
 import 'package:drup/theme/app_style.dart';
@@ -78,13 +79,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   static bool _groupCallOn(GroupCallPhase p) =>
       p != GroupCallPhase.idle && p != GroupCallPhase.ended;
 
+  bool _callOnNow() =>
+      _callOn(ref.read(callNotifierProvider).phase) ||
+      _groupCallOn(ref.read(groupCallNotifierProvider).phase);
+
   /// A call owns the microphone while it is on, so no voice note then.
-  String? _recordingBlocked() {
-    final onCall =
-        _callOn(ref.read(callNotifierProvider).phase) ||
-        _groupCallOn(ref.read(groupCallNotifierProvider).phase);
-    return onCall ? "You can't record a voice note during a call." : null;
-  }
+  String? _recordingBlocked() =>
+      _callOnNow() ? "You can't record a voice note during a call." : null;
 
   /// A call coming in (or starting) mid hold throws the note away.
   void _callStarted(bool? before, bool on) {
@@ -118,22 +119,59 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  /// The attach button: a photo from the camera or gallery, previewed with a
-  /// caption, or the current location after a check (AC-14, AC-17).
+  /// The attach button: a photo or video from the camera or gallery,
+  /// previewed with a caption, or the current location after a check
+  /// (AC-14, AC-16, AC-17).
   Future<void> _attach() async {
     final notifier = ref.read(chatViewProvider(widget.chatId).notifier);
     final choice = await showChatAttachSheet(context);
     if (choice == null || !mounted) return;
-    if (choice == ChatAttachChoice.location) {
-      final location = await findChatLocation(context);
-      if (location == null || !mounted) return;
-      if (await confirmChatLocation(context, location)) {
-        await notifier.sendLocation(location);
-      }
-      return;
+    switch (choice) {
+      case ChatAttachChoice.location:
+        final location = await findChatLocation(context);
+        if (location == null || !mounted) return;
+        if (await confirmChatLocation(context, location)) {
+          await notifier.sendLocation(location);
+        }
+      case ChatAttachChoice.camera:
+        final photo = await pickChatPhoto(context, choice);
+        if (photo == null || !mounted) return;
+        await _sendPhoto(
+          ChatPickedPhotoFile(
+            photo.path,
+            width: photo.width,
+            height: photo.height,
+          ),
+        );
+      case ChatAttachChoice.video:
+        // A call owns the microphone, so the camera couldn't record sound.
+        if (_callOnNow()) {
+          _say("You can't record a video during a call.");
+          return;
+        }
+        final video = await recordChatVideo(
+          context,
+          tools: ref.read(chatVideoToolsProvider),
+        );
+        if (video != null && mounted) await _sendVideo(video);
+      case ChatAttachChoice.gallery:
+        final picked = await pickChatGallery(
+          context,
+          maxSide: chatPhotoMaxSide,
+          tools: ref.read(chatVideoToolsProvider),
+        );
+        if (picked == null || !mounted) return;
+        switch (picked) {
+          case ChatPickedPhotoFile():
+            await _sendPhoto(picked);
+          case ChatPickedVideoFile():
+            await _sendVideo(picked);
+        }
     }
-    final photo = await pickChatPhoto(context, choice);
-    if (photo == null || !mounted) return;
+  }
+
+  Future<void> _sendPhoto(ChatPickedPhotoFile photo) async {
+    final notifier = ref.read(chatViewProvider(widget.chatId).notifier);
     final caption = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => ChatPhotoSendScreen(image: FileImage(File(photo.path))),
@@ -146,6 +184,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       width: photo.width,
       height: photo.height,
     );
+  }
+
+  /// Shrink and preview the video with a caption, then send it (AC-16).
+  Future<void> _sendVideo(ChatPickedVideoFile picked) async {
+    final notifier = ref.read(chatViewProvider(widget.chatId).notifier);
+    unawaited(_player.pause());
+    final chosen = await Navigator.of(context).push<ChatVideoToSend>(
+      MaterialPageRoute(builder: (_) => ChatVideoSendScreen(picked: picked)),
+    );
+    if (chosen == null) return;
+    final video = chosen.video;
+    await notifier.sendVideo(
+      path: video.path,
+      thumbPath: video.thumbPath,
+      caption: chosen.caption,
+      durationMs: video.durationMs,
+      width: video.width,
+      height: video.height,
+    );
+  }
+
+  void _say(String words) {
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(words)));
   }
 
   Future<void> _showFailedActions(ChatMessage message) async {
@@ -263,6 +326,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     loadingOlder: state.loadingOlder,
                     onFailedTap: _showFailedActions,
                     loadMedia: notifier.mediaFile,
+                    loadThumb: notifier.mediaThumb,
+                    downloadProgress: notifier.downloadProgress,
                     uploadProgress: notifier.uploadProgress,
                   ),
           ),
@@ -420,10 +485,15 @@ class _MessageList extends StatelessWidget {
     required this.loadingOlder,
     required this.onFailedTap,
     required this.loadMedia,
+    required this.loadThumb,
+    required this.downloadProgress,
     required this.uploadProgress,
   });
 
   final Future<File?> Function(ChatMessage message) loadMedia;
+  final Future<File?> Function(ChatMessage message) loadThumb;
+  final ValueListenable<double?>? Function(ChatMessage message)
+  downloadProgress;
   final ValueListenable<double?>? Function(String clientId) uploadProgress;
 
   final ScrollController controller;
@@ -459,6 +529,8 @@ class _MessageList extends StatelessWidget {
                 animate: !initialKeys.contains(message.key),
                 onFailedTap: () => onFailedTap(message),
                 loadMedia: loadMedia,
+                loadThumb: loadThumb,
+                downloadProgress: downloadProgress,
                 uploadProgress:
                     message.status == ChatMessageStatus.waiting &&
                         message.clientId != null

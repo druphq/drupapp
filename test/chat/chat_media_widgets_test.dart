@@ -148,7 +148,7 @@ void main() {
     expect(size.height, greaterThan(0));
   });
 
-  testWidgets('the attach button opens Camera, Gallery and Location', (
+  testWidgets('the attach button opens photo, video, gallery and Location', (
     tester,
   ) async {
     ChatAttachChoice? picked;
@@ -169,16 +169,20 @@ void main() {
         ),
       ),
     );
-    final attach = find.byTooltip('Attach a photo or location');
+    final attach = find.byTooltip('Attach a photo, video or location');
     expect(tester.getSize(attach), const Size(48, 48));
     await tester.tap(attach);
     await tester.pumpAndSettle();
-    expect(find.text('Camera'), findsOneWidget);
-    expect(find.text('Gallery'), findsOneWidget);
+    expect(find.text('Take a photo'), findsOneWidget);
+    expect(find.text('Record a video'), findsOneWidget);
+    expect(find.text('Photo or video from your gallery'), findsOneWidget);
     expect(find.text('Location'), findsOneWidget);
-    await tester.tap(find.text('Location'));
+    for (final row in find.byType(ListTile).evaluate()) {
+      expect((row.size?.height ?? 0) >= 48, isTrue);
+    }
+    await tester.tap(find.text('Record a video'));
     await tester.pumpAndSettle();
-    expect(picked, ChatAttachChoice.location);
+    expect(picked, ChatAttachChoice.video);
   });
 
   testWidgets('the photo preview sends its caption', (tester) async {

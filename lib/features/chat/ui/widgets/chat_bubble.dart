@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:drup/features/chat/ui/chat_format.dart';
 import 'package:drup/features/chat/ui/widgets/chat_media_views.dart';
+import 'package:drup/features/chat/ui/widgets/chat_video_views.dart';
 import 'package:drup/features/chat/ui/widgets/chat_voice_note.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
@@ -14,8 +15,8 @@ import 'package:flutter/material.dart';
 /// One message (drupapp spec 0012): your own on the right with a clock while
 /// it waits and one tick once saved (AC-9, AC-20), others on the left, and a
 /// refused one in red with "Not sent. Tap to retry." (AC-11). A photo or a
-/// location pin sits above any caption (AC-14, AC-17); a voice note plays in
-/// place (AC-15).
+/// location pin sits above any caption (AC-14, AC-17), and so does a video's
+/// preview (AC-16); a voice note plays in place (AC-15).
 class ChatBubble extends StatelessWidget {
   const ChatBubble({
     super.key,
@@ -25,13 +26,22 @@ class ChatBubble extends StatelessWidget {
     this.onFailedTap,
     this.animate = false,
     this.loadMedia,
+    this.loadThumb,
+    this.downloadProgress,
     this.uploadProgress,
     this.showMap = true,
   });
 
-  /// Finds or downloads a photo's or voice note's file on this phone
-  /// (AC-19).
+  /// Finds or downloads a photo's, voice note's or video's file on this
+  /// phone (AC-19).
   final Future<File?> Function(ChatMessage message)? loadMedia;
+
+  /// Finds or downloads a video's preview image on this phone (AC-16).
+  final Future<File?> Function(ChatMessage message)? loadThumb;
+
+  /// How far a video's download has got (AC-19).
+  final ValueListenable<double?>? Function(ChatMessage message)?
+  downloadProgress;
 
   /// A waiting photo's or voice note's upload progress (AC-14).
   final ValueListenable<double?>? uploadProgress;
@@ -63,9 +73,18 @@ class ChatBubble extends StatelessWidget {
         : colors.textSecondary;
 
     final load = loadMedia;
+    final thumb = loadThumb;
     final location = message.location;
     final Widget? media = message.kind == 'photo' && load != null
         ? ChatPhoto(message: message, load: load, progress: uploadProgress)
+        : message.kind == 'video' && load != null && thumb != null
+        ? ChatVideo(
+            message: message,
+            load: load,
+            loadThumb: thumb,
+            downloadProgress: downloadProgress,
+            progress: uploadProgress,
+          )
         : message.kind == 'voice' && load != null
         ? Padding(
             padding: const EdgeInsets.fromLTRB(2, 2, 4, 0),

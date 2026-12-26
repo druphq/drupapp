@@ -309,9 +309,39 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
     );
   }
 
-  /// A photo's file on this phone, downloading it the first time (AC-19).
+  /// Send a video already shrunk on this phone, with its preview image and
+  /// an optional caption (AC-16).
+  Future<void> sendVideo({
+    required String path,
+    String? thumbPath,
+    String caption = '',
+    int? durationMs,
+    int? width,
+    int? height,
+  }) async {
+    if (!canSend) return;
+    await _source?.sendVideo(
+      chatId,
+      path: path,
+      thumbPath: thumbPath,
+      caption: caption,
+      durationMs: durationMs,
+      width: width,
+      height: height,
+    );
+  }
+
+  /// A message's file on this phone, downloading it the first time (AC-19).
   Future<File?> mediaFile(ChatMessage message) async =>
       await _source?.mediaFile(message);
+
+  /// A video's preview image on this phone (AC-16).
+  Future<File?> mediaThumb(ChatMessage message) async =>
+      await _source?.mediaThumb(message);
+
+  /// How far a message's file has downloaded (AC-19).
+  ValueListenable<double?>? downloadProgress(ChatMessage message) =>
+      _source?.downloadProgress(message);
 
   /// A waiting photo's upload progress (AC-14).
   ValueListenable<double?>? uploadProgress(String clientId) =>

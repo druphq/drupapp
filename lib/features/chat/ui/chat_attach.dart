@@ -16,13 +16,14 @@ import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-/// What the attach button offers (drupapp spec 0012, AC-14, AC-17).
-enum ChatAttachChoice { camera, gallery, location }
+/// What the attach button offers (drupapp spec 0012, AC-14, AC-16, AC-17).
+enum ChatAttachChoice { camera, video, gallery, location }
 
 /// The longest side of a photo after the phone shrinks it (AC-14).
 const chatPhotoMaxSide = 1600.0;
 
-/// The attach sheet: Camera, Gallery and Location, each a big target.
+/// The attach sheet: a photo or a video from the camera, a photo or video
+/// from the gallery, and Location, each a big target.
 Future<ChatAttachChoice?> showChatAttachSheet(BuildContext context) {
   final colors = context.colors;
   final reduce = prefersLessMotion(context);
@@ -60,12 +61,17 @@ Future<ChatAttachChoice?> showChatAttachSheet(BuildContext context) {
               option(
                 ChatAttachChoice.camera,
                 Icons.photo_camera_outlined,
-                'Camera',
+                'Take a photo',
+              ),
+              option(
+                ChatAttachChoice.video,
+                Icons.videocam_outlined,
+                'Record a video',
               ),
               option(
                 ChatAttachChoice.gallery,
                 Icons.photo_library_outlined,
-                'Gallery',
+                'Photo or video from your gallery',
               ),
               option(
                 ChatAttachChoice.location,

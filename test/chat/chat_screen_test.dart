@@ -415,6 +415,29 @@ class _FakeSource implements ChatSource {
 
   final progress = <String, ValueNotifier<double?>>{};
 
+  final videos = <({String path, String? thumbPath, String caption})>[];
+
+  @override
+  Future<void> sendVideo(
+    String chatId, {
+    required String path,
+    String? thumbPath,
+    String caption = '',
+    int? durationMs,
+    int? width,
+    int? height,
+  }) async => videos.add((path: path, thumbPath: thumbPath, caption: caption));
+
+  /// The preview image each video message shows; null means none.
+  File? thumbFile;
+
+  @override
+  Future<File?> mediaThumb(ChatMessage message) async => thumbFile;
+
+  @override
+  ValueListenable<double?> downloadProgress(ChatMessage message) =>
+      ValueNotifier<double?>(null);
+
   @override
   ValueListenable<double?> uploadProgress(String clientId) =>
       progress.putIfAbsent(clientId, () => ValueNotifier<double?>(null));

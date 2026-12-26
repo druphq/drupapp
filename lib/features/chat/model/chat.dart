@@ -8,14 +8,14 @@ const chatErrorFallback =
 /// The longest text message the server takes (AC-9).
 const chatTextMaxLength = 2000;
 
-/// The longest photo caption the server takes (AC-14).
+/// The longest photo or video caption the server takes (AC-14, AC-16).
 const chatCaptionMaxLength = 1000;
 
 /// What a location pin is called when the phone found no address (AC-17).
 const chatLocationFallbackLabel = 'Shared location';
 
-/// The line a list or a quote shows for a message: its text, a photo's
-/// caption after its icon, or the kind's label (AC-26, AC-28).
+/// The line a list or a quote shows for a message: its text, a photo's or
+/// video's caption after its icon, or the kind's label (AC-26, AC-28).
 String chatPreviewLine(String kind, String? text) {
   final words = text?.trim() ?? '';
   switch (kind) {
@@ -24,6 +24,8 @@ String chatPreviewLine(String kind, String? text) {
     case 'voice':
       // The list's last message carries no length, so none is shown here.
       return '🎤 Voice note';
+    case 'video':
+      return words.isEmpty ? '🎥 Video' : '🎥 $words';
     case 'location':
       return '📍 Location';
     default:
@@ -427,21 +429,27 @@ double? _double(Object? value) =>
     value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '');
 
 /// A message's file (AC-18, AC-19): links that work for an hour from the
-/// server, or, while it waits to send, the photo or voice note on this phone.
+/// server, or, while it waits to send, the photo, voice note or video on
+/// this phone.
 class ChatMedia extends Equatable {
   const ChatMedia({
     this.url,
+    this.thumbUrl,
     this.expiresAt,
     this.format,
     this.width,
     this.height,
     this.localPath,
+    this.thumbPath,
     this.durationMs,
     this.waveform = const [],
   });
 
   /// The one hour download link; null while waiting to send.
   final String? url;
+
+  /// A video's preview image link, good for the same hour (AC-16).
+  final String? thumbUrl;
   final DateTime? expiresAt;
 
   /// The stored format, such as `jpg`; names the file in the phone's cache.
@@ -452,7 +460,10 @@ class ChatMedia extends Equatable {
   /// The file on this phone while it waits to send.
   final String? localPath;
 
-  /// A voice note's length (AC-15).
+  /// A waiting video's preview image on this phone (AC-16).
+  final String? thumbPath;
+
+  /// A voice note's or video's length (AC-15, AC-16).
   final int? durationMs;
 
   /// A voice note's loudness over time, up to 48 values from 0 to 1 (AC-15).
@@ -469,11 +480,13 @@ class ChatMedia extends Equatable {
     if (json is! Map) return null;
     return ChatMedia(
       url: _text(json['url']),
+      thumbUrl: _text(json['thumbUrl']),
       expiresAt: _date(json['expiresAt']),
       format: _text(json['format']),
       width: _int(json['width']),
       height: _int(json['height']),
       localPath: _text(json['localPath']),
+      thumbPath: _text(json['thumbPath']),
       durationMs: _int(json['durationMs']),
       waveform: chatWaveform(json['waveform']),
     );
@@ -481,11 +494,13 @@ class ChatMedia extends Equatable {
 
   Map<String, dynamic> toJson() => {
     'url': url,
+    'thumbUrl': ?thumbUrl,
     'expiresAt': expiresAt?.toUtc().toIso8601String(),
     'format': format,
     'width': width,
     'height': height,
     'localPath': localPath,
+    'thumbPath': ?thumbPath,
     'durationMs': durationMs,
     if (waveform.isNotEmpty) 'waveform': waveform,
   };
@@ -493,15 +508,21 @@ class ChatMedia extends Equatable {
   @override
   List<Object?> get props => [
     url,
+    thumbUrl,
     expiresAt,
     format,
     width,
     height,
     localPath,
+    thumbPath,
     durationMs,
     waveform,
   ];
 }
+
+/// Fresh one hour links for a message's file and, for a video, its preview
+/// image (AC-19).
+typedef ChatMediaLinks = ({String? url, String? thumbUrl});
 
 /// The most values a voice note's waveform holds (AC-15).
 const chatWaveformMax = 48;

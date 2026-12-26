@@ -151,6 +151,10 @@ class ApiService {
     void Function(int sent, int total)? onSendProgress,
     CancelToken? cancelToken,
     DioMediaType? contentType,
+    // The client's 30 second limits cover the whole body and the server's
+    // whole reply; a big file on a slow line needs longer.
+    Duration? sendTimeout,
+    Duration? receiveTimeout,
   }) async {
     return _safeRequest<T>(() async {
       final fileName = file.path.split('/').last;
@@ -168,6 +172,8 @@ class ApiService {
         data: formData,
         options: Options(
           headers: {'Content-Type': 'multipart/form-data', ...?headers},
+          sendTimeout: sendTimeout,
+          receiveTimeout: receiveTimeout,
         ),
         onSendProgress: onSendProgress,
         cancelToken: cancelToken,

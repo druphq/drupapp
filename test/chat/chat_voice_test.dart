@@ -177,7 +177,7 @@ void main() {
         socket: SocketClient.instance,
         viewerId: 'me',
         media: ChatMediaStore(
-          freshLink: (_, _) async => null,
+          freshLinks: (_, _) async => null,
           root: () async => root,
         ),
         clock: () => DateTime.utc(2026, 12, 25, 10),

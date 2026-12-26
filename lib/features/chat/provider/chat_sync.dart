@@ -72,13 +72,34 @@ abstract class ChatSource {
     List<double> waveform = const [],
   });
 
-  /// How far a waiting photo's or voice note's upload has got, from 0 to 1;
-  /// null when it isn't uploading (AC-14).
+  /// Write a video (already shrunk on this phone, with its preview image)
+  /// and an optional caption: it shows at once and uploads like a photo
+  /// (AC-16, AC-18).
+  Future<void> sendVideo(
+    String chatId, {
+    required String path,
+    String? thumbPath,
+    String caption = '',
+    int? durationMs,
+    int? width,
+    int? height,
+  });
+
+  /// How far a waiting photo's, voice note's or video's upload has got, from
+  /// 0 to 1; null when it isn't uploading (AC-14).
   ValueListenable<double?> uploadProgress(String clientId);
 
   /// The message's file on this phone, downloading it the first time
   /// (AC-19). Null when it can't be had right now.
   Future<File?> mediaFile(ChatMessage message);
+
+  /// A video's preview image on this phone, downloading it the first time
+  /// (AC-16). Null when there is none or it can't be had right now.
+  Future<File?> mediaThumb(ChatMessage message);
+
+  /// How far the download of a message's file has got, from 0 to 1; null
+  /// when nothing is downloading.
+  ValueListenable<double?> downloadProgress(ChatMessage message);
 
   /// Try a refused message again (AC-11).
   Future<void> retry(String clientId);
@@ -157,6 +178,14 @@ class ChatSync implements ChatSource {
   Future<File?> mediaFile(ChatMessage message) async =>
       await _media?.fetch(message);
 
+  @override
+  Future<File?> mediaThumb(ChatMessage message) async =>
+      await _media?.fetchThumb(message);
+
+  @override
+  ValueListenable<double?> downloadProgress(ChatMessage message) =>
+      _media?.downloadProgress(message) ?? ValueNotifier<double?>(null);
+
   static Map<String, dynamic> _extra(String? json) {
     if (json == null || json.isEmpty) return {};
     try {
@@ -172,6 +201,7 @@ class ChatSync implements ChatSource {
     switch (item.kind) {
       case 'photo':
       case 'voice':
+      case 'video':
         return _sendMediaItem(item);
       case 'location':
         final location = ChatLocation.fromJson(_extra(item.extra));
@@ -193,11 +223,12 @@ class ChatSync implements ChatSource {
     }
   }
 
-  /// A photo or voice note uploads first, unless it has a fresh token from
-  /// an earlier try; the token is kept so a failed send never uploads it
-  /// twice (AC-18).
+  /// A photo, voice note or video uploads first, unless it has a fresh token
+  /// from an earlier try; the token is kept so a failed send never uploads
+  /// it twice (AC-18).
   Future<ChatSendResult> _sendMediaItem(OutboxItem item) async {
     final voice = item.kind == 'voice';
+    final video = item.kind == 'video';
     final extra = _extra(item.extra);
     var token = extra['mediaToken'] as String?;
     final tokenAt = DateTime.tryParse(extra['tokenAt']?.toString() ?? '');
@@ -209,11 +240,12 @@ class ChatSync implements ChatSource {
       final path = extra['path'] as String?;
       final file = path == null ? null : File(path);
       if (file == null || !await file.exists()) {
-        return ChatSendRefused(
-          voice
-              ? "We couldn't find that voice note. Please record it again."
-              : "We couldn't find that photo. Please choose it again.",
-        );
+        return ChatSendRefused(switch (item.kind) {
+          'voice' =>
+            "We couldn't find that voice note. Please record it again.",
+          'video' => "We couldn't find that video. Please choose it again.",
+          _ => "We couldn't find that photo. Please choose it again.",
+        });
       }
       final progress = _progress.putIfAbsent(
         item.clientId,
@@ -223,12 +255,25 @@ class ChatSync implements ChatSource {
         if (!_disposed) progress.value = p;
       }
 
+      final thumbPath = extra['thumbPath'] as String?;
+      final thumb = thumbPath == null ? null : File(thumbPath);
       final uploaded = voice
           ? await _repository.uploadVoice(
               item.chatId,
               file: file,
               durationMs: (extra['durationMs'] as num?)?.toInt() ?? 0,
               waveform: chatWaveform(extra['waveform']),
+              onProgress: onProgress,
+            )
+          : video
+          ? await _repository.uploadVideo(
+              item.chatId,
+              file: file,
+              // A lost preview never blocks the video: it sends without one.
+              thumb: thumb != null && await thumb.exists() ? thumb : null,
+              durationMs: (extra['durationMs'] as num?)?.toInt(),
+              width: (extra['width'] as num?)?.toInt(),
+              height: (extra['height'] as num?)?.toInt(),
               onProgress: onProgress,
             )
           : await _repository.uploadPhoto(
@@ -265,12 +310,12 @@ class ChatSync implements ChatSource {
     );
   }
 
-  /// The server saved a message this phone wrote: a photo's or voice note's
-  /// waiting file becomes the saved message's cached copy, then it is kept
-  /// like a live one.
+  /// The server saved a message this phone wrote: a photo's, voice note's or
+  /// video's waiting files become the saved message's cached copies, then it
+  /// is kept like a live one.
   Future<void> _savedFromOutbox(String clientId, ChatMessage message) async {
     final id = message.id;
-    if ((message.kind == 'photo' || message.kind == 'voice') && id != null) {
+    if (_mediaKinds.contains(message.kind) && id != null) {
       await _media?.adopt(
         clientId: clientId,
         messageId: id,
@@ -854,11 +899,50 @@ class ChatSync implements ChatSource {
   }
 
   @override
+  Future<void> sendVideo(
+    String chatId, {
+    required String path,
+    String? thumbPath,
+    String caption = '',
+    int? durationMs,
+    int? width,
+    int? height,
+  }) async {
+    final clientId = const Uuid().v4();
+    // Both files were made by this app (the shrunk copy and its preview), so
+    // they move rather than copy.
+    final kept =
+        await _media?.keepOutboxFile(clientId, path, 'mp4', move: true) ?? path;
+    final keptThumb = thumbPath == null
+        ? null
+        : await _media?.keepOutboxThumb(clientId, thumbPath) ?? thumbPath;
+    final words = caption.trim();
+    await _db.enqueue(
+      clientId: clientId,
+      chatId: chatId,
+      ownerId: viewerId,
+      kind: 'video',
+      body: words.length > chatCaptionMaxLength
+          ? words.substring(0, chatCaptionMaxLength)
+          : words,
+      extra: jsonEncode({
+        'path': kept,
+        'thumbPath': keptThumb,
+        'durationMs': durationMs,
+        'width': width,
+        'height': height,
+      }),
+      writtenAt: DateTime.now().toUtc(),
+    );
+    _outbox.kick();
+  }
+
+  @override
   Future<void> retry(String clientId) async {
-    // A refused photo or voice note uploads again: its token may be what was
-    // refused.
+    // A refused photo, voice note or video uploads again: its token may be
+    // what was refused.
     final row = await _db.outboxRow(clientId);
-    if (row != null && (row.kind == 'photo' || row.kind == 'voice')) {
+    if (row != null && _mediaKinds.contains(row.kind)) {
       final extra = _extra(row.extra)
         ..remove('mediaToken')
         ..remove('tokenAt');
@@ -937,6 +1021,7 @@ List<ChatMessage> mergeMessages(
           media: switch (o.kind) {
             'photo' => _waitingPhoto(o.extra),
             'voice' => _waitingVoice(o.extra),
+            'video' => _waitingVideo(o.extra),
             _ => null,
           },
           location: o.kind == 'location'
@@ -993,7 +1078,7 @@ final chatDatabaseProvider = Provider<ChatDatabase>((ref) {
 /// The phone's chat files (drupapp spec 0012, AC-19).
 final chatMediaStoreProvider = Provider<ChatMediaStore>((ref) {
   final repository = ref.watch(chatRepositoryProvider);
-  return ChatMediaStore(freshLink: repository.mediaLink);
+  return ChatMediaStore(freshLinks: repository.mediaLinks);
 });
 
 /// The chat layer while someone is signed in; null when signed out. Watched
@@ -1068,6 +1153,24 @@ ChatMessage _savedMessage(MessageRow m) {
     media: ChatMedia.fromJson(extra['media']),
     location: ChatLocation.fromJson(extra['location']),
     createdAt: m.createdAt.toLocal(),
+  );
+}
+
+/// The kinds that carry a file, uploaded before their message (AC-18).
+const _mediaKinds = {'photo', 'voice', 'video'};
+
+/// A waiting video, shown by its preview image on this phone.
+ChatMedia? _waitingVideo(String? extraJson) {
+  final extra = ChatSync._extra(extraJson);
+  final path = extra['path'] as String?;
+  if (path == null) return null;
+  return ChatMedia(
+    localPath: path,
+    thumbPath: extra['thumbPath'] as String?,
+    format: 'mp4',
+    durationMs: (extra['durationMs'] as num?)?.toInt(),
+    width: (extra['width'] as num?)?.toInt(),
+    height: (extra['height'] as num?)?.toInt(),
   );
 }
 

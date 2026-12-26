@@ -258,11 +258,47 @@ class ChatRepository {
     onProgress: onProgress,
   );
 
+  /// Upload a video (an `.mp4` already shrunk on this phone) with its JPEG
+  /// preview, and get the token its message carries (AC-16, AC-18). The
+  /// server takes the length from Cloudinary; [durationMs] is only a hint.
+  Future<ChatUploadResult> uploadVideo(
+    String chatId, {
+    required File file,
+    File? thumb,
+    int? durationMs,
+    int? width,
+    int? height,
+    void Function(double progress)? onProgress,
+  }) async => _upload(
+    chatId,
+    file: file,
+    contentType: DioMediaType('video', 'mp4'),
+    fields: {
+      'kind': 'video',
+      'durationMs': ?durationMs?.toString(),
+      'width': ?width?.toString(),
+      'height': ?height?.toString(),
+      if (thumb != null)
+        'thumb': await MultipartFile.fromFile(
+          thumb.path,
+          filename: 'thumb.jpg',
+          contentType: DioMediaType('image', 'jpeg'),
+        ),
+    },
+    onProgress: onProgress,
+  );
+
+  /// How long a chat file may take to go up, and for the server to answer
+  /// once it has (it uploads to Cloudinary before it replies). A 25 MB video
+  /// on a slow line needs minutes, not the client's 30 seconds.
+  static const _uploadSendTimeout = Duration(minutes: 5);
+  static const _uploadReplyTimeout = Duration(minutes: 2);
+
   Future<ChatUploadResult> _upload(
     String chatId, {
     required File file,
     required DioMediaType contentType,
-    required Map<String, String> fields,
+    required Map<String, Object> fields,
     void Function(double progress)? onProgress,
   }) async {
     try {
@@ -271,6 +307,8 @@ class ChatRepository {
         file: file,
         contentType: contentType,
         additionalFields: fields,
+        sendTimeout: _uploadSendTimeout,
+        receiveTimeout: _uploadReplyTimeout,
         onSendProgress: (sent, total) {
           if (total > 0) onProgress?.call(sent / total);
         },
@@ -289,16 +327,21 @@ class ChatRepository {
     }
   }
 
-  /// A fresh one hour link for a message's file, when the stored one ran out
-  /// before the download (AC-19). Null when it can't be had.
-  Future<String?> mediaLink(String chatId, String messageId) async {
+  /// Fresh one hour links for a message's file and a video's preview, when
+  /// the stored ones ran out before the download (AC-19). Null when they
+  /// can't be had.
+  Future<ChatMediaLinks?> mediaLinks(String chatId, String messageId) async {
     try {
       final response = await _apiService.get<Map<String, dynamic>>(
         ApiRoutes.chatMessageMedia(chatId, messageId),
         noCache: true,
       );
-      final url = _data(response)?['url'];
-      return url is String && url.isNotEmpty ? url : null;
+      final data = _data(response);
+      String? link(Object? value) =>
+          value is String && value.isNotEmpty ? value : null;
+      final url = link(data?['url']);
+      if (url == null) return null;
+      return (url: url, thumbUrl: link(data?['thumbUrl']));
     } catch (e) {
       debugPrint('ChatRepository: media link: $e');
       return null;

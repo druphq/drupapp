@@ -74,7 +74,7 @@ void main() {
       repo = _MediaRepo();
       root = await Directory.systemTemp.createTemp('chat_media_test');
       media = ChatMediaStore(
-        freshLink: (_, _) async => null,
+        freshLinks: (_, _) async => null,
         root: () async => root,
       );
       now = DateTime.utc(2026, 12, 25, 10);
@@ -325,9 +325,9 @@ void main() {
     });
 
     ChatMediaStore store({String? fresh}) => ChatMediaStore(
-      freshLink: (chatId, messageId) async {
+      freshLinks: (chatId, messageId) async {
         freshAsked.add(messageId);
-        return fresh;
+        return fresh == null ? null : (url: fresh, thumbUrl: null);
       },
       root: () async => root,
       dio: Dio()..httpClientAdapter = downloads,
