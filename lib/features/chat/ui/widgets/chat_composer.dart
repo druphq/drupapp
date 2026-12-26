@@ -333,6 +333,7 @@ class _ChatComposerState extends State<ChatComposer>
           children: [
             if (mentions.isNotEmpty)
               Padding(
+                key: const ValueKey('mention-picker'),
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
                 child: ChatMentionPicker(
                   members: mentions,
@@ -345,7 +346,10 @@ class _ChatComposerState extends State<ChatComposer>
                 onTap: widget.onQuickReply!,
               ),
             ?quote,
+            // Keyed, so a list or bar appearing above it never rebuilds the
+            // box, which would drop the keyboard mid word.
             Padding(
+              key: const ValueKey('composer-box'),
               padding: EdgeInsets.fromLTRB(
                 widget.onAttach == null ? 12 : 4,
                 8,

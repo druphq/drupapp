@@ -645,6 +645,31 @@ void main() {
       ]);
     });
 
+    testWidgets('the box keeps its keyboard while the @ list opens and '
+        'closes', (tester) async {
+      await tester.pumpWidget(host(_FakeSource(chat: groupChat())));
+      await tester.pump();
+
+      await tester.showKeyboard(find.byType(TextField));
+      final before = tester.state(find.byType(EditableText));
+      tester.testTextInput.enterText('Hi @');
+      await tester.pump();
+      expect(find.byKey(const ValueKey('mention-b1')), findsOneWidget);
+      expect(tester.state(find.byType(EditableText)), same(before));
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      // Typing on goes into the same box.
+      tester.testTextInput.enterText('Hi @B');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('mention-b1')));
+      await tester.pump();
+      expect(tester.state(find.byType(EditableText)), same(before));
+      tester.testTextInput.enterText('Hi @Bola see you');
+      await tester.pump();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, 'Hi @Bola see you');
+    });
+
     testWidgets('a name deleted before sending is not mentioned', (
       tester,
     ) async {

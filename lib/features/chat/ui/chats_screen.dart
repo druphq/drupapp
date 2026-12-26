@@ -231,7 +231,8 @@ class ChatRow extends ConsumerWidget {
                       for (final m in chat.members)
                         if (m.userId != viewerId) m,
                     ],
-                    size: 50,
+                    // As wide as a single photo with its ring, so titles line up.
+                    size: 56,
                   )
                 else
                   GroupRiderAvatar(
