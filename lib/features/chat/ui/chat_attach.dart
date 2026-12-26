@@ -89,26 +89,23 @@ Future<ChatAttachChoice?> showChatAttachSheet(BuildContext context) {
 /// A photo picked and shrunk on this phone, ready to send.
 typedef ChatPickedPhoto = ({String path, int? width, int? height});
 
-/// Take or choose a photo, shrunk to at most 1600 px on its long side as
-/// JPEG (AC-14). The camera asks through an explainer first (AC-42); the
-/// gallery uses the phone's photo picker, which needs no permission. Null
-/// when the person backs out or refuses.
+/// Take a photo with the camera, shrunk to at most 1600 px on its long side
+/// as JPEG (AC-14). The camera asks through an explainer first (AC-42).
+/// Null when the person backs out or refuses. The gallery goes through
+/// `pickChatGallery`, which takes photos and videos.
 Future<ChatPickedPhoto?> pickChatPhoto(
-  BuildContext context,
-  ChatAttachChoice choice, {
+  BuildContext context, {
   ImagePicker? picker,
 }) async {
-  final fromCamera = choice == ChatAttachChoice.camera;
-  if (fromCamera &&
-      !await ensureCamera(
-        context,
-        line: 'Drup needs your camera to send photos and videos.',
-      )) {
+  if (!await ensureCamera(
+    context,
+    line: 'Drup needs your camera to send photos and videos.',
+  )) {
     return null;
   }
   try {
     final file = await (picker ?? ImagePicker()).pickImage(
-      source: fromCamera ? ImageSource.camera : ImageSource.gallery,
+      source: ImageSource.camera,
       maxWidth: chatPhotoMaxSide,
       maxHeight: chatPhotoMaxSide,
       imageQuality: 80,
@@ -118,9 +115,9 @@ Future<ChatPickedPhoto?> pickChatPhoto(
     final size = await _imageSize(await file.readAsBytes());
     return (path: file.path, width: size?.$1, height: size?.$2);
   } on PlatformException catch (e) {
-    debugPrint('Picking a photo failed: ${e.code}');
+    debugPrint('Taking a photo failed: ${e.code}');
     if (context.mounted) {
-      _snack(context, "We couldn't open your photos. Please try again.");
+      _snack(context, "We couldn't open your camera. Please try again.");
     }
     return null;
   }

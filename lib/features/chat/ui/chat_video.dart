@@ -13,6 +13,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:video_compress/video_compress.dart';
 import 'package:video_player/video_player.dart';
 
@@ -35,6 +36,8 @@ const chatVideoTooBig =
     'That video is too big to send, even after shrinking. Videos can be up to 25 MB.';
 const chatVideoUnreadable =
     "We couldn't read that video. Please choose another one.";
+const chatNotPhotoOrVideo =
+    "That file isn't a photo or a video. Please choose another one.";
 
 /// A video picked or recorded on this phone, before it is shrunk.
 sealed class ChatPicked {
@@ -176,10 +179,26 @@ bool _looksLikeVideo(XFile file) {
   ].any(name.endsWith);
 }
 
+bool _looksLikeImage(XFile file) {
+  final mime = file.mimeType?.toLowerCase() ?? '';
+  if (mime.startsWith('image/')) return true;
+  final name = file.path.toLowerCase();
+  return const [
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.webp',
+    '.heic',
+    '.heif',
+  ].any(name.endsWith);
+}
+
 /// Choose a photo or a video from the phone's picker (AC-14, AC-16). A
 /// photo comes back shrunk to [maxSide] as JPEG; a video comes back as it
 /// is, with its length, and is refused in plain words when it is over 30
-/// seconds. Null when the person backs out or the file can't be used.
+/// seconds. Anything else (the phone's file picker also offers documents
+/// and audio) is refused in plain words. Null when the person backs out or
+/// the file can't be used.
 Future<ChatPicked?> pickChatGallery(
   BuildContext context, {
   required double maxSide,
@@ -202,6 +221,11 @@ Future<ChatPicked?> pickChatGallery(
       );
     }
     final size = await _imageSize(await file.readAsBytes());
+    if (size == null && !_looksLikeImage(file)) {
+      // The phone's file picker also offers documents and audio.
+      if (context.mounted) _snack(context, chatNotPhotoOrVideo);
+      return null;
+    }
     return ChatPickedPhotoFile(file.path, width: size?.$1, height: size?.$2);
   } on PlatformException catch (e) {
     debugPrint('Picking from the gallery failed: ${e.code}');
@@ -261,13 +285,15 @@ Future<ChatPickedVideoFile?> _checkedVideo(
   ChatVideoTools tools,
 ) async {
   final ms = await tools.durationMs(path);
+  final refusal = ms == null
+      ? chatVideoUnreadable
+      : chatVideoTooLongFor(ms)
+      ? chatVideoTooLong
+      : null;
+  if (refusal != null) unawaited(_dropPickerCopy(path));
   if (!context.mounted) return null;
-  if (ms == null) {
-    _snack(context, chatVideoUnreadable);
-    return null;
-  }
-  if (chatVideoTooLongFor(ms)) {
-    _snack(context, chatVideoTooLong);
+  if (refusal != null || ms == null) {
+    if (refusal != null) _snack(context, refusal);
     return null;
   }
   return ChatPickedVideoFile(path, durationMs: ms);
@@ -334,6 +360,18 @@ Future<({ChatPreparedVideo? video, String? error})> prepareChatVideo(
 Future<void> _delete(String? path) async {
   if (path == null) return;
   try {
+    await File(path).delete();
+  } catch (_) {}
+}
+
+/// The picker leaves its own copy of a picked or recorded video in the
+/// app's cache (a 30 second clip can be 30 MB or more). Once the video is
+/// shrunk and sent, or given up, that copy goes, but only from the app's own
+/// cache folder, never the person's gallery.
+Future<void> _dropPickerCopy(String path) async {
+  try {
+    final cache = (await getTemporaryDirectory()).path;
+    if (!path.startsWith('$cache/')) return;
     await File(path).delete();
   } catch (_) {}
 }
@@ -411,6 +449,7 @@ class _ChatVideoSendScreenState extends ConsumerState<ChatVideoSendScreen> {
     _closed = true;
     _caption.dispose();
     _player?.dispose();
+    unawaited(_dropPickerCopy(widget.picked.path));
     if (_video == null) {
       unawaited(_tools.cancel());
     } else if (!_sent) {

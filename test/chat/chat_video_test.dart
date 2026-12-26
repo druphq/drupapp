@@ -21,6 +21,7 @@ import 'package:drup/theme/app_theme.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 
 /// A real PNG of [w] by [h], so preview sizes can be read.
 Future<Uint8List> _png(int w, int h) async {
@@ -181,7 +182,8 @@ void main() {
     }
 
     Future<void> settle(bool Function() done) async {
-      for (var i = 0; i < 150 && !done(); i++) {
+      // Up to 6 seconds: a loaded machine can be slow with files.
+      for (var i = 0; i < 300 && !done(); i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
     }
@@ -231,8 +233,11 @@ void main() {
         );
         await sync.retry(id!);
         await settle(() => repo.sends.isNotEmpty);
+        // Either file may move first: wait for both.
         await settle(
-          () => File('${root.path}/chat_media/m9.thumb.jpg').existsSync(),
+          () =>
+              File('${root.path}/chat_media/m9.thumb.jpg').existsSync() &&
+              File('${root.path}/chat_media/m9.mp4').existsSync(),
         );
 
         final upload = repo.videoUploads.single;
@@ -376,6 +381,96 @@ void main() {
       await cache.fetch(message);
       expect(seen.first, 0);
       expect(seen.last, isNull);
+    });
+  });
+
+  group('the gallery (AC-14, AC-16)', () {
+    late Directory root;
+
+    setUp(() => root = Directory.systemTemp.createTempSync('chat_gallery'));
+    tearDown(() {
+      if (root.existsSync()) root.deleteSync(recursive: true);
+    });
+
+    Future<ChatPicked?> pick(
+      WidgetTester tester,
+      XFile? file, {
+      int durationMs = 12000,
+    }) async {
+      ChatPicked? result;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () async {
+                  result = await pickChatGallery(
+                    context,
+                    maxSide: 1600,
+                    picker: _FakePicker(file),
+                    tools: _FakeTools(root)..lengthMs = durationMs,
+                  );
+                },
+                child: const Text('pick'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('pick'));
+      // Reading the file is real work: step real time until it answers.
+      for (
+        var i = 0;
+        i < 40 && result == null && find.byType(SnackBar).evaluate().isEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+      return result;
+    }
+
+    testWidgets('a video comes back with its length', (tester) async {
+      final picked = await pick(
+        tester,
+        XFile('/clip.mp4', mimeType: 'video/mp4'),
+      );
+      expect(picked, isA<ChatPickedVideoFile>());
+      expect((picked! as ChatPickedVideoFile).durationMs, 12000);
+    });
+
+    testWidgets('a video over 30 seconds is refused in plain words', (
+      tester,
+    ) async {
+      final picked = await pick(
+        tester,
+        XFile('/long.mp4', mimeType: 'video/mp4'),
+        durationMs: 40000,
+      );
+      expect(picked, isNull);
+      expect(find.text(chatVideoTooLong), findsOneWidget);
+    });
+
+    testWidgets('a document is refused in plain words', (tester) async {
+      final pdf = File('${root.path}/notes.pdf')
+        ..writeAsBytesSync([0x25, 0x50, 0x44, 0x46]);
+      final picked = await pick(
+        tester,
+        XFile(pdf.path, mimeType: 'application/pdf'),
+      );
+      expect(picked, isNull);
+      expect(find.text(chatNotPhotoOrVideo), findsOneWidget);
+    });
+
+    testWidgets('a photo comes back with its size', (tester) async {
+      final bytes = (await tester.runAsync(() => _png(4, 3)))!;
+      final photo = File('${root.path}/photo.png')..writeAsBytesSync(bytes);
+      final picked = await pick(tester, XFile(photo.path));
+      expect(picked, isA<ChatPickedPhotoFile>());
+      final file = picked! as ChatPickedPhotoFile;
+      expect((file.width, file.height), (4, 3));
     });
   });
 
@@ -561,8 +656,10 @@ class _FakeTools implements ChatVideoTools {
   bool shrinkFails = false;
   final thumbQualities = <int>[];
 
+  int lengthMs = 12000;
+
   @override
-  Future<int?> durationMs(String path) async => 12000;
+  Future<int?> durationMs(String path) async => lengthMs;
 
   @override
   Future<({String path, int sizeBytes, int? durationMs})?> shrink(
@@ -587,6 +684,20 @@ class _FakeTools implements ChatVideoTools {
     await out.writeAsBytes(thumbBytes);
     return out.path;
   }
+}
+
+class _FakePicker extends ImagePicker {
+  _FakePicker(this.file);
+
+  final XFile? file;
+
+  @override
+  Future<XFile?> pickMedia({
+    double? maxWidth,
+    double? maxHeight,
+    int? imageQuality,
+    bool requestFullMetadata = true,
+  }) async => file;
 }
 
 class _VideoRepo extends ChatRepository {

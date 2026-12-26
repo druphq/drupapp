@@ -134,7 +134,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           await notifier.sendLocation(location);
         }
       case ChatAttachChoice.camera:
-        final photo = await pickChatPhoto(context, choice);
+        final photo = await pickChatPhoto(context);
         if (photo == null || !mounted) return;
         await _sendPhoto(
           ChatPickedPhotoFile(
