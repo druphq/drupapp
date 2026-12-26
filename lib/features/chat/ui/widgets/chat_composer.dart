@@ -99,6 +99,12 @@ class _ChatComposerState extends State<ChatComposer>
   @override
   void dispose() {
     widget.voice?.removeListener(_voiceChanged);
+    // Sending closed mid hold (the closed bar took the composer's place):
+    // the note is thrown away and the others stop seeing "recording audio…".
+    if (_recording) {
+      unawaited(widget.voice?.cancel());
+      widget.onRecording?.call(false);
+    }
     _pulse.dispose();
     _controller.dispose();
     super.dispose();
@@ -236,60 +242,88 @@ class _ChatComposerState extends State<ChatComposer>
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              if (_recording)
-                Expanded(child: _recordingStrip(context))
-              else ...[
-                if (widget.onAttach != null)
-                  IconButton(
-                    tooltip: 'Attach a photo or location',
-                    constraints: const BoxConstraints.tightFor(
-                      width: 48,
-                      height: 48,
-                    ),
-                    color: colors.textSecondary,
-                    onPressed: widget.onAttach,
-                    icon: const Icon(Icons.add_circle_outline, size: 26),
-                  ),
-                Expanded(
-                  child: TextField(
-                    controller: _controller,
-                    onChanged: widget.onChanged,
-                    minLines: 1,
-                    maxLines: 5,
-                    textCapitalization: TextCapitalization.sentences,
-                    keyboardType: TextInputType.multiline,
-                    inputFormatters: [
-                      LengthLimitingTextInputFormatter(chatTextMaxLength),
-                    ],
-                    style: TextStyles.t2.copyWith(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
-                      color: colors.textPrimary,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Message',
-                      hintStyle: TextStyles.t2.copyWith(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w400,
-                        color: colors.textHint,
+              // The box stays in place under the recording bar, so a focused
+              // box keeps the keyboard up and the mic stays under the finger.
+              Expanded(
+                child: Stack(
+                  children: [
+                    IgnorePointer(
+                      ignoring: _recording,
+                      child: Opacity(
+                        opacity: _recording ? 0 : 1,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            if (widget.onAttach != null)
+                              IconButton(
+                                tooltip: 'Attach a photo or location',
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 48,
+                                  height: 48,
+                                ),
+                                color: colors.textSecondary,
+                                onPressed: widget.onAttach,
+                                icon: const Icon(
+                                  Icons.add_circle_outline,
+                                  size: 26,
+                                ),
+                              ),
+                            Expanded(
+                              child: TextField(
+                                controller: _controller,
+                                onChanged: widget.onChanged,
+                                minLines: 1,
+                                maxLines: 5,
+                                textCapitalization:
+                                    TextCapitalization.sentences,
+                                keyboardType: TextInputType.multiline,
+                                inputFormatters: [
+                                  LengthLimitingTextInputFormatter(
+                                    chatTextMaxLength,
+                                  ),
+                                ],
+                                style: TextStyles.t2.copyWith(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w400,
+                                  color: colors.textPrimary,
+                                ),
+                                decoration: InputDecoration(
+                                  hintText: 'Message',
+                                  hintStyle: TextStyles.t2.copyWith(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w400,
+                                    color: colors.textHint,
+                                  ),
+                                  counterText: nearLimit
+                                      ? '${_controller.text.length}/$chatTextMaxLength'
+                                      : null,
+                                  filled: true,
+                                  fillColor: colors.inputFill,
+                                  contentPadding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                    vertical: 12,
+                                  ),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(24),
+                                    borderSide: BorderSide.none,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                      counterText: nearLimit
-                          ? '${_controller.text.length}/$chatTextMaxLength'
-                          : null,
-                      filled: true,
-                      fillColor: colors.inputFill,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide.none,
-                      ),
                     ),
-                  ),
+                    if (_recording)
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        child: _recordingStrip(context),
+                      ),
+                  ],
                 ),
-              ],
+              ),
               const SizedBox(width: 6),
               if (widget.voice != null && !_hasText)
                 _micButton(context)

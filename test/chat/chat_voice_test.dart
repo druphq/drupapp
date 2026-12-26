@@ -408,6 +408,72 @@ void main() {
       voice.dispose();
     });
 
+    testWidgets('a hold keeps the keyboard up and the box in place', (
+      tester,
+    ) async {
+      await tester.pumpWidget(host());
+      await tester.tap(find.byType(TextField));
+      await tester.pump();
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      final gesture = await tester.startGesture(tester.getCenter(mic()));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Slide to cancel'), findsOneWidget);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(find.byType(TextField), findsOneWidget);
+
+      now = now.add(const Duration(seconds: 2));
+      await gesture.up();
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+      await tester.pump();
+      expect(notes, hasLength(1));
+      voice.dispose();
+    });
+
+    testWidgets('a composer taken away mid hold throws the note away', (
+      tester,
+    ) async {
+      final show = ValueNotifier(true);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          home: Scaffold(
+            body: ValueListenableBuilder<bool>(
+              valueListenable: show,
+              builder: (_, visible, _) => visible
+                  ? Align(
+                      alignment: Alignment.bottomCenter,
+                      child: ChatComposer(
+                        onSend: (_) {},
+                        voice: voice,
+                        microphoneReady: () async => true,
+                        onVoiceNote: notes.add,
+                        onRecording: recordingSignals.add,
+                      ),
+                    )
+                  : const ChatClosedBar(text: 'This chat is closed.'),
+            ),
+          ),
+        ),
+      );
+      final gesture = await tester.startGesture(tester.getCenter(mic()));
+      await tester.pump();
+      await tester.pump();
+      expect(voice.recording, isTrue);
+
+      // Sending closes: the closed bar takes the composer's place.
+      show.value = false;
+      await tester.pump();
+      expect(voice.recording, isFalse);
+      expect(recorder.cancelled, 1);
+      expect(recordingSignals, [true, false]);
+      await gesture.up();
+      await tester.pump();
+      expect(notes, isEmpty);
+      voice.dispose();
+    });
+
     testWidgets('typing swaps the mic for Send', (tester) async {
       await tester.pumpWidget(host());
       expect(mic(), findsOneWidget);

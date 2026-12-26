@@ -71,8 +71,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 
   void _recording(bool on) {
+    if (!mounted) return;
     if (on) unawaited(_player.pause());
     ref.read(chatViewProvider(widget.chatId).notifier).recording(on);
+  }
+
+  /// Whether the microphone is already allowed; a failed check counts as
+  /// not yet, so the explainer shows.
+  Future<bool> _microphoneReady() async {
+    try {
+      return (await Permission.microphone.status).isGranted;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// The list is reversed, so its top is the far end of the scroll.
@@ -230,8 +241,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onChanged: notifier.composing,
               onAttach: _attach,
               voice: _voice,
-              microphoneReady: () async =>
-                  (await Permission.microphone.status).isGranted,
+              microphoneReady: _microphoneReady,
               askMicrophone: _askMicrophone,
               onRecording: _recording,
               onVoiceNote: (note) => notifier.sendVoice(
