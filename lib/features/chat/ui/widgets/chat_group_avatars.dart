@@ -5,17 +5,18 @@ import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:flutter/material.dart';
 
-/// A group chat's members as stacked photos (drupapp spec 0012, AC-28): up
-/// to two overlapping, or a single one, each a photo or the first letter of
-/// the first name. [size] is the whole stack's height.
+/// A group chat's members as stacked photos (drupapp spec 0012, AC-28): two
+/// overlapping, the second over the first's corner with a thin ring, or a
+/// single one, each a photo or the first letter of the first name. [size] is
+/// the whole stack's width and height.
 class ChatGroupAvatars extends StatelessWidget {
   const ChatGroupAvatars({super.key, required this.members, this.size = 44});
 
   final List<ChatMember> members;
   final double size;
 
-  GroupRider _rider(ChatMember m) =>
-      GroupRider(userId: m.userId, firstName: m.displayName, photoUrl: m.photo);
+  /// How far the ring around the front photo reaches.
+  static const ring = 2.0;
 
   @override
   Widget build(BuildContext context) {
@@ -26,17 +27,15 @@ class ChatGroupAvatars extends StatelessWidget {
         dimension: size,
         child: shown.isEmpty
             ? CircleAvatar(
+                radius: size / 2,
                 backgroundColor: colors.accentSoft,
                 child: Icon(Icons.groups, color: colors.accent),
               )
-            : GroupRiderAvatar(
-                rider: _rider(shown.first),
-                radius: size / 2 - 3,
-              ),
+            : _Face(member: shown.first, radius: size / 2),
       );
     }
-    // GroupRiderAvatar adds 3 px of padding around its circle.
-    final small = size * 0.36;
+    // Each photo is 70% of the box; together they fill it corner to corner.
+    final face = size * 0.7;
     return SizedBox.square(
       dimension: size,
       child: Stack(
@@ -44,23 +43,49 @@ class ChatGroupAvatars extends StatelessWidget {
           Positioned(
             left: 0,
             top: 0,
-            child: GroupRiderAvatar(rider: _rider(shown[0]), radius: small - 3),
+            child: _Face(member: shown[0], radius: face / 2),
           ),
           Positioned(
             right: 0,
             bottom: 0,
-            child: DecoratedBox(
+            child: Container(
+              key: const ValueKey('front-face'),
+              padding: const EdgeInsets.all(ring),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: colors.surface,
               ),
-              child: GroupRiderAvatar(
-                rider: _rider(shown[1]),
-                radius: small - 3,
-              ),
+              child: _Face(member: shown[1], radius: face / 2 - ring),
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// One rider's photo, or the first letter of their first name.
+class _Face extends StatelessWidget {
+  const _Face({required this.member, required this.radius});
+
+  final ChatMember member;
+  final double radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final photo = member.photo;
+    final name = member.displayName;
+    return CircleAvatar(
+      radius: radius,
+      backgroundColor: colors.accentSoft,
+      foregroundImage: photo == null ? null : NetworkImage(photo),
+      child: Text(
+        name.isEmpty ? '' : name.substring(0, 1).toUpperCase(),
+        style: TextStyles.t2.copyWith(
+          color: colors.accent,
+          fontSize: radius * 0.8,
+        ),
       ),
     );
   }

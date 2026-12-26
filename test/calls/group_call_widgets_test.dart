@@ -11,6 +11,11 @@ import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/service/call_media.dart';
 import 'package:drup/features/calls/ui/group_call_screen.dart';
 import 'package:drup/features/calls/ui/widgets/riding_with_card.dart';
+import 'package:dio/dio.dart';
+import 'package:drup/data/api/api_service.dart';
+import 'package:drup/features/chat/model/chat.dart';
+import 'package:drup/features/chat/provider/chat_list_notifier.dart';
+import 'package:drup/features/chat/repository/chat_repository.dart';
 import 'package:drup/network/socket_events.dart';
 import 'package:drup/theme/app_theme.dart';
 import 'package:flutter/material.dart';
@@ -37,11 +42,20 @@ void main() {
 
   Widget card({
     bool switches = true,
+    bool chat = false,
     MissedCalls missed = MissedCalls.none,
     RideGroup ride = group,
   }) => ProviderScope(
     overrides: [
       groupCallsEnabledProvider.overrideWith((ref) async => switches),
+      groupChatEnabledProvider.overrideWith((ref) async => chat),
+      rideChatsProvider.overrideWith(
+        (ref, rideId) => RideChatsNotifier(
+          repository: _NoChats(),
+          changes: const Stream.empty(),
+          rideId: rideId,
+        ),
+      ),
       missedCallsProvider.overrideWith(
         (ref, rideId) => MissedCallsNotifier(
           repository: _Repo(missed),
@@ -81,6 +95,31 @@ void main() {
     await tester.pumpWidget(card(switches: false));
     await tester.pumpAndSettle();
     expect(find.text('Riding with'), findsNothing);
+  });
+
+  testWidgets('with group chat on and group calls off, shows Group chat '
+      'without Call group (drupapp spec 0012, AC-29)', (tester) async {
+    const live = RideGroup(
+      id: 'host-ride',
+      members: [
+        GroupRider(userId: 'u-me', firstName: 'Bola', isYou: true),
+        GroupRider(userId: 'u-ada', firstName: 'Ada'),
+      ],
+      liveCall: LiveGroupCall(id: 'call-1', inCall: ['u-ada']),
+    );
+    await tester.pumpWidget(card(switches: false, chat: true, ride: live));
+    await tester.pumpAndSettle();
+    expect(find.text('Riding with'), findsOneWidget);
+    expect(find.text('Group chat'), findsOneWidget);
+    expect(find.text('Call group'), findsNothing);
+    expect(find.text('Group call · 1 in call'), findsNothing);
+  });
+
+  testWidgets('with both on, shows Call group and Group chat', (tester) async {
+    await tester.pumpWidget(card(chat: true));
+    await tester.pumpAndSettle();
+    expect(find.text('Call group'), findsOneWidget);
+    expect(find.text('Group chat'), findsOneWidget);
   });
 
   testWidgets('the Call group badge counts missed group calls (AC-10)', (
@@ -211,4 +250,12 @@ class _Repo implements CallsRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// No chats on any ride, so the Group chat badge stays empty.
+class _NoChats extends ChatRepository {
+  _NoChats() : super(apiService: ApiService.withDio(Dio()));
+
+  @override
+  Future<List<ChatInfo>?> forRides(List<String> rideIds) async => const [];
 }

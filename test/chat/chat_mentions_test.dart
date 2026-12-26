@@ -1,6 +1,8 @@
 import 'package:drup/features/chat/model/chat.dart';
+import 'package:drup/features/chat/ui/widgets/chat_group_avatars.dart';
 import 'package:drup/features/chat/ui/widgets/chat_mentions.dart';
-import 'package:flutter/painting.dart';
+import 'package:drup/theme/app_theme.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Mentions in a group chat (drupapp spec 0012, AC-35): finding the `@word`
@@ -91,5 +93,37 @@ void main() {
     expect(chat.currentMembers.map((m) => m.userId), ['a1']);
     expect(chat.memberById('k1')?.leftAt, isNotNull);
     expect(chat.memberById('x'), isNull);
+  });
+
+  testWidgets('stacked photos fill the box and leave the back one visible', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: const Center(
+          child: ChatGroupAvatars(
+            size: 40,
+            members: [
+              ChatMember(userId: 'a1', firstName: 'Ada', role: 'rider'),
+              ChatMember(userId: 'b1', firstName: 'Bola', role: 'rider'),
+            ],
+          ),
+        ),
+      ),
+    );
+    final box = tester.getRect(find.byType(ChatGroupAvatars));
+    final faces = find.byType(CircleAvatar);
+    expect(faces, findsNWidgets(2));
+    final back = tester.getRect(faces.at(0));
+    final front = tester.getRect(find.byKey(const ValueKey('front-face')));
+    expect(back.size, const Size(28, 28));
+    expect(front.size, const Size(28, 28));
+    expect(back.topLeft, box.topLeft);
+    expect(front.bottomRight, box.bottomRight);
+    // The back photo's centre is outside the front photo's circle.
+    expect((back.center - front.center).distance, greaterThan(front.width / 2));
+    expect(find.text('A'), findsOneWidget);
+    expect(find.text('B'), findsOneWidget);
   });
 }
