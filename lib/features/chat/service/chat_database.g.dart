@@ -278,6 +278,17 @@ class $MessageRowsTable extends MessageRows
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _reactionsMeta = const VerificationMeta(
+    'reactions',
+  );
+  @override
+  late final GeneratedColumn<String> reactions = GeneratedColumn<String>(
+    'reactions',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -298,6 +309,7 @@ class $MessageRowsTable extends MessageRows
     body,
     clientId,
     extra,
+    reactions,
     createdAt,
   ];
   @override
@@ -357,6 +369,12 @@ class $MessageRowsTable extends MessageRows
         extra.isAcceptableOrUnknown(data['extra']!, _extraMeta),
       );
     }
+    if (data.containsKey('reactions')) {
+      context.handle(
+        _reactionsMeta,
+        reactions.isAcceptableOrUnknown(data['reactions']!, _reactionsMeta),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -402,6 +420,10 @@ class $MessageRowsTable extends MessageRows
         DriftSqlType.string,
         data['${effectivePrefix}extra'],
       ),
+      reactions: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}reactions'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -423,9 +445,14 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
   final String? body;
   final String? clientId;
 
-  /// A photo's file facts and links, or a location pin, as JSON (AC-17,
-  /// AC-19); null for text. Added in version 2.
+  /// A photo's file facts and links, a location pin, and a reply's quote,
+  /// as JSON (AC-17, AC-19, AC-22); null for plain text. Added in version 2.
   final String? extra;
+
+  /// Each person's reaction as JSON (AC-23). Overwritten whenever the server
+  /// sends the message again or a `chat:reaction` arrives. Added in
+  /// version 3.
+  final String? reactions;
 
   /// The server's `createdAt`, used for the 30 day cleanup (AC-7).
   final DateTime createdAt;
@@ -437,6 +464,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     this.body,
     this.clientId,
     this.extra,
+    this.reactions,
     required this.createdAt,
   });
   @override
@@ -457,6 +485,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     if (!nullToAbsent || extra != null) {
       map['extra'] = Variable<String>(extra);
     }
+    if (!nullToAbsent || reactions != null) {
+      map['reactions'] = Variable<String>(reactions);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -476,6 +507,9 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       extra: extra == null && nullToAbsent
           ? const Value.absent()
           : Value(extra),
+      reactions: reactions == null && nullToAbsent
+          ? const Value.absent()
+          : Value(reactions),
       createdAt: Value(createdAt),
     );
   }
@@ -493,6 +527,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       body: serializer.fromJson<String?>(json['body']),
       clientId: serializer.fromJson<String?>(json['clientId']),
       extra: serializer.fromJson<String?>(json['extra']),
+      reactions: serializer.fromJson<String?>(json['reactions']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -507,6 +542,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       'body': serializer.toJson<String?>(body),
       'clientId': serializer.toJson<String?>(clientId),
       'extra': serializer.toJson<String?>(extra),
+      'reactions': serializer.toJson<String?>(reactions),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
@@ -519,6 +555,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     Value<String?> body = const Value.absent(),
     Value<String?> clientId = const Value.absent(),
     Value<String?> extra = const Value.absent(),
+    Value<String?> reactions = const Value.absent(),
     DateTime? createdAt,
   }) => MessageRow(
     id: id ?? this.id,
@@ -528,6 +565,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
     body: body.present ? body.value : this.body,
     clientId: clientId.present ? clientId.value : this.clientId,
     extra: extra.present ? extra.value : this.extra,
+    reactions: reactions.present ? reactions.value : this.reactions,
     createdAt: createdAt ?? this.createdAt,
   );
   MessageRow copyWithCompanion(MessageRowsCompanion data) {
@@ -539,6 +577,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
       body: data.body.present ? data.body.value : this.body,
       clientId: data.clientId.present ? data.clientId.value : this.clientId,
       extra: data.extra.present ? data.extra.value : this.extra,
+      reactions: data.reactions.present ? data.reactions.value : this.reactions,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -553,14 +592,24 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           ..write('body: $body, ')
           ..write('clientId: $clientId, ')
           ..write('extra: $extra, ')
+          ..write('reactions: $reactions, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, chatId, senderId, kind, body, clientId, extra, createdAt);
+  int get hashCode => Object.hash(
+    id,
+    chatId,
+    senderId,
+    kind,
+    body,
+    clientId,
+    extra,
+    reactions,
+    createdAt,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -572,6 +621,7 @@ class MessageRow extends DataClass implements Insertable<MessageRow> {
           other.body == this.body &&
           other.clientId == this.clientId &&
           other.extra == this.extra &&
+          other.reactions == this.reactions &&
           other.createdAt == this.createdAt);
 }
 
@@ -583,6 +633,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
   final Value<String?> body;
   final Value<String?> clientId;
   final Value<String?> extra;
+  final Value<String?> reactions;
   final Value<DateTime> createdAt;
   final Value<int> rowid;
   const MessageRowsCompanion({
@@ -593,6 +644,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
     this.body = const Value.absent(),
     this.clientId = const Value.absent(),
     this.extra = const Value.absent(),
+    this.reactions = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -604,6 +656,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
     this.body = const Value.absent(),
     this.clientId = const Value.absent(),
     this.extra = const Value.absent(),
+    this.reactions = const Value.absent(),
     required DateTime createdAt,
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -618,6 +671,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
     Expression<String>? body,
     Expression<String>? clientId,
     Expression<String>? extra,
+    Expression<String>? reactions,
     Expression<DateTime>? createdAt,
     Expression<int>? rowid,
   }) {
@@ -629,6 +683,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
       if (body != null) 'body': body,
       if (clientId != null) 'client_id': clientId,
       if (extra != null) 'extra': extra,
+      if (reactions != null) 'reactions': reactions,
       if (createdAt != null) 'created_at': createdAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -642,6 +697,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
     Value<String?>? body,
     Value<String?>? clientId,
     Value<String?>? extra,
+    Value<String?>? reactions,
     Value<DateTime>? createdAt,
     Value<int>? rowid,
   }) {
@@ -653,6 +709,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
       body: body ?? this.body,
       clientId: clientId ?? this.clientId,
       extra: extra ?? this.extra,
+      reactions: reactions ?? this.reactions,
       createdAt: createdAt ?? this.createdAt,
       rowid: rowid ?? this.rowid,
     );
@@ -682,6 +739,9 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
     if (extra.present) {
       map['extra'] = Variable<String>(extra.value);
     }
+    if (reactions.present) {
+      map['reactions'] = Variable<String>(reactions.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
     }
@@ -701,6 +761,7 @@ class MessageRowsCompanion extends UpdateCompanion<MessageRow> {
           ..write('body: $body, ')
           ..write('clientId: $clientId, ')
           ..write('extra: $extra, ')
+          ..write('reactions: $reactions, ')
           ..write('createdAt: $createdAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -1696,6 +1757,7 @@ typedef $$MessageRowsTableCreateCompanionBuilder =
       Value<String?> body,
       Value<String?> clientId,
       Value<String?> extra,
+      Value<String?> reactions,
       required DateTime createdAt,
       Value<int> rowid,
     });
@@ -1708,6 +1770,7 @@ typedef $$MessageRowsTableUpdateCompanionBuilder =
       Value<String?> body,
       Value<String?> clientId,
       Value<String?> extra,
+      Value<String?> reactions,
       Value<DateTime> createdAt,
       Value<int> rowid,
     });
@@ -1753,6 +1816,11 @@ class $$MessageRowsTableFilterComposer
 
   ColumnFilters<String> get extra => $composableBuilder(
     column: $table.extra,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get reactions => $composableBuilder(
+    column: $table.reactions,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1806,6 +1874,11 @@ class $$MessageRowsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get reactions => $composableBuilder(
+    column: $table.reactions,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -1841,6 +1914,9 @@ class $$MessageRowsTableAnnotationComposer
 
   GeneratedColumn<String> get extra =>
       $composableBuilder(column: $table.extra, builder: (column) => column);
+
+  GeneratedColumn<String> get reactions =>
+      $composableBuilder(column: $table.reactions, builder: (column) => column);
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -1884,6 +1960,7 @@ class $$MessageRowsTableTableManager
                 Value<String?> body = const Value.absent(),
                 Value<String?> clientId = const Value.absent(),
                 Value<String?> extra = const Value.absent(),
+                Value<String?> reactions = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => MessageRowsCompanion(
@@ -1894,6 +1971,7 @@ class $$MessageRowsTableTableManager
                 body: body,
                 clientId: clientId,
                 extra: extra,
+                reactions: reactions,
                 createdAt: createdAt,
                 rowid: rowid,
               ),
@@ -1906,6 +1984,7 @@ class $$MessageRowsTableTableManager
                 Value<String?> body = const Value.absent(),
                 Value<String?> clientId = const Value.absent(),
                 Value<String?> extra = const Value.absent(),
+                Value<String?> reactions = const Value.absent(),
                 required DateTime createdAt,
                 Value<int> rowid = const Value.absent(),
               }) => MessageRowsCompanion.insert(
@@ -1916,6 +1995,7 @@ class $$MessageRowsTableTableManager
                 body: body,
                 clientId: clientId,
                 extra: extra,
+                reactions: reactions,
                 createdAt: createdAt,
                 rowid: rowid,
               ),

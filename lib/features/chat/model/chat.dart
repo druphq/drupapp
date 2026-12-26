@@ -1,4 +1,5 @@
 import 'package:equatable/equatable.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 
 /// What a person sees when the server gives no usable answer (drupapp spec
 /// 0012, AC-41).
@@ -567,6 +568,109 @@ class ChatLocation extends Equatable {
   List<Object?> get props => [lat, lng, label];
 }
 
+/// The six reactions, in the order the long press menu shows them (AC-23).
+/// They must match the server's list exactly: ❤️ is U+2764 with U+FE0F.
+const chatReactions = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+
+/// A copy of the message a reply quotes, taken when the reply is saved
+/// (AC-22). [text] is already masked for this viewer unless they wrote the
+/// quoted message (AC-25); null for a voice note or location.
+class ChatReplyTo extends Equatable {
+  const ChatReplyTo({
+    required this.messageId,
+    this.senderId,
+    this.senderName,
+    required this.kind,
+    this.text,
+  });
+
+  /// The quoted message's server id.
+  final String messageId;
+  final String? senderId;
+  final String? senderName;
+  final String kind;
+  final String? text;
+
+  /// The longest quote the server keeps (AC-22).
+  static const textMax = 200;
+
+  /// The quote of [message], for the bar above the composer and the waiting
+  /// bubble; null when it can't be quoted (waiting, or a system notice).
+  static ChatReplyTo? of(ChatMessage message, {String? senderName}) {
+    final id = message.id;
+    if (id == null || message.isSystem) return null;
+    final hasText = const {'text', 'photo', 'video'}.contains(message.kind);
+    final chars = (message.text ?? '').characters;
+    return ChatReplyTo(
+      messageId: id,
+      senderId: message.senderId,
+      senderName: senderName,
+      kind: message.kind,
+      text: hasText && chars.isNotEmpty ? chars.take(textMax).toString() : null,
+    );
+  }
+
+  static ChatReplyTo? fromJson(Object? json) {
+    if (json is! Map) return null;
+    final id = _text(json['messageId']);
+    if (id == null) return null;
+    return ChatReplyTo(
+      messageId: id,
+      senderId: _text(json['senderId']),
+      senderName: _text(json['senderName']),
+      kind: (json['kind'] ?? 'text').toString(),
+      text: json['text']?.toString(),
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+    'messageId': messageId,
+    'senderId': senderId,
+    'senderName': senderName,
+    'kind': kind,
+    'text': text,
+  };
+
+  @override
+  List<Object?> get props => [messageId, senderId, senderName, kind, text];
+}
+
+/// One person's reaction to a message (AC-23).
+class ChatReaction extends Equatable {
+  const ChatReaction({required this.userId, required this.emoji});
+
+  final String userId;
+  final String emoji;
+
+  Map<String, dynamic> toJson() => {'userId': userId, 'emoji': emoji};
+
+  @override
+  List<Object?> get props => [userId, emoji];
+}
+
+/// Reactions from JSON, one per person, only the six (AC-23).
+List<ChatReaction> chatReactionsFrom(Object? json) {
+  if (json is! List) return const [];
+  final seen = <String>{};
+  return [
+    for (final r in json)
+      if (r is Map)
+        if (_text(r['userId']) case final userId?)
+          if (chatReactions.contains(r['emoji']) && seen.add(userId))
+            ChatReaction(userId: userId, emoji: r['emoji'] as String),
+  ];
+}
+
+/// Each reaction with how many people picked it, in the menu's order
+/// (AC-23).
+List<({String emoji, int count})> chatReactionCounts(
+  List<ChatReaction> reactions,
+) => [
+  for (final emoji in chatReactions)
+    if (reactions.where((r) => r.emoji == emoji).length case final n when n > 0)
+      (emoji: emoji, count: n),
+];
+
 /// One message in a chat, from the server or waiting in the outbox.
 class ChatMessage extends Equatable {
   const ChatMessage({
@@ -581,6 +685,8 @@ class ChatMessage extends Equatable {
     required this.createdAt,
     this.status = ChatMessageStatus.sent,
     this.error,
+    this.replyTo,
+    this.reactions = const [],
   });
 
   /// The server's id; null while the message waits in the outbox.
@@ -608,6 +714,37 @@ class ChatMessage extends Equatable {
   /// The server's plain words for a refused message.
   final String? error;
 
+  /// The message this one replies to (AC-22).
+  final ChatReplyTo? replyTo;
+
+  /// One reaction per person (AC-23).
+  final List<ChatReaction> reactions;
+
+  /// [viewerId]'s own reaction, if any.
+  String? reactionOf(String viewerId) {
+    for (final r in reactions) {
+      if (r.userId == viewerId) return r.emoji;
+    }
+    return null;
+  }
+
+  /// The same message with its reactions replaced.
+  ChatMessage withReactions(List<ChatReaction> reactions) => ChatMessage(
+    id: id,
+    clientId: clientId,
+    chatId: chatId,
+    senderId: senderId,
+    kind: kind,
+    text: text,
+    media: media,
+    location: location,
+    createdAt: createdAt,
+    status: status,
+    error: error,
+    replyTo: replyTo,
+    reactions: reactions,
+  );
+
   bool get isSystem => kind == 'system';
 
   /// A key that stays the same when a waiting message is saved.
@@ -625,14 +762,19 @@ class ChatMessage extends Equatable {
     media: ChatMedia.fromJson(json['media']),
     location: ChatLocation.fromJson(json['location']),
     createdAt: _date(json['createdAt']) ?? DateTime.now(),
+    replyTo: ChatReplyTo.fromJson(json['replyTo']),
+    reactions: chatReactionsFrom(json['reactions']),
   );
 
-  /// The media and location as the phone keeps them beside a message.
-  Map<String, dynamic>? get extraJson => media == null && location == null
+  /// The media, location and quote as the phone keeps them beside a message.
+  /// Reactions change, so they are kept apart.
+  Map<String, dynamic>? get extraJson =>
+      media == null && location == null && replyTo == null
       ? null
       : {
           if (media != null) 'media': media!.toJson(),
           if (location != null) 'location': location!.toJson(),
+          if (replyTo != null) 'replyTo': replyTo!.toJson(),
         };
 
   @override
@@ -648,10 +790,13 @@ class ChatMessage extends Equatable {
     createdAt,
     status,
     error,
+    replyTo,
+    reactions,
   ];
 }
 
-/// A chat event from the live socket: `chat:message` or `chat:updated`
+/// A chat event from the live socket: `chat:message`, `chat:reaction` or
+/// `chat:updated`
 /// (drupapp spec 0012).
 class ChatSocketEvent {
   const ChatSocketEvent(this.type, this.data);

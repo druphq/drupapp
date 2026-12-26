@@ -117,11 +117,16 @@ class SocketEvents {
   /// (AC-21)
   static const String chatTyping = 'chat:typing';
 
+  /// Receive – someone's reaction on a message changed
+  /// `{chatId, messageId, reactions}` (AC-23)
+  static const String chatReaction = 'chat:reaction';
+
   /// Every chat event the app listens for, in either mode.
   static const List<String> chatEvents = [
     chatMessage,
     chatUpdated,
     chatReceipt,
     chatTyping,
+    chatReaction,
   ];
 }

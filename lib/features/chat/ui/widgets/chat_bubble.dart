@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'dart:io';
 
 import 'package:drup/features/chat/ui/chat_format.dart';
 import 'package:drup/features/chat/ui/widgets/chat_media_views.dart';
+import 'package:drup/features/chat/ui/widgets/chat_reply.dart';
 import 'package:drup/features/chat/ui/widgets/chat_video_views.dart';
 import 'package:drup/features/chat/ui/widgets/chat_voice_note.dart';
 import 'package:drup/resources/app_dimen.dart';
@@ -11,12 +14,15 @@ import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 /// One message (drupapp spec 0012): your own on the right with a clock while
 /// it waits and one tick once saved (AC-9, AC-20), others on the left, and a
 /// refused one in red with "Not sent. Tap to retry." (AC-11). A photo or a
 /// location pin sits above any caption (AC-14, AC-17), and so does a video's
-/// preview (AC-16); a voice note plays in place (AC-15).
+/// preview (AC-16); a voice note plays in place (AC-15). A reply shows its
+/// quote on top (AC-22) and reactions sit under the bubble (AC-23); a long
+/// press opens the menu and a swipe right replies.
 class ChatBubble extends StatelessWidget {
   const ChatBubble({
     super.key,
@@ -30,7 +36,31 @@ class ChatBubble extends StatelessWidget {
     this.downloadProgress,
     this.uploadProgress,
     this.showMap = true,
+    this.viewerId = '',
+    this.quoteName,
+    this.onQuoteTap,
+    this.onLongPress,
+    this.onSwipeReply,
+    this.highlighted = false,
   });
+
+  /// The signed in person, for "You" on quotes and their own reaction.
+  final String viewerId;
+
+  /// The name a quote shows; "You" or the quoted person's first name.
+  final String Function(ChatReplyTo quote)? quoteName;
+
+  /// Scrolls to the quoted message (AC-22).
+  final VoidCallback? onQuoteTap;
+
+  /// Opens the reactions, Reply and Copy menu (AC-22, AC-23).
+  final VoidCallback? onLongPress;
+
+  /// Replies to this message; no swipe when null (AC-22).
+  final VoidCallback? onSwipeReply;
+
+  /// Briefly marked after a tap on a quote scrolled to it.
+  final bool highlighted;
 
   /// Finds or downloads a photo's, voice note's or video's file on this
   /// phone (AC-19).
@@ -100,6 +130,7 @@ class ChatBubble extends StatelessWidget {
         ? ChatLocationPin(location: location, showMap: showMap)
         : null;
     final words = message.text ?? '';
+    final quote = message.replyTo;
 
     final bubble = Container(
       constraints: BoxConstraints(
@@ -109,7 +140,12 @@ class ChatBubble extends StatelessWidget {
           ? const EdgeInsets.fromLTRB(12, 8, 12, 6)
           : const EdgeInsets.fromLTRB(4, 4, 4, 6),
       decoration: BoxDecoration(
-        color: background,
+        color: highlighted
+            ? Color.alphaBlend(
+                colors.attention.withValues(alpha: 0.35),
+                background,
+              )
+            : background,
         border: failed ? Border.all(color: colors.error, width: 1.5) : null,
         borderRadius: BorderRadius.only(
           topLeft: const Radius.circular(16),
@@ -122,6 +158,22 @@ class ChatBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (quote != null)
+            Padding(
+              padding: media == null
+                  ? const EdgeInsets.only(bottom: 6)
+                  : const EdgeInsets.fromLTRB(0, 0, 0, 4),
+              child: SizedBox(
+                width: media == null ? null : chatMediaWidth,
+                child: ChatQuote(
+                  quote: quote,
+                  name:
+                      quoteName?.call(quote) ?? chatQuoteName(quote, viewerId),
+                  onMine: mine,
+                  onTap: onQuoteTap,
+                ),
+              ),
+            ),
           ?media,
           if (media == null || words.isNotEmpty)
             Padding(
@@ -133,7 +185,9 @@ class ChatBubble extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.centerLeft,
                   widthFactor: media == null ? 1 : null,
-                  child: SelectableText(
+                  // Plain text: a long press opens the menu, whose Copy
+                  // takes the place of selecting (AC-22).
+                  child: Text(
                     words,
                     style: TextStyles.t2.copyWith(
                       fontSize: 16,
@@ -174,6 +228,15 @@ class ChatBubble extends StatelessWidget {
           : CrossAxisAlignment.start,
       children: [
         bubble,
+        if (message.reactions.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: ChatReactionsRow(
+              reactions: message.reactions,
+              viewerId: viewerId,
+              onTap: onLongPress,
+            ),
+          ),
         if (failed)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -207,6 +270,20 @@ class ChatBubble extends StatelessWidget {
       );
     }
 
+    final longPress = onLongPress;
+    if (!failed && longPress != null) {
+      content = Semantics(
+        onLongPressHint: 'show reactions, reply and copy',
+        child: GestureDetector(
+          onLongPress: () {
+            unawaited(HapticFeedback.mediumImpact());
+            longPress();
+          },
+          child: content,
+        ),
+      );
+    }
+
     final aligned = Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: Padding(
@@ -215,7 +292,12 @@ class ChatBubble extends StatelessWidget {
       ),
     );
 
-    if (!animate || prefersLessMotion(context)) return aligned;
+    final reply = onSwipeReply;
+    final Widget placed = reply == null
+        ? aligned
+        : ChatSwipeToReply(onReply: reply, child: aligned);
+
+    if (!animate || prefersLessMotion(context)) return placed;
     // A new bubble rises and settles from the composer side.
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
@@ -232,7 +314,7 @@ class ChatBubble extends StatelessWidget {
           ),
         ),
       ),
-      child: aligned,
+      child: placed,
     );
   }
 }

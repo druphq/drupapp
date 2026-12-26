@@ -329,6 +329,204 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text("Chat isn't available right now."), findsOneWidget);
   });
+
+  group('replies, reactions and quick replies (slice 7)', () {
+    ChatInfo driverChat({bool sendOpen = true}) => ChatInfo(
+      id: 'c1',
+      kind: 'direct',
+      rideId: 'r1',
+      members: const [
+        ChatMember(userId: 'me', firstName: 'Tunde', role: 'driver'),
+        ChatMember(userId: 'r1', firstName: 'Ada', role: 'rider'),
+      ],
+      sendOpen: sendOpen,
+    );
+
+    testWidgets('a long press offers the six reactions, Reply and Copy, and '
+        'a reaction goes to the server', (tester) async {
+      final source = _FakeSource(chat: chat(), messages: [message('a1')]);
+      await tester.pumpWidget(host(source));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('text a1'));
+      await tester.pumpAndSettle();
+      for (final emoji in chatReactions) {
+        expect(find.text(emoji), findsOneWidget);
+      }
+      expect(find.text('Reply'), findsOneWidget);
+      expect(find.text('Copy'), findsOneWidget);
+
+      await tester.tap(find.text('🙏'));
+      await tester.pumpAndSettle();
+      expect(source.reactions, [('a1', '🙏')]);
+    });
+
+    testWidgets('a refused reaction says why', (tester) async {
+      final source = _FakeSource(chat: chat(), messages: [message('a1')])
+        ..reactError = 'This chat has closed.';
+      await tester.pumpWidget(host(source));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('text a1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('👍'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('This chat has closed.'), findsOneWidget);
+    });
+
+    testWidgets('once sending has closed, a long press only offers Copy', (
+      tester,
+    ) async {
+      final source = _FakeSource(
+        chat: chat(sendOpen: false),
+        messages: [message('a1')],
+      );
+      await tester.pumpWidget(host(source));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('text a1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Copy'), findsOneWidget);
+      expect(find.text('Reply'), findsNothing);
+      expect(find.text('👍'), findsNothing);
+    });
+
+    testWidgets('a waiting message has no menu', (tester) async {
+      final source = _FakeSource(
+        chat: chat(),
+        messages: [
+          message('w1', sender: 'me', status: ChatMessageStatus.waiting),
+        ],
+      );
+      await tester.pumpWidget(host(source));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('text w1'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Reply'), findsNothing);
+    });
+
+    testWidgets('swiping a message right quotes it above the composer; the '
+        'send carries the quote and the bar goes', (tester) async {
+      final source = _FakeSource(chat: chat(), messages: [message('a1')]);
+      await tester.pumpWidget(host(source));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.text('text a1'), const Offset(120, 0));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel reply'), findsOneWidget);
+      expect(find.text('Tunde'), findsWidgets);
+
+      await tester.enterText(find.byType(TextField), 'By gate 4');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+
+      expect(source.sent, ['By gate 4']);
+      expect(source.replies.single?.messageId, 'a1');
+      expect(find.byTooltip('Cancel reply'), findsNothing);
+    });
+
+    testWidgets('a short swipe does nothing, and the close button drops the '
+        'quote', (tester) async {
+      final source = _FakeSource(chat: chat(), messages: [message('a1')]);
+      await tester.pumpWidget(host(source));
+      await tester.pumpAndSettle();
+
+      await tester.drag(find.text('text a1'), const Offset(30, 0));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel reply'), findsNothing);
+
+      await tester.longPress(find.text('text a1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Reply'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cancel reply'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Cancel reply'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'hi');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pumpAndSettle();
+      expect(source.replies.single, isNull);
+    });
+
+    testWidgets('a reply shows its quote, "You" for your own message, and '
+        'reactions with a count under the bubble', (tester) async {
+      final reply = ChatMessage(
+        id: 'a2',
+        clientId: 'client-a2',
+        chatId: 'c1',
+        senderId: 'd1',
+        kind: 'text',
+        text: 'On it',
+        createdAt: today,
+        replyTo: const ChatReplyTo(
+          messageId: 'a1',
+          senderId: 'me',
+          senderName: 'Ada',
+          kind: 'text',
+          text: 'Gate 4 please',
+        ),
+        reactions: const [
+          ChatReaction(userId: 'me', emoji: '👍'),
+          ChatReaction(userId: 'd1', emoji: '👍'),
+        ],
+      );
+      final source = _FakeSource(
+        chat: chat(),
+        messages: [
+          message('a1', sender: 'me'),
+          reply,
+        ],
+      );
+      await tester.pumpWidget(host(source));
+      await tester.pumpAndSettle();
+
+      expect(find.text('You'), findsOneWidget);
+      expect(find.text('Gate 4 please'), findsOneWidget);
+      expect(find.text('👍'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+    });
+
+    testWidgets('in driver mode the chips show over an empty box and send '
+        'their text; typing hides them', (tester) async {
+      final source = _FakeSource(chat: driverChat(), messages: [message('a1')]);
+      await tester.pumpWidget(host(source));
+      await tester.pumpAndSettle();
+
+      expect(find.text("I'm here"), findsOneWidget);
+      expect(find.text('Where exactly are you?'), findsOneWidget);
+      await tester.tap(find.text('On my way'));
+      await tester.pumpAndSettle();
+      expect(source.sent, ['On my way']);
+
+      await tester.enterText(find.byType(TextField), 'h');
+      await tester.pump();
+      expect(find.text("I'm here"), findsNothing);
+    });
+
+    testWidgets('riders see no chips, and neither does a closed chat', (
+      tester,
+    ) async {
+      final source = _FakeSource(chat: chat(), messages: [message('a1')]);
+      await tester.pumpWidget(host(source));
+      await tester.pumpAndSettle();
+      expect(find.text("I'm here"), findsNothing);
+
+      final closed = _FakeSource(
+        chat: driverChat(sendOpen: false),
+        messages: [message('a1')],
+      );
+      await tester.pumpWidget(host(closed));
+      await tester.pumpAndSettle();
+      expect(find.text("I'm here"), findsNothing);
+    });
+  });
 }
 
 class _FakeSource implements ChatSource {
@@ -384,8 +582,31 @@ class _FakeSource implements ChatSource {
   @override
   Future<bool> loadOlder(String chatId) async => false;
 
+  /// The quote each send carried, in order (AC-22).
+  final replies = <ChatReplyTo?>[];
+
   @override
-  Future<void> sendText(String chatId, String text) async => sent.add(text);
+  Future<void> sendText(
+    String chatId,
+    String text, {
+    ChatReplyTo? replyTo,
+  }) async {
+    sent.add(text);
+    replies.add(replyTo);
+  }
+
+  final reactions = <(String?, String)>[];
+  String? reactError;
+
+  @override
+  Future<String?> react(
+    String chatId,
+    ChatMessage message,
+    String emoji,
+  ) async {
+    reactions.add((message.id, emoji));
+    return reactError;
+  }
 
   final photos = <({String path, String caption})>[];
   final pins = <ChatLocation>[];
@@ -397,11 +618,15 @@ class _FakeSource implements ChatSource {
     String caption = '',
     int? width,
     int? height,
+    ChatReplyTo? replyTo,
   }) async => photos.add((path: path, caption: caption));
 
   @override
-  Future<void> sendLocation(String chatId, ChatLocation location) async =>
-      pins.add(location);
+  Future<void> sendLocation(
+    String chatId,
+    ChatLocation location, {
+    ChatReplyTo? replyTo,
+  }) async => pins.add(location);
 
   final voices = <({String path, int durationMs})>[];
 
@@ -411,6 +636,7 @@ class _FakeSource implements ChatSource {
     required String path,
     required int durationMs,
     List<double> waveform = const [],
+    ChatReplyTo? replyTo,
   }) async => voices.add((path: path, durationMs: durationMs));
 
   final progress = <String, ValueNotifier<double?>>{};
@@ -426,6 +652,7 @@ class _FakeSource implements ChatSource {
     int? durationMs,
     int? width,
     int? height,
+    ChatReplyTo? replyTo,
   }) async => videos.add((path: path, thumbPath: thumbPath, caption: caption));
 
   /// The preview image each video message shows; null means none.

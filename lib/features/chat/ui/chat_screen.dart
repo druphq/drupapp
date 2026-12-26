@@ -6,7 +6,9 @@ import 'package:drup/features/app_config/app_config_repository.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/service/microphone_permission.dart';
 import 'package:drup/features/calls/ui/widgets/call_button.dart';
+import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/features/chat/model/chat.dart';
+import 'package:drup/features/chat/model/quick_replies.dart';
 import 'package:drup/features/chat/provider/chat_view_notifier.dart';
 import 'package:drup/features/chat/service/voice_player.dart';
 import 'package:drup/features/chat/service/voice_recorder.dart';
@@ -17,10 +19,13 @@ import 'package:drup/features/chat/ui/chat_format.dart';
 import 'package:drup/features/chat/ui/chat_video.dart';
 import 'package:drup/features/chat/ui/widgets/chat_bubble.dart';
 import 'package:drup/features/chat/ui/widgets/chat_composer.dart';
+import 'package:drup/features/chat/ui/widgets/chat_reply.dart';
+import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
@@ -46,6 +51,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   late final VoiceNoteRecorder _voice;
   late final VoicePlayer _player;
 
+  /// The composer's box, focused when a reply starts (AC-22).
+  final _focus = FocusNode();
+
+  /// Each message's place in the list, by its key, so a tap on a quote can
+  /// scroll to the original (AC-22).
+  final _places = <String, GlobalKey>{};
+
+  /// The message a quote tap just scrolled to, marked for a moment.
+  String? _highlighted;
+  Timer? _highlightTimer;
+
   @override
   void initState() {
     super.initState();
@@ -59,8 +75,105 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     // Leaving the chat throws away a recording and stops a playing note.
     _voice.dispose();
     unawaited(_player.pause());
+    _highlightTimer?.cancel();
+    _focus.dispose();
     _scroll.dispose();
     super.dispose();
+  }
+
+  ChatViewNotifier get _notifier =>
+      ref.read(chatViewProvider(widget.chatId).notifier);
+
+  /// The name a quote shows: "You", or the quoted person's first name.
+  String _quoteName(ChatReplyTo quote) {
+    final chat = ref.read(chatViewProvider(widget.chatId)).chat;
+    String? fallback;
+    for (final m in chat?.members ?? const <ChatMember>[]) {
+      if (m.userId == quote.senderId) fallback = m.displayName;
+    }
+    return chatQuoteName(quote, _notifier.viewerId, fallback: fallback);
+  }
+
+  /// Quote a message above the composer and bring up the keyboard (AC-22).
+  void _startReply(ChatMessage message) {
+    _notifier.startReply(message);
+    if (ref.read(chatViewProvider(widget.chatId)).replying != null) {
+      _focus.requestFocus();
+    }
+  }
+
+  /// The long press menu (AC-22, AC-23): reactions and Reply while sending
+  /// is open, Copy for a message with text.
+  Future<void> _showActions(ChatMessage message) async {
+    final notifier = _notifier;
+    final open = notifier.canSend;
+    final words = message.text ?? '';
+    final action = await showChatMessageActions(
+      context,
+      canReact: open,
+      canReply: open,
+      canCopy: words.trim().isNotEmpty,
+      myReaction: message.reactionOf(notifier.viewerId),
+    );
+    if (!mounted || action == null) return;
+    switch (action) {
+      case ChatReactAction(:final emoji):
+        final error = await notifier.react(message, emoji);
+        if (error != null && mounted) _say(error);
+      case ChatReplyAction():
+        _startReply(message);
+      case ChatCopyAction():
+        await Clipboard.setData(ClipboardData(text: words));
+        if (mounted) _say('Copied.');
+    }
+  }
+
+  /// Scroll to the message a quote points at, when it is loaded on this
+  /// phone, and mark it for a moment (AC-22). The list only builds what is
+  /// near the screen, so it steps up towards older messages until the
+  /// original is built, then brings it into view.
+  Future<void> _showQuoted(String messageId) async {
+    final messages = ref.read(chatViewProvider(widget.chatId)).messages;
+    ChatMessage? target;
+    for (final m in messages) {
+      if (m.id == messageId) target = m;
+    }
+    if (target == null) {
+      _say("That message isn't loaded. Scroll up to find it.");
+      return;
+    }
+    final key = _places[target.key];
+    for (var step = 0; step < 40 && key?.currentContext == null; step++) {
+      if (!_scroll.hasClients) break;
+      final position = _scroll.position;
+      final next = (position.pixels + position.viewportDimension * 0.8).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if (next == position.pixels) break;
+      _scroll.jumpTo(next);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    final place = key?.currentContext;
+    if (place == null || !place.mounted) {
+      _say("That message isn't loaded. Scroll up to find it.");
+      return;
+    }
+    await Scrollable.ensureVisible(
+      place,
+      alignment: 0.5,
+      duration: prefersLessMotion(context)
+          ? Duration.zero
+          : DurationsConfig.fast,
+      curve: Curves.easeInOut,
+    );
+    if (!mounted) return;
+    setState(() => _highlighted = target!.key);
+    _highlightTimer?.cancel();
+    _highlightTimer = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted) setState(() => _highlighted = null);
+    });
   }
 
   /// The voice note explainer (AC-42); the person holds the mic again once
@@ -329,6 +442,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     loadThumb: notifier.mediaThumb,
                     downloadProgress: notifier.downloadProgress,
                     uploadProgress: notifier.uploadProgress,
+                    canReply: notifier.canSend,
+                    places: _places,
+                    highlighted: _highlighted,
+                    quoteName: _quoteName,
+                    onLongPress: _showActions,
+                    onSwipeReply: _startReply,
+                    onQuoteTap: _showQuoted,
                   ),
           ),
           if (notifier.canSend)
@@ -346,6 +466,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 durationMs: note.durationMs,
                 waveform: note.waveform,
               ),
+              focusNode: _focus,
+              quote: state.replying == null
+                  ? null
+                  : ChatQuoteBar(
+                      quote: state.replying!,
+                      name: _quoteName(state.replying!),
+                      onClose: notifier.cancelReply,
+                    ),
+              quickReplies: notifier.isDriver ? chatQuickReplies : const [],
+              onQuickReply: notifier.sendText,
             )
           else
             ChatClosedBar(text: chatClosedText(chat.expiresAt, DateTime.now())),
@@ -488,7 +618,25 @@ class _MessageList extends StatelessWidget {
     required this.loadThumb,
     required this.downloadProgress,
     required this.uploadProgress,
+    required this.canReply,
+    required this.places,
+    required this.highlighted,
+    required this.quoteName,
+    required this.onLongPress,
+    required this.onSwipeReply,
+    required this.onQuoteTap,
   });
+
+  /// Whether sending is open, so a swipe can start a reply (AC-22).
+  final bool canReply;
+
+  /// Each message's place in the list, by its key (AC-22).
+  final Map<String, GlobalKey> places;
+  final String? highlighted;
+  final String Function(ChatReplyTo quote) quoteName;
+  final ValueChanged<ChatMessage> onLongPress;
+  final ValueChanged<ChatMessage> onSwipeReply;
+  final ValueChanged<String> onQuoteTap;
 
   final Future<File?> Function(ChatMessage message) loadMedia;
   final Future<File?> Function(ChatMessage message) loadThumb;
@@ -522,8 +670,21 @@ class _MessageList extends StatelessWidget {
         message.isSystem
             ? ChatNotice(key: ValueKey(message.key), text: message.text ?? '')
             : ChatBubble(
-                key: ValueKey(message.key),
+                key: places.putIfAbsent(message.key, GlobalKey.new),
                 message: message,
+                viewerId: viewerId,
+                highlighted: highlighted == message.key,
+                quoteName: quoteName,
+                // Only a saved message can be quoted or reacted to.
+                onLongPress: message.id == null
+                    ? null
+                    : () => onLongPress(message),
+                onSwipeReply: message.id == null || !canReply
+                    ? null
+                    : () => onSwipeReply(message),
+                onQuoteTap: message.replyTo == null
+                    ? null
+                    : () => onQuoteTap(message.replyTo!.messageId),
                 mine: message.isMine(viewerId),
                 ticks: ticksFor(message, chat, viewerId),
                 animate: !initialKeys.contains(message.key),

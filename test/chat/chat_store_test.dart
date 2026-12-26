@@ -630,5 +630,6 @@ class _FakeRepo extends ChatRepository {
     String chatId, {
     required String clientId,
     required String text,
+    String? replyTo,
   }) async => const ChatSendRetryLater();
 }

@@ -34,9 +34,14 @@ class MessageRows extends Table {
   TextColumn get body => text().nullable()();
   TextColumn get clientId => text().nullable()();
 
-  /// A photo's file facts and links, or a location pin, as JSON (AC-17,
-  /// AC-19); null for text. Added in version 2.
+  /// A photo's file facts and links, a location pin, and a reply's quote,
+  /// as JSON (AC-17, AC-19, AC-22); null for plain text. Added in version 2.
   TextColumn get extra => text().nullable()();
+
+  /// Each person's reaction as JSON (AC-23). Overwritten whenever the server
+  /// sends the message again or a `chat:reaction` arrives. Added in
+  /// version 3.
+  TextColumn get reactions => text().nullable()();
 
   /// The server's `createdAt`, used for the 30 day cleanup (AC-7).
   DateTimeColumn get createdAt => dateTime()();
@@ -98,7 +103,7 @@ class ChatDatabase extends _$ChatDatabase {
     : super(executor ?? driftDatabase(name: 'drup_chat'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -108,6 +113,8 @@ class ChatDatabase extends _$ChatDatabase {
         await m.addColumn(messageRows, messageRows.extra);
         await m.addColumn(outboxRows, outboxRows.extra);
       }
+      // Version 3: reactions (drupapp spec 0012, slice 7).
+      if (from < 3) await m.addColumn(messageRows, messageRows.reactions);
     },
   );
 
@@ -127,12 +134,22 @@ class ChatDatabase extends _$ChatDatabase {
 
   /// Saves server messages, skipping any the phone already has (AC-10), and
   /// drops the waiting copy of any that this phone wrote, in one step so the
-  /// bubble never shows twice.
+  /// bubble never shows twice. Every message the server sent again gets its
+  /// reactions overwritten, an empty list included, so a change missed
+  /// offline shows once that message is read again (AC-23).
   Future<void> saveMessages(List<MessageRowsCompanion> messages) async {
     if (messages.isEmpty) return;
     await transaction(() async {
       await batch((b) {
         b.insertAll(messageRows, messages, mode: InsertMode.insertOrIgnore);
+        for (final m in messages) {
+          if (!m.reactions.present) continue;
+          b.update(
+            messageRows,
+            MessageRowsCompanion(reactions: m.reactions),
+            where: (r) => r.id.equals(m.id.value),
+          );
+        }
       });
       final clientIds = [
         for (final m in messages)
@@ -167,6 +184,18 @@ class ChatDatabase extends _$ChatDatabase {
           ChatSyncRowsCompanion.insert(chatId: chatId, syncedUpTo: messageId),
         );
       });
+
+  /// Overwrite one message's reactions (AC-23). Does nothing for a message
+  /// the phone doesn't have (AC-10): the next read of the chat brings it.
+  Future<void> setReactions(String messageId, String? reactions) =>
+      (update(messageRows)..where((m) => m.id.equals(messageId))).write(
+        MessageRowsCompanion(reactions: Value(reactions)),
+      );
+
+  /// One message's stored reactions, or null when the phone doesn't have it.
+  Future<String?> reactionsOf(String messageId) async => (await (select(
+    messageRows,
+  )..where((m) => m.id.equals(messageId))).getSingleOrNull())?.reactions;
 
   /// Whether the phone has message [id].
   Future<bool> hasMessage(String id) async =>
@@ -217,9 +246,9 @@ class ChatDatabase extends _$ChatDatabase {
   /// Every message id and waiting message on the phone, so files that
   /// belong to neither can go (AC-7).
   Future<({Set<String> messageIds, Set<String> clientIds})> fileOwners() async {
-    final ids = await (selectOnly(messageRows)..addColumns([messageRows.id]))
-        .map((r) => r.read(messageRows.id)!)
-        .get();
+    final ids = await (selectOnly(
+      messageRows,
+    )..addColumns([messageRows.id])).map((r) => r.read(messageRows.id)!).get();
     final clientIds =
         await (selectOnly(outboxRows)..addColumns([outboxRows.clientId]))
             .map((r) => r.read(outboxRows.clientId)!)

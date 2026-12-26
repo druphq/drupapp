@@ -742,6 +742,7 @@ class _VideoRepo extends ChatRepository {
     String? text,
     String? mediaToken,
     ChatLocation? location,
+    String? replyTo,
   }) async {
     if (hold) return const ChatSendRetryLater();
     final body = {

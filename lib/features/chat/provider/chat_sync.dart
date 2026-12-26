@@ -48,7 +48,9 @@ abstract class ChatSource {
   Future<bool> loadOlder(String chatId);
 
   /// Write a text message: it shows at once with a clock icon (AC-9).
-  Future<void> sendText(String chatId, String text);
+  /// Every send takes an optional [replyTo], the quote of the message it
+  /// answers (AC-22).
+  Future<void> sendText(String chatId, String text, {ChatReplyTo? replyTo});
 
   /// Write a photo (already shrunk on this phone) with an optional caption:
   /// it shows at once with a progress ring while it uploads (AC-14, AC-18).
@@ -58,10 +60,15 @@ abstract class ChatSource {
     String caption = '',
     int? width,
     int? height,
+    ChatReplyTo? replyTo,
   });
 
   /// Write a location pin (AC-17).
-  Future<void> sendLocation(String chatId, ChatLocation location);
+  Future<void> sendLocation(
+    String chatId,
+    ChatLocation location, {
+    ChatReplyTo? replyTo,
+  });
 
   /// Write a voice note recorded on this phone (AC-15): it shows at once and
   /// uploads like a photo.
@@ -70,6 +77,7 @@ abstract class ChatSource {
     required String path,
     required int durationMs,
     List<double> waveform = const [],
+    ChatReplyTo? replyTo,
   });
 
   /// Write a video (already shrunk on this phone, with its preview image)
@@ -83,7 +91,13 @@ abstract class ChatSource {
     int? durationMs,
     int? width,
     int? height,
+    ChatReplyTo? replyTo,
   });
+
+  /// Pick [emoji] on a saved message, or take it off when it is already
+  /// this person's reaction (AC-23). It shows at once; plain words come back
+  /// when the server refuses, and the reaction goes back to what it was.
+  Future<String?> react(String chatId, ChatMessage message, String emoji);
 
   /// How far a waiting photo's, voice note's or video's upload has got, from
   /// 0 to 1; null when it isn't uploading (AC-14).
@@ -213,12 +227,14 @@ class ChatSync implements ChatSource {
           clientId: item.clientId,
           kind: 'location',
           location: location,
+          replyTo: _replyId(item.extra),
         );
       default:
         return _repository.sendText(
           item.chatId,
           clientId: item.clientId,
           text: item.body,
+          replyTo: _replyId(item.extra),
         );
     }
   }
@@ -307,7 +323,19 @@ class ChatSync implements ChatSource {
       kind: item.kind,
       text: voice ? null : item.body,
       mediaToken: token,
+      replyTo: _replyId(item.extra),
     );
+  }
+
+  /// The id of the message a waiting one replies to (AC-22).
+  static String? _replyId(String? extra) =>
+      ChatReplyTo.fromJson(_extra(extra)['replyTo'])?.messageId;
+
+  /// A waiting message's extra JSON with its quote beside the rest; null
+  /// when there is neither.
+  static String? _withReply(Map<String, dynamic>? extra, ChatReplyTo? reply) {
+    if (extra == null && reply == null) return null;
+    return jsonEncode({...?extra, 'replyTo': ?reply?.toJson()});
   }
 
   /// The server saved a message this phone wrote: a photo's, voice note's or
@@ -487,6 +515,23 @@ class ChatSync implements ChatSource {
     for (final chatId in _open.keys.toList()) {
       unawaited(catchUp(chatId));
       unawaited(refreshChat(chatId));
+      unawaited(_readNewest(chatId));
+    }
+  }
+
+  /// Read the newest page again so reactions changed while this phone was
+  /// away show (AC-23): catch up only asks for messages after the newest
+  /// one the phone has. It never moves the sync cursor. A chat with no
+  /// cursor yet is skipped, since its first catch up reads this same page.
+  Future<void> _readNewest(String chatId) async {
+    try {
+      if (_disposed || await _db.syncedUpTo(chatId) == null) return;
+      final response = await _repository.messages(chatId, limit: _pageSize);
+      final messages = response.data;
+      if (!response.success || messages == null) return;
+      await saveMessages(messages);
+    } catch (e) {
+      debugPrint('ChatSync: newest page: $e');
     }
   }
 
@@ -523,6 +568,15 @@ class ChatSync implements ChatSource {
         case SocketEvents.chatTyping:
           final typing = ChatTyping.fromJson(event.data);
           if (typing != null && typing.userId != viewerId) _typing.add(typing);
+        case SocketEvents.chatReaction:
+          // A reaction moves nothing in the list and counts as nothing
+          // unread (AC-23), so no change is announced.
+          final messageId = event.data['messageId']?.toString();
+          if (messageId == null || _disposed) return;
+          await _db.setReactions(
+            messageId,
+            _reactionsJson(chatReactionsFrom(event.data['reactions'])),
+          );
       }
     } catch (e) {
       debugPrint('ChatSync: ${event.type}: $e');
@@ -688,8 +742,90 @@ class ChatSync implements ChatSource {
         body: Value(m.text),
         clientId: Value(m.clientId),
         extra: Value(m.extraJson == null ? null : jsonEncode(m.extraJson)),
+        // The server's reactions overwrite the phone's each time (AC-23).
+        reactions: Value(_reactionsJson(m.reactions)),
         createdAt: m.createdAt.toUtc(),
       );
+
+  static String? _reactionsJson(List<ChatReaction> reactions) =>
+      reactions.isEmpty
+      ? null
+      : jsonEncode([for (final r in reactions) r.toJson()]);
+
+  /// Per message, the newest reaction tap: only its answer is kept, so two
+  /// quick taps end on the second (AC-23).
+  final _reactionTaps = <String, int>{};
+
+  /// Per message, reaction requests in the order tapped.
+  final _reactionQueue = <String, Future<void>>{};
+
+  @override
+  Future<String?> react(
+    String chatId,
+    ChatMessage message,
+    String emoji,
+  ) async {
+    final id = message.id;
+    if (id == null || _disposed) return chatErrorFallback;
+    final stored = await _db.reactionsOf(id);
+    final before = stored == null
+        ? message.reactions
+        : chatReactionsFrom(_decodeList(stored));
+    String? mine;
+    for (final r in before) {
+      if (r.userId == viewerId) mine = r.emoji;
+    }
+    final next = mine == emoji ? null : emoji;
+    await _db.setReactions(
+      id,
+      _reactionsJson([
+        for (final r in before)
+          if (r.userId != viewerId) r,
+        if (next != null) ChatReaction(userId: viewerId, emoji: next),
+      ]),
+    );
+    final tap = (_reactionTaps[id] ?? 0) + 1;
+    _reactionTaps[id] = tap;
+    final answer = Completer<String?>();
+    final run = (_reactionQueue[id] ?? Future<void>.value()).then((_) async {
+      final response = await _repository.setReaction(chatId, id, next);
+      final latest = _reactionTaps[id] == tap;
+      final reactions = response.data;
+      if (!response.success || reactions == null) {
+        if (latest && !_disposed) {
+          await _db.setReactions(id, _reactionsJson(before));
+        }
+        answer.complete(response.message ?? chatErrorFallback);
+        return;
+      }
+      if (latest && !_disposed) {
+        await _db.setReactions(id, _reactionsJson(reactions));
+      }
+      answer.complete(null);
+    });
+    final queued = run.catchError((Object e) {
+      debugPrint('ChatSync: react: $e');
+      if (!answer.isCompleted) answer.complete(chatErrorFallback);
+    });
+    _reactionQueue[id] = queued;
+    unawaited(
+      queued.whenComplete(() {
+        if (identical(_reactionQueue[id], queued)) {
+          _reactionQueue.remove(id);
+          _reactionTaps.remove(id);
+        }
+      }),
+    );
+    return answer.future;
+  }
+
+  static Object? _decodeList(String json) {
+    try {
+      return jsonDecode(json);
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   Stream<ChatInfo?> watchChat(String chatId) =>
@@ -818,7 +954,11 @@ class ChatSync implements ChatSource {
   }
 
   @override
-  Future<void> sendText(String chatId, String text) async {
+  Future<void> sendText(
+    String chatId,
+    String text, {
+    ChatReplyTo? replyTo,
+  }) async {
     final body = text.trim();
     if (body.isEmpty) return;
     await _db.enqueue(
@@ -828,6 +968,7 @@ class ChatSync implements ChatSource {
       body: body.length > chatTextMaxLength
           ? body.substring(0, chatTextMaxLength)
           : body,
+      extra: _withReply(null, replyTo),
       writtenAt: DateTime.now().toUtc(),
     );
     _outbox.kick();
@@ -840,6 +981,7 @@ class ChatSync implements ChatSource {
     String caption = '',
     int? width,
     int? height,
+    ChatReplyTo? replyTo,
   }) async {
     final clientId = const Uuid().v4();
     final kept = await _media?.keepOutboxPhoto(clientId, path) ?? path;
@@ -852,21 +994,29 @@ class ChatSync implements ChatSource {
       body: words.length > chatCaptionMaxLength
           ? words.substring(0, chatCaptionMaxLength)
           : words,
-      extra: jsonEncode({'path': kept, 'width': width, 'height': height}),
+      extra: _withReply({
+        'path': kept,
+        'width': width,
+        'height': height,
+      }, replyTo),
       writtenAt: DateTime.now().toUtc(),
     );
     _outbox.kick();
   }
 
   @override
-  Future<void> sendLocation(String chatId, ChatLocation location) async {
+  Future<void> sendLocation(
+    String chatId,
+    ChatLocation location, {
+    ChatReplyTo? replyTo,
+  }) async {
     await _db.enqueue(
       clientId: const Uuid().v4(),
       chatId: chatId,
       ownerId: viewerId,
       kind: 'location',
       body: '',
-      extra: jsonEncode(location.toJson()),
+      extra: _withReply(location.toJson(), replyTo),
       writtenAt: DateTime.now().toUtc(),
     );
     _outbox.kick();
@@ -878,6 +1028,7 @@ class ChatSync implements ChatSource {
     required String path,
     required int durationMs,
     List<double> waveform = const [],
+    ChatReplyTo? replyTo,
   }) async {
     final clientId = const Uuid().v4();
     final kept =
@@ -888,11 +1039,11 @@ class ChatSync implements ChatSource {
       ownerId: viewerId,
       kind: 'voice',
       body: '',
-      extra: jsonEncode({
+      extra: _withReply({
         'path': kept,
         'durationMs': durationMs,
         'waveform': waveform,
-      }),
+      }, replyTo),
       writtenAt: DateTime.now().toUtc(),
     );
     _outbox.kick();
@@ -907,6 +1058,7 @@ class ChatSync implements ChatSource {
     int? durationMs,
     int? width,
     int? height,
+    ChatReplyTo? replyTo,
   }) async {
     final clientId = const Uuid().v4();
     // Both files were made by this app (the shrunk copy and its preview), so
@@ -925,13 +1077,13 @@ class ChatSync implements ChatSource {
       body: words.length > chatCaptionMaxLength
           ? words.substring(0, chatCaptionMaxLength)
           : words,
-      extra: jsonEncode({
+      extra: _withReply({
         'path': kept,
         'thumbPath': keptThumb,
         'durationMs': durationMs,
         'width': width,
         'height': height,
-      }),
+      }, replyTo),
       writtenAt: DateTime.now().toUtc(),
     );
     _outbox.kick();
@@ -961,8 +1113,10 @@ class ChatSync implements ChatSource {
 
   @override
   void opened(String chatId) {
+    final first = !_open.containsKey(chatId);
     _open[chatId] = (_open[chatId] ?? 0) + 1;
     unawaited(_onSeen?.call(chatId));
+    if (first) unawaited(_readNewest(chatId));
   }
 
   @override
@@ -1032,6 +1186,7 @@ List<ChatMessage> mergeMessages(
               ? ChatMessageStatus.failed
               : ChatMessageStatus.waiting,
           error: o.error,
+          replyTo: ChatReplyTo.fromJson(ChatSync._extra(o.extra)['replyTo']),
         ),
   ];
 }
@@ -1153,6 +1308,10 @@ ChatMessage _savedMessage(MessageRow m) {
     media: ChatMedia.fromJson(extra['media']),
     location: ChatLocation.fromJson(extra['location']),
     createdAt: m.createdAt.toLocal(),
+    replyTo: ChatReplyTo.fromJson(extra['replyTo']),
+    reactions: m.reactions == null
+        ? const []
+        : chatReactionsFrom(ChatSync._decodeList(m.reactions!)),
   );
 }
 

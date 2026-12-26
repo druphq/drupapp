@@ -1,6 +1,7 @@
 import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/service/voice_recorder.dart';
+import 'package:drup/features/chat/ui/widgets/chat_reply.dart';
 import 'package:drup/features/chat/ui/widgets/chat_voice_note.dart';
 import 'package:drup/features/chat/ui/widgets/no_edge_swipe.dart';
 import 'package:drup/resources/app_dimen.dart';
@@ -14,7 +15,9 @@ import 'dart:async';
 /// as enabled once there is something to send; the bubble appears at once.
 /// The attach button beside the box opens Camera, Gallery and Location
 /// (AC-14, AC-17). With an empty box, Send becomes the mic: hold to record a
-/// voice note, slide left to cancel, release to send (AC-15).
+/// voice note, slide left to cancel, release to send (AC-15). A reply's quote
+/// sits above the box (AC-22), and in driver mode one tap replies show
+/// while the box is empty (AC-24).
 class ChatComposer extends StatefulWidget {
   const ChatComposer({
     super.key,
@@ -27,7 +30,23 @@ class ChatComposer extends StatefulWidget {
     this.onVoiceNote,
     this.onRecording,
     this.recordingBlocked,
+    this.quote,
+    this.quickReplies = const [],
+    this.onQuickReply,
+    this.focusNode,
   });
+
+  /// The quote bar of the message being replied to, or null (AC-22).
+  final Widget? quote;
+
+  /// Chip texts shown above an empty box; none when empty (AC-24).
+  final List<String> quickReplies;
+
+  /// Sends a chip's text.
+  final ValueChanged<String>? onQuickReply;
+
+  /// The box's focus, so starting a reply can bring up the keyboard.
+  final FocusNode? focusNode;
 
   final ValueChanged<String> onSend;
 
@@ -239,143 +258,165 @@ class _ChatComposerState extends State<ChatComposer>
   Widget build(BuildContext context) {
     final colors = context.colors;
     final nearLimit = _controller.text.length > chatTextMaxLength - 200;
+    final quote = widget.quote;
+    final chips =
+        widget.quickReplies.isNotEmpty &&
+        widget.onQuickReply != null &&
+        !_hasText &&
+        !_recording;
     return Material(
       color: colors.surface,
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            widget.onAttach == null ? 12 : 4,
-            8,
-            8,
-            8,
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              // The box stays in place under the recording bar, so a focused
-              // box keeps the keyboard up and the mic stays under the finger.
-              Expanded(
-                child: Stack(
-                  children: [
-                    IgnorePointer(
-                      ignoring: _recording,
-                      child: Opacity(
-                        opacity: _recording ? 0 : 1,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            if (widget.onAttach != null)
-                              IconButton(
-                                tooltip: 'Attach a photo, video or location',
-                                constraints: const BoxConstraints.tightFor(
-                                  width: 48,
-                                  height: 48,
-                                ),
-                                color: colors.textSecondary,
-                                onPressed: widget.onAttach,
-                                icon: const Icon(
-                                  Icons.add_circle_outline,
-                                  size: 26,
-                                ),
-                              ),
-                            Expanded(
-                              child: TextField(
-                                controller: _controller,
-                                onChanged: widget.onChanged,
-                                minLines: 1,
-                                maxLines: 5,
-                                textCapitalization:
-                                    TextCapitalization.sentences,
-                                keyboardType: TextInputType.multiline,
-                                inputFormatters: [
-                                  LengthLimitingTextInputFormatter(
-                                    chatTextMaxLength,
-                                  ),
-                                ],
-                                style: TextStyles.t2.copyWith(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w400,
-                                  color: colors.textPrimary,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: 'Message',
-                                  hintStyle: TextStyles.t2.copyWith(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w400,
-                                    color: colors.textHint,
-                                  ),
-                                  counterText: nearLimit
-                                      ? '${_controller.text.length}/$chatTextMaxLength'
-                                      : null,
-                                  filled: true,
-                                  fillColor: colors.inputFill,
-                                  contentPadding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                    vertical: 12,
-                                  ),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(24),
-                                    borderSide: BorderSide.none,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    if (_recording)
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: _recordingStrip(context),
-                      ),
-                  ],
-                ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (chips)
+              ChatQuickReplies(
+                replies: widget.quickReplies,
+                onTap: widget.onQuickReply!,
               ),
-              const SizedBox(width: 6),
-              if (widget.voice != null && !_hasText)
-                _micButton(context)
-              else
-                // Press feedback: Send squashes a little under the finger.
-                Listener(
-                  onPointerDown: (_) => setState(() => _pressed = true),
-                  onPointerUp: (_) => setState(() => _pressed = false),
-                  onPointerCancel: (_) => setState(() => _pressed = false),
-                  child: AnimatedScale(
-                    scale: _pressed && !prefersLessMotion(context) ? 0.92 : 1,
-                    duration: const Duration(milliseconds: 90),
-                    curve: Curves.easeOut,
-                    child: IconButton.filled(
-                      tooltip: 'Send',
-                      constraints: const BoxConstraints.tightFor(
-                        width: 48,
-                        height: 48,
-                      ),
-                      style: IconButton.styleFrom(
-                        backgroundColor: colors.accent,
-                        foregroundColor: colors.onAccent,
-                        disabledBackgroundColor: colors.surfaceMuted,
-                        disabledForegroundColor: colors.textHint,
-                      ),
-                      onPressed: _hasText ? _send : null,
-                      icon: AnimatedSwitcher(
-                        duration: prefersLessMotion(context)
-                            ? Duration.zero
-                            : DurationsConfig.fastest,
-                        child: Icon(
-                          Icons.send_rounded,
-                          key: ValueKey(_hasText),
-                          size: 22,
+            ?quote,
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                widget.onAttach == null ? 12 : 4,
+                8,
+                8,
+                8,
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  // The box stays in place under the recording bar, so a focused
+                  // box keeps the keyboard up and the mic stays under the finger.
+                  Expanded(
+                    child: Stack(
+                      children: [
+                        IgnorePointer(
+                          ignoring: _recording,
+                          child: Opacity(
+                            opacity: _recording ? 0 : 1,
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                if (widget.onAttach != null)
+                                  IconButton(
+                                    tooltip:
+                                        'Attach a photo, video or location',
+                                    constraints: const BoxConstraints.tightFor(
+                                      width: 48,
+                                      height: 48,
+                                    ),
+                                    color: colors.textSecondary,
+                                    onPressed: widget.onAttach,
+                                    icon: const Icon(
+                                      Icons.add_circle_outline,
+                                      size: 26,
+                                    ),
+                                  ),
+                                Expanded(
+                                  child: TextField(
+                                    controller: _controller,
+                                    focusNode: widget.focusNode,
+                                    onChanged: widget.onChanged,
+                                    minLines: 1,
+                                    maxLines: 5,
+                                    textCapitalization:
+                                        TextCapitalization.sentences,
+                                    keyboardType: TextInputType.multiline,
+                                    inputFormatters: [
+                                      LengthLimitingTextInputFormatter(
+                                        chatTextMaxLength,
+                                      ),
+                                    ],
+                                    style: TextStyles.t2.copyWith(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w400,
+                                      color: colors.textPrimary,
+                                    ),
+                                    decoration: InputDecoration(
+                                      hintText: 'Message',
+                                      hintStyle: TextStyles.t2.copyWith(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w400,
+                                        color: colors.textHint,
+                                      ),
+                                      counterText: nearLimit
+                                          ? '${_controller.text.length}/$chatTextMaxLength'
+                                          : null,
+                                      filled: true,
+                                      fillColor: colors.inputFill,
+                                      contentPadding:
+                                          const EdgeInsets.symmetric(
+                                            horizontal: 16,
+                                            vertical: 12,
+                                          ),
+                                      border: OutlineInputBorder(
+                                        borderRadius: BorderRadius.circular(24),
+                                        borderSide: BorderSide.none,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
                         ),
-                      ),
+                        if (_recording)
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            bottom: 0,
+                            child: _recordingStrip(context),
+                          ),
+                      ],
                     ),
                   ),
-                ),
-            ],
-          ),
+                  const SizedBox(width: 6),
+                  if (widget.voice != null && !_hasText)
+                    _micButton(context)
+                  else
+                    // Press feedback: Send squashes a little under the finger.
+                    Listener(
+                      onPointerDown: (_) => setState(() => _pressed = true),
+                      onPointerUp: (_) => setState(() => _pressed = false),
+                      onPointerCancel: (_) => setState(() => _pressed = false),
+                      child: AnimatedScale(
+                        scale: _pressed && !prefersLessMotion(context)
+                            ? 0.92
+                            : 1,
+                        duration: const Duration(milliseconds: 90),
+                        curve: Curves.easeOut,
+                        child: IconButton.filled(
+                          tooltip: 'Send',
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          style: IconButton.styleFrom(
+                            backgroundColor: colors.accent,
+                            foregroundColor: colors.onAccent,
+                            disabledBackgroundColor: colors.surfaceMuted,
+                            disabledForegroundColor: colors.textHint,
+                          ),
+                          onPressed: _hasText ? _send : null,
+                          icon: AnimatedSwitcher(
+                            duration: prefersLessMotion(context)
+                                ? Duration.zero
+                                : DurationsConfig.fastest,
+                            child: Icon(
+                              Icons.send_rounded,
+                              key: ValueKey(_hasText),
+                              size: 22,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

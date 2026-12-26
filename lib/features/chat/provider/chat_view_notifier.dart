@@ -19,6 +19,7 @@ class ChatViewState extends Equatable {
     this.loadingOlder = false,
     this.revision = 0,
     this.typing,
+    this.replying,
   });
 
   final ChatInfo? chat;
@@ -39,6 +40,10 @@ class ChatViewState extends Equatable {
   /// Someone else typing or recording right now (AC-21).
   final ChatTyping? typing;
 
+  /// The message the next send replies to, shown above the composer
+  /// (AC-22).
+  final ChatReplyTo? replying;
+
   ChatViewState copyWith({
     ChatInfo? chat,
     List<ChatMessage>? messages,
@@ -50,6 +55,8 @@ class ChatViewState extends Equatable {
     int? revision,
     ChatTyping? typing,
     bool clearTyping = false,
+    ChatReplyTo? replying,
+    bool clearReplying = false,
   }) => ChatViewState(
     chat: chat ?? this.chat,
     messages: messages ?? this.messages,
@@ -59,6 +66,7 @@ class ChatViewState extends Equatable {
     loadingOlder: loadingOlder ?? this.loadingOlder,
     revision: revision ?? this.revision,
     typing: clearTyping ? null : (typing ?? this.typing),
+    replying: clearReplying ? null : (replying ?? this.replying),
   );
 
   @override
@@ -72,6 +80,7 @@ class ChatViewState extends Equatable {
     revision,
     typing?.userId,
     typing?.state,
+    replying,
   ];
 }
 
@@ -147,7 +156,13 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
 
   void _onChat(ChatInfo? chat) {
     if (!mounted || chat == null) return;
-    state = state.copyWith(chat: chat, loading: false, clearError: true);
+    state = state.copyWith(
+      chat: chat,
+      loading: false,
+      clearError: true,
+      // Nothing can be sent once the chat closes, so a pending reply goes.
+      clearReplying: !chat.sendOpenAt(_clock()),
+    );
     _scheduleClose(chat);
   }
 
@@ -264,10 +279,51 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
   /// Whether the person may send right now (AC-4, AC-31).
   bool get canSend => state.chat?.sendOpenAt(_clock()) ?? false;
 
+  /// Whether this person is the driver in this chat: driver mode shows the
+  /// one tap replies (AC-24).
+  bool get isDriver {
+    for (final m in state.chat?.members ?? const <ChatMember>[]) {
+      if (m.userId == viewerId) return m.role == 'driver';
+    }
+    return false;
+  }
+
+  /// Quote [message] above the composer; the next send replies to it
+  /// (AC-22). Only a saved message that isn't a system notice, while
+  /// sending is open.
+  void startReply(ChatMessage message) {
+    if (!canSend || message.senderId == null) return;
+    String? name;
+    for (final m in state.chat?.members ?? const <ChatMember>[]) {
+      if (m.userId == message.senderId) name = m.firstName;
+    }
+    final quote = ChatReplyTo.of(message, senderName: name);
+    if (quote != null) state = state.copyWith(replying: quote);
+  }
+
+  void cancelReply() => state = state.copyWith(clearReplying: true);
+
+  /// The pending quote, taken for one send.
+  ChatReplyTo? _takeReply() {
+    final quote = state.replying;
+    if (quote != null) state = state.copyWith(clearReplying: true);
+    return quote;
+  }
+
+  /// Pick or take off a reaction on a saved message (AC-23). Plain words
+  /// when it didn't work.
+  Future<String?> react(ChatMessage message, String emoji) async {
+    final source = _source;
+    if (source == null || !canSend || message.id == null) {
+      return chatErrorFallback;
+    }
+    return source.react(chatId, message, emoji);
+  }
+
   Future<void> sendText(String text) async {
     if (text.trim().isEmpty || !canSend) return;
     if (_sentTyping != 'idle') _sendTyping('idle', _clock());
-    await _source?.sendText(chatId, text);
+    await _source?.sendText(chatId, text, replyTo: _takeReply());
   }
 
   /// Send a photo already shrunk on this phone, with an optional caption
@@ -285,13 +341,14 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
       caption: caption,
       width: width,
       height: height,
+      replyTo: _takeReply(),
     );
   }
 
   /// Send a location pin (AC-17).
   Future<void> sendLocation(ChatLocation location) async {
     if (!canSend) return;
-    await _source?.sendLocation(chatId, location);
+    await _source?.sendLocation(chatId, location, replyTo: _takeReply());
   }
 
   /// Send a voice note recorded on this phone (AC-15).
@@ -306,6 +363,7 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
       path: path,
       durationMs: durationMs,
       waveform: waveform,
+      replyTo: _takeReply(),
     );
   }
 
@@ -328,6 +386,7 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
       durationMs: durationMs,
       width: width,
       height: height,
+      replyTo: _takeReply(),
     );
   }
 

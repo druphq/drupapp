@@ -173,10 +173,18 @@ class ChatRepository {
     String chatId, {
     required String clientId,
     required String text,
-  }) => send(chatId, clientId: clientId, kind: 'text', text: text);
+    String? replyTo,
+  }) => send(
+    chatId,
+    clientId: clientId,
+    kind: 'text',
+    text: text,
+    replyTo: replyTo,
+  );
 
   /// Send any message: text, a photo with its [mediaToken] and an optional
-  /// caption in [text], or a [location] pin (AC-9, AC-14, AC-17).
+  /// caption in [text], or a [location] pin (AC-9, AC-14, AC-17). [replyTo]
+  /// is the id of the message it quotes (AC-22).
   Future<ChatSendResult> send(
     String chatId, {
     required String clientId,
@@ -184,6 +192,7 @@ class ChatRepository {
     String? text,
     String? mediaToken,
     ChatLocation? location,
+    String? replyTo,
   }) async {
     try {
       final response = await _apiService.post<Map<String, dynamic>>(
@@ -194,6 +203,7 @@ class ChatRepository {
           if (text != null && text.isNotEmpty) 'text': text,
           'mediaToken': ?mediaToken,
           if (location != null) 'location': location.toJson(),
+          'replyTo': ?replyTo,
         },
       );
       final message = _data(response)?['message'];
@@ -367,6 +377,27 @@ class ChatRepository {
     } catch (e) {
       debugPrint('ChatRepository: position: $e');
       return false;
+    }
+  }
+
+  /// Set this person's reaction on a message, or take it off with a null
+  /// [emoji] (AC-23). The answer is everyone's reactions on it.
+  Future<ApiResponse<List<ChatReaction>>> setReaction(
+    String chatId,
+    String messageId,
+    String? emoji,
+  ) async {
+    try {
+      final response = await _apiService.put<Map<String, dynamic>>(
+        ApiRoutes.chatReaction(chatId, messageId),
+        data: {'emoji': emoji},
+      );
+      final data = _data(response);
+      if (data == null) return _failure(response);
+      return ApiResponse.success(data: chatReactionsFrom(data['reactions']));
+    } catch (e) {
+      debugPrint('ChatRepository: reaction: $e');
+      return ApiResponse.failure(message: chatErrorFallback);
     }
   }
 
