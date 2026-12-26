@@ -336,7 +336,7 @@ class ChatBubble extends StatelessWidget {
     final longPress = onLongPress;
     if (!failed && longPress != null) {
       content = Semantics(
-        onLongPressHint: 'show reactions, reply and copy',
+        onLongPressHint: 'show message actions',
         child: GestureDetector(
           onLongPress: () {
             unawaited(HapticFeedback.mediumImpact());
