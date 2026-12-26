@@ -106,6 +106,57 @@ Six details the spec left open were settled in the build, then confirmed by you:
 - **The map card shows with no connection, or when no map appears within 8 seconds.** Google's lite map gives no clear failure signal, so the spec's "fails to load" needed a rule. Eight seconds covers both cases the spec names without leaving a grey box for long. Runner up: a shorter wait, which shows the card on slow phones whose map would have loaded.
 - **A confirm sheet shows the address before a pin sends.** A location is personal, and one look prevents sending the wrong spot. Runner up: send at once on tapping Location.
 
+### Calls made while building slice 5 (confirmed 2026-12-26)
+
+Voice notes left these open. Each was settled in the build, then confirmed by you:
+
+- **Hold to record is the only way to record, for now.** It is the pattern people know from WhatsApp, and TalkBack users can double tap and hold. It is hard for anyone who can't keep a finger down, so a tap to start, tap to send mode is a follow-up. Runner up: build that mode now, which costs a composer change for a rarer need.
+- **A voice note can be up to 10 MB.** Two minutes of AAC is about 1 to 2 MB, so this never refuses a real note and keeps the photo's limit, which the upload route already holds. Runner up: a tighter cap near 3 MB, which saves little and needs its own words.
+- **The server allows 2 seconds over 2:00 and stores such a note as 2:00.** The phone stops itself at 2:00, but the encoded file can read a little longer, and refusing the phone's own longest note would be wrong. A 2:10 note is still refused. Runner up: no grace, which refuses some notes the phone made correctly.
+- **A note Cloudinary reads no length for is refused.** The length decides the 2 minute rule, and the phone's own number could be faked. Runner up: trust the phone's length, which is easy to get round.
+- **M4A and AAC are taken under every name phones use for them** (`audio/x-m4a` and the `.mp4` extension too). Android and some browsers label the same file differently. Runner up: only the spec's first list, which refuses real files over a label.
+- **The waveform floor is -50 dBFS, and each of the 48 bars shows the loudest reading in its share.** Quieter readings are room noise, and the loudest per share keeps short words visible. Runner up: averages, which flatten speech into a thin line.
+- **"recording audio…" is sent every 4 seconds while the hold lasts.** That is past the server's 3 second limit for one state, so none is dropped, and inside the other phone's 5 second timeout, so the line never blinks out. Runner up: every 3 seconds, which some sends would hit the limit on.
+- **Sliding 110 px left cancels.** Far enough not to cancel by accident, near enough for a thumb. Runner up: 80 px, which a wobbly hold can reach.
+- **The speed picked (1x, 1.5x, 2x) stays for the next note.** People who like fast notes like them for all of them. Runner up: back to 1x each time.
+- **Pressing the mic before it is allowed shows the explainer and records nothing; the next hold records.** A hold that started recording after the system prompt would catch whatever happened while the person read it. Runner up: start recording once allowed, mid hold.
+- **No recording starts during a call, a call that starts mid hold throws the note away, and a call pauses a playing note.** A call owns the microphone and the speaker. Runner up: let them run together, which records the call or plays over it.
+- **The Open Settings hint shows only once the microphone is refused for good.** One ordinary "Don't allow" can still be asked again, so sending people to Settings then is a step too far. Calls keep their spec 0009 rule of hinting after any refusal. Runner up: the calls' rule for both.
+
+### Calls made while building slice 6 (confirmed 2026-12-26)
+
+Videos left these open. Each was settled in the build, then confirmed by you:
+
+- **The server allows 2 seconds over 30 s and stores such a video as 30 s; the phone refuses from 30.5 s.** As with voice, a camera stopped at 30 s and the shrinking can make a file that reads a little longer. A 40 s video is still refused. Runner up: no grace, which refuses the camera's own longest clip.
+- **The preview image is optional on the server, and JPEG only.** A lost preview should never stop a video sending; the bubble falls back to a plain tile. Its link is always made as a JPEG, so other types would break it. Runner up: require it, which fails a video over its picture.
+- **The video downloads only when tapped; its preview downloads when the bubble shows.** Mobile data costs real money for most Drup users, and the preview already shows what the video is. Runner up: download on Wi Fi by itself, which needs a connection type check and more storage.
+- **Gallery offers photos and videos together and refuses any other file.** One row is fewer choices (Hick's law), and Android's picker can offer documents, which must not go down the photo path. Runner up: separate photo and video rows.
+- **The attach sheet reads "Take a photo", "Record a video", "Photo or video from your gallery", "Location".** Plain verbs, most used first. Runner up: icons only, which some people can't read.
+- **Recording a video asks for the microphone with its own line ("Drup needs your microphone to record sound with your videos."), and no video recording starts during a call.** The voice note line would be wrong here, and a call owns the microphone. Runner up: reuse the voice line.
+- **Uploads may take 5 minutes to send and 2 minutes for the reply.** dio's send limit covers the whole body, so the usual 30 seconds would fail a 25 MB video on slow data. Runner up: no limit, which can leave an upload hanging for ever.
+- **A shrunk copy over 25 MB is refused on the phone with its own words.** Uploading it only to be refused would waste the person's data. Runner up: let the server refuse it.
+
+### Calls made before building slice 7 (confirmed 2026-12-26)
+
+Two gaps came up when slice 7 was about to start. Each was settled here before any code, with you confirming the pick:
+
+- **A reply quote stores the quoted message's sender id (`replyTo.senderId`).** AC-25 says the sender always sees their own text, but a quote is someone else's message copied into a new one, and the old `replyTo` shape gave no way to tell whose text it was. Storing the id when the reply is saved costs one small field, keeps working after the original message is deleted (it always goes first, being older), and lets the phone label a quote of your own message "You". The quote's text is cut at 200 characters, but never inside a number, because masking happens later, per viewer, and a number cut in half would have too few digits to be caught. Runner up: look the sender up from the original message each time a quote is read, which needs no new field but costs a read per quote and masks even the author's own number once the original is gone.
+- **Reactions are refreshed from every page of messages the phone reads, plus the newest 50 on open and reconnect.** Catch up only asks for messages newer than the newest one the phone has, so a reaction change missed while offline on an older message would otherwise never arrive. Reading the newest page again when a chat opens or the connection comes back costs one request and no server change, and covers where nearly all reactions happen. Older messages pick up their reactions when you scroll up to them. Runner up: a `reactionsAt` time on each message with an index and a "changed since" read, which covers every message but adds an index, a route and a cursor to keep for a small benefit. Living with missed reactions was set aside because counts could stay wrong for the whole life of the chat.
+
+Two smaller rules were written in with them: a reply can't quote a system notice (the phone never offers Reply on one), and a quote of a voice note or location has no text, so the phone shows its kind label instead.
+
+### Calls made while building slice 7 (confirmed 2026-12-26)
+
+Replies and reactions left these open. Each was settled in the build, then confirmed by you:
+
+- **A bad reply and a bad reaction each get their own words and codes.** A reply quoting a message that's gone, in another chat or not a real id gets 422 "The message you're replying to is no longer available."; quoting a system notice gets 422 "You can't reply to that message." A reaction gets 422 "Choose one of the six reactions.", 422 "You can't react to that message." on a notice, 404 for a missing message, 403 once closed and 429 past 30 a minute. The reply is checked after the closed check, so a closed chat always says so first. Runner up: one generic refusal, which tells the person nothing.
+- **A reaction is never queued offline.** It goes back at once with plain words. Reacting offline is rare, and a queued reaction could reach the server after sending has closed and fail where nobody sees it. Runner up: an outbox kind for reactions, which adds code for a late failure.
+- **The driver chips still show while a reply is pending, and a chip tap carries the quote.** "I'm here" in answer to "Where are you?" is exactly the case chips exist for. Runner up: hide them while quoting.
+- **The long press menu is a bottom sheet, and tapping the reactions under a bubble opens it too.** A sheet is a pattern people know, with big targets near the thumb (Fitts's law), and it works the same for every kind of bubble. Runner up: a popup over the bubble like WhatsApp, which is fiddly for long or tall bubbles.
+- **Copy copies the text as you see it.** The phone never receives someone else's hidden numbers, so masked text is all there is, and that keeps AC-25's promise. Runner up: none possible without sending the original to the phone.
+- **A swipe replies once the bubble has moved 64 px; it follows the finger to 96 px. A quote tap marks the original for 1.2 seconds.** 64 px is past an accidental drag yet short for a thumb, and a little over a second is long enough to spot. Runner up: 48 px, which vertical scrolls with a slight sideways drift would trigger.
+- **A swipe that starts in Android's Back strip goes to Back.** Android decides this before the app sees the touch, and an app can exclude at most 200 dp of an edge, not a whole list. From about 46 dp in, swiping works, and long press, then Reply, is always there. Runner up: none an app can build.
+
 ## Evidence
 
 **Existing code this builds on** (read during design, 2026-12-25):
