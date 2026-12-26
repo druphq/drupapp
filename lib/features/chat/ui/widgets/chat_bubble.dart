@@ -132,6 +132,48 @@ class ChatBubble extends StatelessWidget {
     final words = message.text ?? '';
     final quote = message.replyTo;
 
+    final Widget? quoteBox = quote == null
+        ? null
+        : Padding(
+            padding: media == null
+                ? const EdgeInsets.only(bottom: 6)
+                : const EdgeInsets.fromLTRB(0, 0, 0, 4),
+            child: SizedBox(
+              width: media == null ? null : chatMediaWidth,
+              child: ChatQuote(
+                quote: quote,
+                name: quoteName?.call(quote) ?? chatQuoteName(quote, viewerId),
+                onMine: mine,
+                onTap: onQuoteTap,
+              ),
+            ),
+          );
+    final Widget? textBox = media == null || words.isNotEmpty
+        ? Padding(
+            padding: media == null
+                ? EdgeInsets.zero
+                : const EdgeInsets.fromLTRB(8, 6, 8, 0),
+            child: SizedBox(
+              width: media == null ? null : chatMediaWidth - 16,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                widthFactor: media == null ? 1 : null,
+                // Plain text: a long press opens the menu, whose Copy
+                // takes the place of selecting (AC-22).
+                child: Text(
+                  words,
+                  style: TextStyles.t2.copyWith(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w400,
+                    height: 1.35,
+                    color: foreground,
+                  ),
+                ),
+              ),
+            ),
+          )
+        : null;
+
     final bubble = Container(
       constraints: BoxConstraints(
         maxWidth: MediaQuery.sizeOf(context).width * 0.78,
@@ -158,47 +200,21 @@ class ChatBubble extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.end,
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (quote != null)
-            Padding(
-              padding: media == null
-                  ? const EdgeInsets.only(bottom: 6)
-                  : const EdgeInsets.fromLTRB(0, 0, 0, 4),
-              child: SizedBox(
-                width: media == null ? null : chatMediaWidth,
-                child: ChatQuote(
-                  quote: quote,
-                  name:
-                      quoteName?.call(quote) ?? chatQuoteName(quote, viewerId),
-                  onMine: mine,
-                  onTap: onQuoteTap,
-                ),
+          if (quoteBox != null && media == null && textBox != null)
+            // A reply's text starts at its quote's left edge, however wide
+            // each of them is.
+            IntrinsicWidth(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [quoteBox, textBox],
               ),
-            ),
-          ?media,
-          if (media == null || words.isNotEmpty)
-            Padding(
-              padding: media == null
-                  ? EdgeInsets.zero
-                  : const EdgeInsets.fromLTRB(8, 6, 8, 0),
-              child: SizedBox(
-                width: media == null ? null : chatMediaWidth - 16,
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: media == null ? 1 : null,
-                  // Plain text: a long press opens the menu, whose Copy
-                  // takes the place of selecting (AC-22).
-                  child: Text(
-                    words,
-                    style: TextStyles.t2.copyWith(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w400,
-                      height: 1.35,
-                      color: foreground,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            )
+          else ...[
+            ?quoteBox,
+            ?media,
+            ?textBox,
+          ],
           const SizedBox(height: 2),
           Padding(
             padding: media == null

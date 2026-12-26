@@ -108,6 +108,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final notifier = _notifier;
     final open = notifier.canSend;
     final words = message.text ?? '';
+    // The box gives up focus, so closing the menu doesn't bring the
+    // keyboard back; Reply focuses it again.
+    _focus.unfocus();
     final action = await showChatMessageActions(
       context,
       canReact: open,
