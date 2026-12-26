@@ -116,7 +116,9 @@ class _ChatVoiceNoteState extends ConsumerState<ChatVoiceNote> {
                       1.0,
                     );
               final shown = mine && position > Duration.zero ? position : total;
-              return Row(
+              // The waveform shares the buttons' centre line; the length sits
+              // under it, outside that line.
+              final row = Row(
                 children: [
                   _PlayButton(
                     color: widget.color,
@@ -133,37 +135,20 @@ class _ChatVoiceNoteState extends ConsumerState<ChatVoiceNote> {
                   ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.only(left: 2, top: 6),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          ExcludeSemantics(
-                            child: SizedBox(
-                              height: 26,
-                              width: double.infinity,
-                              child: CustomPaint(
-                                painter: VoiceWaveformPainter(
-                                  bars: media?.waveform ?? const [],
-                                  played: fraction,
-                                  color: widget.color.withValues(alpha: 0.45),
-                                  playedColor: widget.playedColor,
-                                ),
-                              ),
+                      padding: const EdgeInsets.only(left: 2),
+                      child: ExcludeSemantics(
+                        child: SizedBox(
+                          height: 26,
+                          width: double.infinity,
+                          child: CustomPaint(
+                            painter: VoiceWaveformPainter(
+                              bars: media?.waveform ?? const [],
+                              played: fraction,
+                              color: widget.color.withValues(alpha: 0.45),
+                              playedColor: widget.playedColor,
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            voiceLength(shown),
-                            style: TextStyles.body1.copyWith(
-                              fontSize: 12,
-                              color: widget.color.withValues(alpha: 0.85),
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
@@ -171,6 +156,24 @@ class _ChatVoiceNoteState extends ConsumerState<ChatVoiceNote> {
                     color: widget.color,
                     speed: playback.speed,
                     onPressed: player.cycleSpeed,
+                  ),
+                ],
+              );
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  row,
+                  Padding(
+                    padding: const EdgeInsets.only(left: 50),
+                    child: Text(
+                      voiceLength(shown),
+                      style: TextStyles.body1.copyWith(
+                        fontSize: 12,
+                        color: widget.color.withValues(alpha: 0.85),
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   ),
                 ],
               );

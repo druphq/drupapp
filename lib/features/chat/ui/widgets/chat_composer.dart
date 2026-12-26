@@ -2,6 +2,7 @@ import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/service/voice_recorder.dart';
 import 'package:drup/features/chat/ui/widgets/chat_voice_note.dart';
+import 'package:drup/features/chat/ui/widgets/no_edge_swipe.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
@@ -440,25 +441,31 @@ extension on _ChatComposerState {
           ? 'Recording. Release to send, slide left to cancel.'
           : 'Record a voice note. Hold to record, release to send.',
       excludeSemantics: true,
-      child: Listener(
-        onPointerDown: _micDown,
-        onPointerMove: _micMove,
-        onPointerUp: _micUp,
-        onPointerCancel: _micCancel,
-        child: Transform.translate(
-          offset: Offset(recording ? _dragX * 0.25 : 0, 0),
-          child: AnimatedScale(
-            scale: recording && !reduce ? 1.2 : 1,
-            duration: reduce ? Duration.zero : DurationsConfig.fastest,
-            curve: Curves.easeOutBack,
-            child: Container(
-              width: 48,
-              height: 48,
-              decoration: BoxDecoration(
-                color: colors.accent,
-                shape: BoxShape.circle,
+      child: NoEdgeSwipe(
+        child: Listener(
+          onPointerDown: _micDown,
+          onPointerMove: _micMove,
+          onPointerUp: _micUp,
+          onPointerCancel: _micCancel,
+          child: Transform.translate(
+            offset: Offset(recording ? _dragX * 0.25 : 0, 0),
+            child: AnimatedScale(
+              scale: recording && !reduce ? 1.2 : 1,
+              duration: reduce ? Duration.zero : DurationsConfig.fastest,
+              curve: Curves.easeOutBack,
+              child: Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: colors.accent,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.mic_rounded,
+                  size: 24,
+                  color: colors.onAccent,
+                ),
               ),
-              child: Icon(Icons.mic_rounded, size: 24, color: colors.onAccent),
             ),
           ),
         ),

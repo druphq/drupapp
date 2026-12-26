@@ -5,6 +5,7 @@ import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.MediaPlayer
 import android.os.Build
+import android.graphics.Rect
 import android.os.PowerManager
 import android.telecom.CallAudioState
 import com.cloudwebrtc.webrtc.audio.AudioSwitchManager
@@ -38,6 +39,22 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Areas where Android's edge swipe (Back) must not start, such as the chat's
+        // voice note mic, which sits in the right edge strip and is held and slid left
+        // to cancel (drupapp spec 0012, AC-15). Rects come as [left, top, right, bottom]
+        // in physical pixels; an empty list clears them. Android 10 and newer.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "drup/gesture_exclusion")
+            .setMethodCallHandler { call, result ->
+                if (call.method != "set") return@setMethodCallHandler result.notImplemented()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val rects = (call.arguments as? List<*>).orEmpty().mapNotNull { item ->
+                        val r = (item as? List<*>)?.map { (it as? Number)?.toInt() ?: 0 }
+                        if (r == null || r.size != 4) null else Rect(r[0], r[1], r[2], r[3])
+                    }
+                    window.decorView.systemGestureExclusionRects = rects
+                }
+                result.success(null)
+            }
         val channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "drup/call_task")
         callChannel = channel
         // flutter_webrtc takes the audio focus for a call but keeps focus changes to
