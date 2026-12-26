@@ -23,6 +23,8 @@ import 'package:drup/features/chat/ui/widgets/chat_bubble.dart';
 import 'package:drup/features/chat/ui/widgets/chat_composer.dart';
 import 'package:drup/features/chat/ui/widgets/chat_group_avatars.dart';
 import 'package:drup/features/chat/ui/widgets/chat_reply.dart';
+import 'package:drup/features/chat/ui/widgets/chat_report_sheet.dart';
+import 'package:drup/features/chat/repository/chat_repository.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
@@ -105,12 +107,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     }
   }
 
-  /// The long press menu (AC-22, AC-23): reactions and Reply while sending
-  /// is open, Copy for a message with text.
+  /// The long press menu (AC-22, AC-23, AC-37): reactions and Reply while
+  /// sending is open, Copy for a message with text, Report on someone
+  /// else's saved message.
   Future<void> _showActions(ChatMessage message) async {
     final notifier = _notifier;
     final open = notifier.canSend;
     final words = message.text ?? '';
+    final canReport =
+        message.id != null &&
+        !message.isSystem &&
+        message.senderId != null &&
+        message.senderId != notifier.viewerId;
     // The box gives up focus, so closing the menu doesn't bring the
     // keyboard back; Reply focuses it again.
     _focus.unfocus();
@@ -119,6 +127,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       canReact: open,
       canReply: open,
       canCopy: words.trim().isNotEmpty,
+      canReport: canReport,
       myReaction: message.reactionOf(notifier.viewerId),
     );
     if (!mounted || action == null) return;
@@ -131,7 +140,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       case ChatCopyAction():
         await Clipboard.setData(ClipboardData(text: words));
         if (mounted) _say('Copied.');
+      case ChatReportAction():
+        await _report(message);
     }
+  }
+
+  /// Report someone else's message (AC-37): reasons and a note in a sheet,
+  /// then a thank you. Errors (already reported, the copy failed) show in
+  /// the sheet in the server's plain words.
+  Future<void> _report(ChatMessage message) async {
+    final messageId = message.id;
+    if (messageId == null) return;
+    final repository = ref.read(chatRepositoryProvider);
+    final sent = await showChatReportSheet(
+      context,
+      onSend: (reason, note) async {
+        final response = await repository.reportMessage(
+          widget.chatId,
+          messageId,
+          reason: reason,
+          note: note,
+        );
+        return response.success
+            ? null
+            : (response.message ?? chatErrorFallback);
+      },
+    );
+    if (sent && mounted) _say('Thanks. Our team will look into it.');
   }
 
   /// Scroll to the message a quote points at, when it is loaded on this

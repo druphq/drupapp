@@ -345,15 +345,21 @@ class ChatCopyAction extends ChatMessageAction {
   const ChatCopyAction();
 }
 
-/// The long press menu (AC-22, AC-23): the six reactions, with yours
-/// marked (picking it again takes it off), then Reply and Copy. Reactions
-/// and Reply show only while sending is open; Copy only for a message with
-/// text.
+class ChatReportAction extends ChatMessageAction {
+  const ChatReportAction();
+}
+
+/// The long press menu (AC-22, AC-23, AC-37): the six reactions, with
+/// yours marked (picking it again takes it off), then Reply, Copy and
+/// Report. Reactions and Reply show only while sending is open; Copy only
+/// for a message with text; Report only on someone else's saved message,
+/// even after the chat has closed.
 Future<ChatMessageAction?> showChatMessageActions(
   BuildContext context, {
   required bool canReact,
   required bool canReply,
   required bool canCopy,
+  bool canReport = false,
   String? myReaction,
 }) {
   final colors = context.colors;
@@ -401,6 +407,16 @@ Future<ChatMessageAction?> showChatMessageActions(
                 style: TextStyles.t2.copyWith(color: colors.textPrimary),
               ),
               onTap: () => Navigator.pop(context, const ChatCopyAction()),
+            ),
+          if (canReport)
+            ListTile(
+              minTileHeight: 56,
+              leading: Icon(Icons.flag_outlined, color: colors.error),
+              title: Text(
+                'Report',
+                style: TextStyles.t2.copyWith(color: colors.error),
+              ),
+              onTap: () => Navigator.pop(context, const ChatReportAction()),
             ),
           const SizedBox(height: 8),
         ],

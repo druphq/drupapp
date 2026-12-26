@@ -411,6 +411,28 @@ class ChatRepository {
     }
   }
 
+  /// Report someone else's message (AC-37) with one of [chatReportReasons]
+  /// and an optional note. Success is the thanks; failure comes back as the
+  /// server's plain words (409 already reported, 503 copy failed, AC-8).
+  Future<ApiResponse<void>> reportMessage(
+    String chatId,
+    String messageId, {
+    required String reason,
+    String? note,
+  }) async {
+    try {
+      final response = await _apiService.post<Map<String, dynamic>>(
+        ApiRoutes.chatReport(chatId, messageId),
+        data: {'reason': reason, if (note != null) 'note': note},
+      );
+      if (!response.success) return _failure(response);
+      return ApiResponse.success(data: null);
+    } catch (e) {
+      debugPrint('ChatRepository: report: $e');
+      return ApiResponse.failure(message: chatErrorFallback);
+    }
+  }
+
   /// Mute or unmute this chat's pushes (AC-27). Failure comes back as plain
   /// words in [ApiResponse.message].
   Future<ApiResponse<bool>> setMuted(String chatId, bool muted) async {

@@ -1,7 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
+import 'package:drup/data/api/api_service.dart';
 import 'package:drup/features/chat/model/chat.dart';
+import 'package:drup/features/chat/repository/chat_repository.dart';
 import 'package:drup/features/chat/provider/chat_sync.dart';
 import 'package:drup/features/chat/service/voice_player.dart';
 import 'package:drup/features/chat/service/voice_recorder.dart';
@@ -56,9 +59,10 @@ void main() {
     error: error,
   );
 
-  Widget host(_FakeSource source) => ProviderScope(
+  Widget host(_FakeSource source, {ChatRepository? repo}) => ProviderScope(
     overrides: [
       chatSourceProvider.overrideWithValue(source),
+      if (repo != null) chatRepositoryProvider.overrideWithValue(repo),
       voiceRecorderProvider.overrideWithValue(_SilentRecorder()),
       voicePlayerProvider.overrideWithValue(_SilentPlayer()),
     ],
@@ -392,6 +396,87 @@ void main() {
       expect(find.text('Copy'), findsOneWidget);
       expect(find.text('Reply'), findsNothing);
       expect(find.text('👍'), findsNothing);
+    });
+
+    testWidgets('Report shows on someone else\'s message, even once the '
+        'chat has closed, and never on your own (slice 10)', (tester) async {
+      final source = _FakeSource(
+        chat: chat(sendOpen: false),
+        messages: [
+          message('a1'),
+          message('a2', sender: 'me'),
+        ],
+      );
+      await tester.pumpWidget(host(source));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('text a1'));
+      await tester.pumpAndSettle();
+      expect(find.text('Report'), findsOneWidget);
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('text a2'));
+      await tester.pumpAndSettle();
+      expect(find.text('Report'), findsNothing);
+    });
+
+    testWidgets('reporting sends the reason and note, then thanks you '
+        '(slice 10)', (tester) async {
+      final repo = _ReportRepo();
+      final source = _FakeSource(chat: chat(), messages: [message('a1')]);
+      await tester.pumpWidget(host(source, repo: repo));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('text a1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Report'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Report this message'), findsOneWidget);
+      // Nothing to send until a reason is picked.
+      final send = find.widgetWithText(FilledButton, 'Send report');
+      expect(tester.widget<FilledButton>(send).onPressed, isNull);
+
+      await tester.tap(find.text('Scam or fraud'));
+      await tester.enterText(find.byType(TextField).last, '  Wanted cash  ');
+      await tester.pump();
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+
+      expect(repo.reports, [('c1', 'a1', 'scam', 'Wanted cash')]);
+      expect(find.text('Report this message'), findsNothing);
+      expect(find.text('Thanks. Our team will look into it.'), findsOneWidget);
+    });
+
+    testWidgets('a refused report says why in the sheet and stays open '
+        '(slice 10)', (tester) async {
+      final repo = _ReportRepo()
+        ..error = "You've already reported this message.";
+      final source = _FakeSource(chat: chat(), messages: [message('a1')]);
+      await tester.pumpWidget(host(source, repo: repo));
+      await tester.pumpAndSettle();
+
+      await tester.longPress(find.text('text a1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Report'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Harassment or threats'));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(FilledButton, 'Send report'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text("You've already reported this message."),
+        findsOneWidget,
+      );
+      expect(find.text('Report this message'), findsOneWidget);
+      expect(repo.reports.single.$4, isNull);
+
+      // Picking again clears the old words.
+      await tester.tap(find.text('Something else'));
+      await tester.pump();
+      expect(find.text("You've already reported this message."), findsNothing);
     });
 
     testWidgets('a waiting message has no menu', (tester) async {
@@ -966,4 +1051,25 @@ class _SilentPlayer implements VoicePlayer {
 
   @override
   void dispose() {}
+}
+
+class _ReportRepo extends ChatRepository {
+  _ReportRepo() : super(apiService: ApiService.withDio(Dio()));
+
+  String? error;
+  final reports = <(String, String, String, String?)>[];
+
+  @override
+  Future<ApiResponse<void>> reportMessage(
+    String chatId,
+    String messageId, {
+    required String reason,
+    String? note,
+  }) async {
+    reports.add((chatId, messageId, reason, note));
+    final words = error;
+    return words == null
+        ? ApiResponse.success()
+        : ApiResponse.failure(message: words, statusCode: 409);
+  }
 }

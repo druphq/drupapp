@@ -92,6 +92,7 @@ class ApiRoutes {
   /// Open (or create) the group chat of a rider's shared trip, from their
   /// own ride (drupapp spec 0012, AC-3).
   static String rideGroupChat(String rideId) => '/rides/$rideId/group-chat';
+
   /// The Chats list, or every chat on some rides with `rideIds` (AC-28, AC-29).
   static const String chats = '/chats';
   static const String chatsUnread = '/chats/unread';
@@ -102,6 +103,8 @@ class ApiRoutes {
   static String chatMute(String chatId) => '/chats/$chatId/mute';
   static String chatReaction(String chatId, String messageId) =>
       '/chats/$chatId/messages/$messageId/reaction';
+  static String chatReport(String chatId, String messageId) =>
+      '/chats/$chatId/messages/$messageId/report';
   static String chatMedia(String chatId) => '/chats/$chatId/media';
   static String chatMessageMedia(String chatId, String messageId) =>
       '/chats/$chatId/messages/$messageId/media';

@@ -224,6 +224,45 @@ void main() {
       expect(await repo.unreadTotal(), 7);
     });
   });
+  group('reporting a message (slice 10, AC-37)', () {
+    test('posts the reason and note to the message', () async {
+      api.reply = ApiResponse.success(statusCode: 201, data: {'success': true});
+      final res = await repo.reportMessage(
+        'c1',
+        'm1',
+        reason: 'scam',
+        note: 'Cash',
+      );
+      expect(res.success, isTrue);
+      expect(api.lastPath, '/chats/c1/messages/m1/report');
+      expect(api.lastBody, {'reason': 'scam', 'note': 'Cash'});
+    });
+
+    test('leaves out an empty note', () async {
+      api.reply = ApiResponse.success(statusCode: 201, data: {'success': true});
+      await repo.reportMessage('c1', 'm1', reason: 'other');
+      expect(api.lastBody, {'reason': 'other'});
+    });
+
+    test(
+      'a refusal keeps the server words; a crash gets the fallback',
+      () async {
+        api.reply = ApiResponse.failure(
+          message: "We couldn't send your report. Please try again.",
+          statusCode: 503,
+        );
+        expect(
+          (await repo.reportMessage('c1', 'm1', reason: 'scam')).message,
+          "We couldn't send your report. Please try again.",
+        );
+        api.error = Exception('socket');
+        expect(
+          (await repo.reportMessage('c1', 'm1', reason: 'scam')).message,
+          chatErrorFallback,
+        );
+      },
+    );
+  });
 }
 
 class _FakeApi implements ApiService {
