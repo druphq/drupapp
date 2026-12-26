@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/ads/ui/ad_actions.dart';
+import 'package:drup/features/passenger/ui/widgets/current_trip_card.dart';
 import 'package:drup/features/passenger/ui/widgets/location_dot_widget.dart';
 import 'package:drup/resources/app_assets.dart';
 import 'package:drup/router/app_routes.dart';
@@ -272,6 +273,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // Nearby cars stop while the app is away (AC-8).
     if (state == AppLifecycleState.resumed) {
       _appInFront = true;
+      // The trip may have moved on while away: keep "Your trip" current.
+      final booked = ref.read(rideNotifierProvider).bookedRide;
+      if (booked != null) {
+        unawaited(
+          ref.read(rideNotifierProvider.notifier).refreshBookedRide(booked.id),
+        );
+      }
     } else if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.detached) {
@@ -666,6 +674,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       if (_showTips) setState(() => _showTips = false);
     });
     final showBanner = _banner != _LocationBanner.none && !_bannerClosed;
+    // A ride happening now, picked back up when the app connects.
+    final booked = rideState.bookedRide;
+    final currentTrip =
+        booked != null && currentTripTitle(booked.status) != null
+        ? booked
+        : null;
     final topInset = MediaQuery.of(context).padding.top;
 
     return Scaffold(
@@ -840,6 +854,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               top: topInset + 64,
               child: Column(
                 children: [
+                  // The way back to a trip happening now.
+                  _HomeReveal(
+                    visible: currentTrip != null,
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: currentTrip == null
+                          ? const SizedBox(width: double.infinity)
+                          : CurrentTripCard(
+                              ride: currentTrip,
+                              onOpen: () => context.push(
+                                '${AppRoutes.rideStatusRoute}?rideId='
+                                '${Uri.encodeQueryComponent(currentTrip.id)}',
+                              ),
+                            ),
+                    ),
+                  ),
                   _HomeReveal(
                     visible: showBanner,
                     child: _LocationOffBanner(
