@@ -1,3 +1,4 @@
+import 'package:drup/features/drivers/model/passenger_name.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart'
     show packageSizeLabel;
@@ -120,10 +121,7 @@ class RideDetailSheet extends StatelessWidget {
     final dropoffName = (_dropoff['name'] ?? _dropoff['address'] ?? 'Dropoff')
         .toString();
 
-    final passengerName = _passengerInfo != null
-        ? '${_passengerInfo!['firstName'] ?? ''} ${_passengerInfo!['lastName'] ?? ''}'
-              .trim()
-        : '';
+    final passengerName = passengerFirstName(_passengerInfo);
 
     final isScheduled = ride['isScheduled'] == true;
 

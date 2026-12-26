@@ -1,3 +1,4 @@
+import 'package:drup/features/drivers/model/passenger_name.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_colors.dart';
 import 'package:drup/theme/app_style.dart';
@@ -168,10 +169,7 @@ class AcceptedRidesSheet extends StatelessWidget {
     final passenger = ride['passenger'] is Map
         ? ride['passenger'] as Map<String, dynamic>
         : (ride['user'] is Map ? ride['user'] as Map<String, dynamic> : null);
-    final passengerName = passenger != null
-        ? '${passenger['firstName'] ?? ''} ${passenger['lastName'] ?? ''}'
-              .trim()
-        : '';
+    final passengerName = passengerFirstName(passenger);
 
     final distance =
         ride['estimatedDistance'] ??

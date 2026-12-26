@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:drup/features/drivers/model/passenger_name.dart';
 import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/core/widgets/permission_explainer_sheet.dart';
 import 'package:drup/features/ads/model/ad.dart';
@@ -1574,10 +1575,7 @@ class _DriverHomeScreenState extends ConsumerState<DriverHomeScreen> {
     final passenger = ride['passenger'] is Map
         ? ride['passenger'] as Map<String, dynamic>
         : (ride['user'] is Map ? ride['user'] as Map<String, dynamic> : null);
-    final passengerName = passenger != null
-        ? '${passenger['firstName'] ?? ''} ${passenger['lastName'] ?? ''}'
-              .trim()
-        : '';
+    final passengerName = passengerFirstName(passenger);
 
     // Status label
     String statusLabel;

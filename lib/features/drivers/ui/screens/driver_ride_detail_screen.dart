@@ -1,3 +1,4 @@
+import 'package:drup/features/drivers/model/passenger_name.dart';
 import 'package:drup/features/drivers/model/request_stops.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
@@ -666,9 +667,7 @@ class _DriverRideDetailScreenState
       );
     }
 
-    final name =
-        '${p['firstName'] ?? p['first_name'] ?? ''} ${p['lastName'] ?? p['last_name'] ?? ''}'
-            .trim();
+    final name = passengerFirstName(p);
     final photo = photoUrlOf(p['profilePhoto'] ?? p['avatar']);
     final firstName = (p['firstName'] ?? p['first_name'] ?? '').toString();
     final riderId = (p['_id'] ?? p['id'] ?? '').toString();
@@ -790,9 +789,7 @@ class _DriverRideDetailScreenState
                 final pStatus = (p['status'] ?? '').toString().toLowerCase();
                 // The server nests the rider under `user`.
                 final u = p['user'] is Map ? p['user'] as Map : p;
-                final name =
-                    '${u['firstName'] ?? u['first_name'] ?? ''} ${u['lastName'] ?? u['last_name'] ?? ''}'
-                        .trim();
+                final name = passengerFirstName(u);
                 final pickup =
                     (p['pickup'] is Map
                         ? (p['pickup'] as Map)['address']

@@ -156,4 +156,13 @@ void main() {
     expect(find.text('not_at_location'), findsNothing);
     expect(find.text('Action failed. Please try again.'), findsOneWidget);
   });
+
+  testWidgets('each rider shows by first name only, never their last name', (
+    tester,
+  ) async {
+    await _open(tester, _pickupReason);
+    expect(find.text('Ada'), findsOneWidget);
+    expect(find.text('Bola'), findsOneWidget);
+    expect(find.textContaining('Rider'), findsNothing);
+  });
 }
