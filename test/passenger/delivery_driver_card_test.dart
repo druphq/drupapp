@@ -2,12 +2,21 @@
 // accepted, with the in app Call button (never a phone number) while
 // calling is open; the card stays as a record without them once calling
 // closes or the switch is off, and nothing shows before a driver accepts.
+// drupapp spec 0012, AC-29 and AC-36: Chat sits beside Call on the same
+// window, keyed by the delivery's own ride, and stays after the window to
+// read a chat the sender already has.
+import 'package:dio/dio.dart';
+import 'package:drup/data/api/api_service.dart';
 import 'package:drup/di/notifiers.dart';
 import 'package:drup/features/app_config/app_config_repository.dart';
 import 'package:drup/features/calls/model/call.dart';
 import 'package:drup/features/calls/provider/missed_calls_notifier.dart';
 import 'package:drup/features/calls/repository/calls_repository.dart';
 import 'package:drup/features/calls/ui/widgets/call_button.dart';
+import 'package:drup/features/chat/model/chat.dart';
+import 'package:drup/features/chat/provider/chat_sync.dart';
+import 'package:drup/features/chat/repository/chat_repository.dart';
+import 'package:drup/features/chat/ui/widgets/chat_button.dart';
 import 'package:drup/features/passenger/model/delivery_api_models.dart';
 import 'package:drup/features/passenger/ui/widgets/delivery_driver_card.dart';
 import 'package:drup/theme/app_theme.dart';
@@ -65,13 +74,31 @@ class _MissedRepo implements CallsRepository {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _ChatRepo extends ChatRepository {
+  _ChatRepo(this.rideChats) : super(apiService: ApiService.withDio(Dio()));
+
+  final List<ChatInfo> rideChats;
+  final askedRides = <List<String>>[];
+
+  @override
+  Future<List<ChatInfo>?> forRides(List<String> rideIds) async {
+    askedRides.add(rideIds);
+    return rideChats;
+  }
+}
+
 Widget _host(
   BookedDelivery delivery, {
   bool audioCalls = true,
+  bool chat = true,
   MissedCalls missed = MissedCalls.none,
+  _ChatRepo? chats,
 }) => ProviderScope(
   overrides: [
     audioCallsEnabledProvider.overrideWith((ref) async => audioCalls),
+    chatEnabledProvider.overrideWith((ref) async => chat),
+    chatRepositoryProvider.overrideWithValue(chats ?? _ChatRepo(const [])),
+    chatChangesProvider.overrideWithValue(const Stream.empty()),
     missedCallsProvider.overrideWith(
       (ref, rideId) => MissedCallsNotifier(
         repository: _MissedRepo(missed),
@@ -205,5 +232,74 @@ void main() {
     // The card title and the name line.
     expect(find.text('Your driver'), findsNWidgets(2));
     expect(find.byIcon(Icons.person), findsOneWidget);
+  });
+
+  group('Chat with the driver (drupapp spec 0012)', () {
+    testWidgets('sits beside Call while the window is open, on the '
+        "delivery's own ride", (tester) async {
+      final chats = _ChatRepo(const []);
+      await tester.pumpWidget(
+        _host(_delivery(calling: {'open': true}), chats: chats),
+      );
+      await tester.pump();
+      await tester.pump(); // the ride's chats read lands
+
+      expect(find.text('Call'), findsOneWidget);
+      expect(find.text('Chat'), findsOneWidget);
+      final button = tester.widget<ChatButton>(find.byType(ChatButton));
+      expect(button.rideId, 'd1');
+      expect(button.otherPerson, 'your driver');
+      expect(chats.askedRides, [
+        ['d1'],
+      ]);
+      expect(
+        find.bySemanticsLabel('Chat with your driver'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('hidden with the chat switch off, Call stays', (tester) async {
+      await tester.pumpWidget(
+        _host(_delivery(calling: {'open': true}), chat: false),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Call'), findsOneWidget);
+      expect(find.text('Chat'), findsNothing);
+    });
+
+    testWidgets('after the window, shows only when a chat already exists, '
+        'with its unread badge', (tester) async {
+      await tester.pumpWidget(_host(_delivery(calling: {'open': false})));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Chat'), findsNothing);
+
+      await tester.pumpWidget(
+        _host(
+          _delivery(calling: {'open': false}),
+          chats: _ChatRepo(const [
+            ChatInfo(id: 'c1', kind: 'direct', rideId: 'd1', unreadCount: 3),
+          ]),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Call'), findsNothing);
+      expect(find.text('Chat'), findsOneWidget);
+      expect(find.text('3'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('Chat with your driver, 3 unread messages'),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('nothing before a driver accepts', (tester) async {
+      await tester.pumpWidget(
+        _host(_delivery(driver: null, calling: {'open': true})),
+      );
+      await tester.pump();
+      expect(find.byType(ChatButton), findsNothing);
+    });
   });
 }
