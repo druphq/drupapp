@@ -79,6 +79,12 @@ class ChatRepository {
   Future<ApiResponse<ChatInfo>> openRideChat(String rideId) =>
       _chat(_apiService.post<Map<String, dynamic>>(ApiRoutes.rideChat(rideId)));
 
+  /// Open (or create) the group chat of the rider's shared trip, from their
+  /// own ride (host or joiner) (AC-3).
+  Future<ApiResponse<ChatInfo>> openGroupChat(String rideId) => _chat(
+    _apiService.post<Map<String, dynamic>>(ApiRoutes.rideGroupChat(rideId)),
+  );
+
   /// One page of this person's chats in their mode, newest first (AC-28).
   /// Null when it could not be read, so the screen says so in plain words.
   Future<ChatListPage?> list({String? before, int limit = 20}) =>
@@ -174,12 +180,14 @@ class ChatRepository {
     required String clientId,
     required String text,
     String? replyTo,
+    List<String> mentions = const [],
   }) => send(
     chatId,
     clientId: clientId,
     kind: 'text',
     text: text,
     replyTo: replyTo,
+    mentions: mentions,
   );
 
   /// Send any message: text, a photo with its [mediaToken] and an optional
@@ -193,6 +201,7 @@ class ChatRepository {
     String? mediaToken,
     ChatLocation? location,
     String? replyTo,
+    List<String> mentions = const [],
   }) async {
     try {
       final response = await _apiService.post<Map<String, dynamic>>(
@@ -204,6 +213,7 @@ class ChatRepository {
           'mediaToken': ?mediaToken,
           if (location != null) 'location': location.toJson(),
           'replyTo': ?replyTo,
+          if (mentions.isNotEmpty) 'mentions': mentions,
         },
       );
       final message = _data(response)?['message'];

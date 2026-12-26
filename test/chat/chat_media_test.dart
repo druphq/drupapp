@@ -428,6 +428,7 @@ class _MediaRepo extends ChatRepository {
     String? mediaToken,
     ChatLocation? location,
     String? replyTo,
+    List<String> mentions = const [],
   }) async {
     if (hold) return const ChatSendRetryLater();
     final body = {

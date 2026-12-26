@@ -28,6 +28,10 @@ class AppConfigRepository {
   /// false while loading or on any error, like [audioCalls].
   Future<bool> chat() => _flag('chat');
 
+  /// Whether group chat on shared rides may show (drupapp spec 0012, AC-1).
+  /// It also needs [chat]. Read fresh, false while loading or on error.
+  Future<bool> groupChat() => _flag('groupChat');
+
   Future<bool> _flag(String field) async {
     try {
       final response = await _apiService.get<Map<String, dynamic>>(
@@ -76,3 +80,15 @@ final groupCallsEnabledProvider = FutureProvider.autoDispose<bool>((ref) async {
 final chatEnabledProvider = FutureProvider.autoDispose<bool>(
   (ref) => ref.watch(appConfigRepositoryProvider).chat(),
 );
+
+/// Both switches group chat needs, read each time the trip screen or a chat
+/// opens (drupapp spec 0012, AC-1): false while either loads, fails or is
+/// off.
+final groupChatEnabledProvider = FutureProvider.autoDispose<bool>((ref) async {
+  final repository = ref.watch(appConfigRepositoryProvider);
+  final results = await Future.wait([
+    repository.chat(),
+    repository.groupChat(),
+  ]);
+  return results.every((on) => on);
+});

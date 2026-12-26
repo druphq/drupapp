@@ -1,6 +1,7 @@
 import 'package:drup/core/animation/reduce_motion.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/service/voice_recorder.dart';
+import 'package:drup/features/chat/ui/widgets/chat_mentions.dart';
 import 'package:drup/features/chat/ui/widgets/chat_reply.dart';
 import 'package:drup/features/chat/ui/widgets/chat_voice_note.dart';
 import 'package:drup/features/chat/ui/widgets/no_edge_swipe.dart';
@@ -34,7 +35,20 @@ class ChatComposer extends StatefulWidget {
     this.quickReplies = const [],
     this.onQuickReply,
     this.focusNode,
+    this.mentionable = const [],
+    this.viewerId = '',
+    this.onSendMentions,
   });
+
+  /// In a group, the current members `@` lists (AC-35); empty elsewhere.
+  final List<ChatMember> mentionable;
+
+  /// The person typing, left out of the `@` list.
+  final String viewerId;
+
+  /// Sends a text with the ids of the members it names with @. Used instead
+  /// of [onSend] when set.
+  final void Function(String text, List<String> mentions)? onSendMentions;
 
   /// The quote bar of the message being replied to, or null (AC-22).
   final Widget? quote;
@@ -84,6 +98,12 @@ class _ChatComposerState extends State<ChatComposer>
     with SingleTickerProviderStateMixin {
   final _controller = TextEditingController();
   bool _hasText = false;
+
+  /// Members picked from the `@` list, id to the name written (AC-35).
+  final Map<String, String> _picked = {};
+
+  /// The `@word` being typed, while the list is open.
+  ({int start, int end, String query})? _mention;
   bool _pressed = false;
 
   /// Sliding the finger this far left cancels a recording (AC-15).
@@ -108,6 +128,7 @@ class _ChatComposerState extends State<ChatComposer>
     _controller.addListener(() {
       final hasText = _controller.text.trim().isNotEmpty;
       if (hasText != _hasText) setState(() => _hasText = hasText);
+      _mentionChanged();
     });
     widget.voice?.addListener(_voiceChanged);
   }
@@ -249,9 +270,47 @@ class _ChatComposerState extends State<ChatComposer>
   void _send() {
     final text = _controller.text.trim();
     if (text.isEmpty) return;
-    widget.onSend(text);
+    final withMentions = widget.onSendMentions;
+    if (withMentions != null) {
+      withMentions(text, chatMentionsStillIn(text, _picked));
+    } else {
+      widget.onSend(text);
+    }
+    _picked.clear();
     _controller.clear();
     widget.onChanged?.call('');
+  }
+
+  /// Open, narrow or close the `@` list as the text and cursor move (AC-35).
+  void _mentionChanged() {
+    if (widget.mentionable.isEmpty) return;
+    final selection = _controller.selection;
+    final next = selection.isCollapsed
+        ? chatMentionQuery(_controller.text, selection.baseOffset)
+        : null;
+    if (next != _mention) setState(() => _mention = next);
+  }
+
+  List<ChatMember> get _mentionMatches {
+    final query = _mention;
+    if (query == null) return const [];
+    return chatMentionMatches(widget.mentionable, query.query, widget.viewerId);
+  }
+
+  /// Write the picked name in place of `@word`, with a space after it.
+  void _pickMention(ChatMember member) {
+    final query = _mention;
+    if (query == null) return;
+    final name = member.displayName;
+    final text = _controller.text;
+    final inserted = '@$name ';
+    final next = text.replaceRange(query.start, query.end, inserted);
+    _picked[member.userId] = name;
+    _controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: query.start + inserted.length),
+    );
+    widget.onChanged?.call(next);
   }
 
   @override
@@ -264,6 +323,7 @@ class _ChatComposerState extends State<ChatComposer>
         widget.onQuickReply != null &&
         !_hasText &&
         !_recording;
+    final mentions = _recording ? const <ChatMember>[] : _mentionMatches;
     return Material(
       color: colors.surface,
       child: SafeArea(
@@ -271,6 +331,14 @@ class _ChatComposerState extends State<ChatComposer>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (mentions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+                child: ChatMentionPicker(
+                  members: mentions,
+                  onPick: _pickMention,
+                ),
+              ),
             if (chips)
               ChatQuickReplies(
                 replies: widget.quickReplies,

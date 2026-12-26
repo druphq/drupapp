@@ -631,5 +631,6 @@ class _FakeRepo extends ChatRepository {
     required String clientId,
     required String text,
     String? replyTo,
+    List<String> mentions = const [],
   }) async => const ChatSendRetryLater();
 }

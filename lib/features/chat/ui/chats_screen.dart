@@ -6,6 +6,7 @@ import 'package:drup/features/app_config/app_config_repository.dart';
 import 'package:drup/features/auth/provider/auth_notifier.dart';
 import 'package:drup/features/calls/model/group_call.dart';
 import 'package:drup/features/calls/ui/widgets/group_rider_avatar.dart';
+import 'package:drup/features/chat/ui/widgets/chat_group_avatars.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/provider/chat_list_notifier.dart';
 import 'package:drup/features/chat/provider/chat_sync.dart';
@@ -167,14 +168,24 @@ class ChatRow extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colors = context.colors;
-    final other = chat.otherMember(viewerId);
+    // A group shows its riders' stacked photos and "Shared ride" (AC-28).
+    final other = chat.isGroup ? null : chat.otherMember(viewerId);
     final title = chat.title ?? other?.displayName ?? 'Chat';
     final last = chat.lastMessage;
     final mine = last?.senderId != null && last?.senderId == viewerId;
     final unread = chat.unreadCount;
     final closed = !chat.sendOpenAt(now);
     final at = chat.lastMessageAt;
-    final preview = last == null ? null : chatPreviewLine(last.kind, last.text);
+    final line = last == null ? null : chatPreviewLine(last.kind, last.text);
+    // In a group, someone else's message says who wrote it: "Ada: On my way".
+    final preview =
+        chat.isGroup &&
+            !mine &&
+            last?.kind != 'system' &&
+            last?.senderName != null &&
+            line != null
+        ? '${last!.senderName}: $line'
+        : line;
     final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
     final ticks = mine && last?.id != null && at != null
         ? ticksFor(
@@ -195,7 +206,7 @@ class ChatRow extends ConsumerWidget {
     final semantics = [
       title,
       if (preview != null && preview.isNotEmpty)
-        '${mine ? 'You' : title}: $preview',
+        chat.isGroup && !mine ? preview : '${mine ? 'You' : title}: $preview',
       if (at != null) chatRowTime(at, now, use24Hour: use24Hour),
       if (unread > 0) '$unread unread ${unread == 1 ? 'message' : 'messages'}',
       if (chat.muted) 'Muted',
@@ -214,14 +225,23 @@ class ChatRow extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Row(
               children: [
-                GroupRiderAvatar(
-                  rider: GroupRider(
-                    userId: other?.userId ?? '',
-                    firstName: other?.firstName ?? title,
-                    photoUrl: chat.photo ?? other?.photo,
+                if (chat.isGroup)
+                  ChatGroupAvatars(
+                    members: [
+                      for (final m in chat.members)
+                        if (m.userId != viewerId) m,
+                    ],
+                    size: 50,
+                  )
+                else
+                  GroupRiderAvatar(
+                    rider: GroupRider(
+                      userId: other?.userId ?? '',
+                      firstName: other?.firstName ?? title,
+                      photoUrl: chat.photo ?? other?.photo,
+                    ),
+                    radius: 22,
                   ),
-                  radius: 22,
-                ),
                 const Gap(12),
                 Expanded(
                   child: Column(

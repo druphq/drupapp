@@ -320,10 +320,16 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
     return source.react(chatId, message, emoji);
   }
 
-  Future<void> sendText(String text) async {
+  /// Send a text, with the members it names with @ in a group (AC-35).
+  Future<void> sendText(String text, {List<String> mentions = const []}) async {
     if (text.trim().isEmpty || !canSend) return;
     if (_sentTyping != 'idle') _sendTyping('idle', _clock());
-    await _source?.sendText(chatId, text, replyTo: _takeReply());
+    await _source?.sendText(
+      chatId,
+      text,
+      replyTo: _takeReply(),
+      mentions: state.chat?.isGroup == true ? mentions : const [],
+    );
   }
 
   /// Send a photo already shrunk on this phone, with an optional caption

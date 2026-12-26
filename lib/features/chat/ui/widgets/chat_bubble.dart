@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:drup/features/chat/ui/chat_format.dart';
 import 'package:drup/features/chat/ui/widgets/chat_media_views.dart';
+import 'package:drup/features/chat/ui/widgets/chat_mentions.dart';
 import 'package:drup/features/chat/ui/widgets/chat_reply.dart';
 import 'package:drup/features/chat/ui/widgets/chat_video_views.dart';
 import 'package:drup/features/chat/ui/widgets/chat_voice_note.dart';
@@ -42,7 +43,16 @@ class ChatBubble extends StatelessWidget {
     this.onLongPress,
     this.onSwipeReply,
     this.highlighted = false,
+    this.senderName,
+    this.mentionNames = const [],
   });
+
+  /// In a group, the sender's first name above the first of their bubbles
+  /// in a row (AC-32); null elsewhere.
+  final String? senderName;
+
+  /// The names the message's `mentions` hold, drawn highlighted (AC-35).
+  final List<String> mentionNames;
 
   /// The signed in person, for "You" on quotes and their own reaction.
   final String viewerId;
@@ -160,8 +170,17 @@ class ChatBubble extends StatelessWidget {
                 widthFactor: media == null ? 1 : null,
                 // Plain text: a long press opens the menu, whose Copy
                 // takes the place of selecting (AC-22).
-                child: Text(
-                  words,
+                child: Text.rich(
+                  TextSpan(
+                    children: chatMentionSpans(
+                      words,
+                      mentionNames,
+                      highlight: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        color: mine ? foreground : colors.accent,
+                      ),
+                    ),
+                  ),
                   style: TextStyles.t2.copyWith(
                     fontSize: 16,
                     fontWeight: FontWeight.w400,
@@ -243,6 +262,19 @@ class ChatBubble extends StatelessWidget {
           ? CrossAxisAlignment.end
           : CrossAxisAlignment.start,
       children: [
+        if (senderName case final name? when !mine)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyles.t3.copyWith(
+                fontWeight: FontWeight.w700,
+                color: colors.accent,
+              ),
+            ),
+          ),
         bubble,
         if (message.reactions.isNotEmpty)
           Padding(

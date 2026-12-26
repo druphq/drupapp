@@ -4,6 +4,8 @@ import 'package:drup/features/calls/provider/call_notifier.dart';
 import 'package:drup/features/calls/provider/group_call_notifier.dart';
 import 'package:drup/features/app_config/app_config_repository.dart';
 import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/model/group_call.dart';
+import 'package:drup/features/calls/ui/widgets/riding_with_card.dart';
 import 'package:drup/features/calls/service/microphone_permission.dart';
 import 'package:drup/features/calls/ui/widgets/call_button.dart';
 import 'package:drup/core/animation/reduce_motion.dart';
@@ -19,6 +21,7 @@ import 'package:drup/features/chat/ui/chat_format.dart';
 import 'package:drup/features/chat/ui/chat_video.dart';
 import 'package:drup/features/chat/ui/widgets/chat_bubble.dart';
 import 'package:drup/features/chat/ui/widgets/chat_composer.dart';
+import 'package:drup/features/chat/ui/widgets/chat_group_avatars.dart';
 import 'package:drup/features/chat/ui/widgets/chat_reply.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
@@ -413,7 +416,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final notifier = ref.read(chatViewProvider(widget.chatId).notifier);
     final chat = state.chat;
     final viewerId = notifier.viewerId;
-    final other = chat?.otherMember(viewerId);
+    final isGroup = chat?.isGroup == true;
+    // A group has no one other person: its header shows the riders (AC-30).
+    final other = isGroup ? null : chat?.otherMember(viewerId);
 
     if (state.messages.isNotEmpty && _initialKeys == null) {
       _initialKeys = {for (final m in state.messages) m.key};
@@ -457,6 +462,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
           if (notifier.canSend)
             ChatComposer(
               onSend: notifier.sendText,
+              mentionable: isGroup ? chat.currentMembers : const [],
+              viewerId: viewerId,
+              onSendMentions: isGroup
+                  ? (text, mentions) =>
+                        notifier.sendText(text, mentions: mentions)
+                  : null,
               onChanged: notifier.composing,
               onAttach: _attach,
               voice: _voice,
@@ -491,24 +502,52 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       appBar: AppBar(
         backgroundColor: colors.surface,
         titleSpacing: 0,
-        title: _ChatTitle(
-          member: other,
-          fallback: chat?.title,
-          typing: state.typing,
-          isGroup: chat?.kind == 'group',
-        ),
+        title: isGroup
+            ? _GroupTitle(chat: chat!, viewerId: viewerId, typing: state.typing)
+            : _ChatTitle(
+                member: other,
+                fallback: chat?.title,
+                typing: state.typing,
+              ),
         actions: [
           if (chat != null && other != null)
             _CallAction(chat: chat, other: other),
+          if (chat != null && isGroup)
+            _GroupCallAction(chat: chat, viewerId: viewerId),
           if (chat != null)
-            PopupMenuButton<bool>(
+            PopupMenuButton<_MenuChoice>(
               tooltip: 'More',
               iconSize: 24,
               padding: const EdgeInsets.all(12),
-              onSelected: _setMuted,
+              onSelected: (choice) => switch (choice) {
+                _MenuChoice.mute => _setMuted(true),
+                _MenuChoice.unmute => _setMuted(false),
+                _MenuChoice.members => showChatMembers(
+                  context,
+                  chat: chat,
+                  viewerId: viewerId,
+                ),
+              },
               itemBuilder: (context) => [
+                if (isGroup)
+                  PopupMenuItem(
+                    value: _MenuChoice.members,
+                    height: 48,
+                    child: Row(
+                      children: [
+                        Icon(Icons.group_outlined, color: colors.textPrimary),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Members',
+                          style: TextStyles.t2.copyWith(
+                            color: colors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 PopupMenuItem(
-                  value: !chat.muted,
+                  value: chat.muted ? _MenuChoice.unmute : _MenuChoice.mute,
                   height: 48,
                   child: Row(
                     children: [
@@ -537,27 +576,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }
 }
 
+/// What the chat's menu can do (AC-27, AC-30).
+enum _MenuChoice { mute, unmute, members }
+
+/// "typing…" or "recording audio…", with the name in a group (AC-21).
+String? _typingLine(ChatTyping? typing, {bool isGroup = false}) {
+  final t = typing;
+  if (t == null || t.isIdle) return null;
+  final what = t.state == 'recording' ? 'recording audio…' : 'typing…';
+  final name = t.firstName;
+  return isGroup && name != null ? '$name is $what' : what;
+}
+
 class _ChatTitle extends StatelessWidget {
-  const _ChatTitle({
-    required this.member,
-    required this.fallback,
-    this.typing,
-    this.isGroup = false,
-  });
+  const _ChatTitle({required this.member, required this.fallback, this.typing});
 
   final ChatMember? member;
   final String? fallback;
   final ChatTyping? typing;
-  final bool isGroup;
-
-  /// "typing…" or "recording audio…", with the name in a group (AC-21).
-  String? get _typingLine {
-    final t = typing;
-    if (t == null || t.isIdle) return null;
-    final what = t.state == 'recording' ? 'recording audio…' : 'typing…';
-    final name = t.firstName;
-    return isGroup && name != null ? '$name is $what' : what;
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -588,14 +624,20 @@ class _ChatTitle extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyles.t2.copyWith(color: colors.textPrimary),
               ),
-              if (_typingLine != null || member != null)
+              if (_typingLine(typing) case final line?)
                 Text(
-                  _typingLine ?? member!.roleLabel,
+                  line,
                   style: TextStyles.t3.copyWith(
                     fontWeight: FontWeight.w400,
-                    color: _typingLine != null
-                        ? colors.accent
-                        : colors.textSecondary,
+                    color: colors.accent,
+                  ),
+                )
+              else if (member != null)
+                Text(
+                  member!.roleLabel,
+                  style: TextStyles.t3.copyWith(
+                    fontWeight: FontWeight.w400,
+                    color: colors.textSecondary,
                   ),
                 ),
             ],
@@ -605,6 +647,132 @@ class _ChatTitle extends StatelessWidget {
     );
   }
 }
+
+/// A group chat's header (AC-30): the riders' stacked photos, "Shared ride",
+/// and the riders still on the trip by first name, or who is typing (AC-21).
+class _GroupTitle extends StatelessWidget {
+  const _GroupTitle({required this.chat, required this.viewerId, this.typing});
+
+  final ChatInfo chat;
+  final String viewerId;
+  final ChatTyping? typing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final others = [
+      for (final m in chat.currentMembers)
+        if (m.userId != viewerId) m,
+    ];
+    final typingLine = _typingLine(typing, isGroup: true);
+    final names = others.isEmpty
+        ? 'Riders on this trip'
+        : ['You', ...others.map((m) => m.displayName)].join(', ');
+    return Row(
+      children: [
+        ChatGroupAvatars(members: others, size: 40),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                chat.title ?? 'Shared ride',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyles.t2.copyWith(color: colors.textPrimary),
+              ),
+              Text(
+                typingLine ?? names,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyles.t3.copyWith(
+                  fontWeight: FontWeight.w400,
+                  color: typingLine != null
+                      ? colors.accent
+                      : colors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// The Call group icon in a group chat's top bar (AC-30): starts the spec
+/// 0010 group call, the same one Call group on the "Riding with" card starts.
+/// Shows only while that call is allowed right now: both group call switches
+/// are on (read fresh) and the server named a group call, which it does only
+/// while the window is open and the group has 2 or more riders.
+class _GroupCallAction extends ConsumerWidget {
+  const _GroupCallAction({required this.chat, required this.viewerId});
+
+  final ChatInfo chat;
+  final String viewerId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final call = chat.call;
+    final switchOn = ref.watch(groupCallsEnabledProvider).valueOrNull == true;
+    if (call == null ||
+        !call.isGroup ||
+        !switchOn ||
+        !chat.sendOpenAt(DateTime.now())) {
+      return const SizedBox.shrink();
+    }
+    final group = RideGroup(
+      id: chat.rideId,
+      members: [
+        for (final m in chat.currentMembers)
+          GroupRider(
+            userId: m.userId,
+            firstName: m.firstName,
+            photoUrl: m.photo,
+            isYou: m.userId == viewerId,
+          ),
+      ],
+    );
+    return IconButton(
+      tooltip: 'Call the group',
+      iconSize: 24,
+      padding: const EdgeInsets.all(12),
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      icon: Icon(Icons.call, color: context.colors.accent),
+      onPressed: () => startGroupCall(context, ref, call.rideId, group),
+    );
+  }
+}
+
+/// In a group, the sender's first name goes above the first of their bubbles
+/// in a row: after someone else's message, a notice or a new day (AC-32).
+String? _groupSenderName(
+  ChatInfo chat,
+  List<ChatMessage> messages,
+  int index,
+  String viewerId,
+) {
+  if (!chat.isGroup) return null;
+  final message = messages[index];
+  if (message.isSystem || message.isMine(viewerId)) return null;
+  if (index > 0) {
+    final previous = messages[index - 1];
+    if (!previous.isSystem &&
+        previous.senderId == message.senderId &&
+        !chatNewDay(previous.createdAt, message.createdAt)) {
+      return null;
+    }
+  }
+  return chat.memberById(message.senderId)?.displayName ?? 'Rider';
+}
+
+/// The first names a message's `mentions` hold, for the highlight (AC-35).
+List<String> _mentionNames(ChatInfo chat, ChatMessage message) => [
+  for (final id in message.mentions)
+    if (chat.memberById(id)?.displayName case final name?) name,
+];
 
 /// Messages bottom up (a reversed list), with a date separator before the
 /// first message of each day (AC-32).
@@ -676,6 +844,8 @@ class _MessageList extends StatelessWidget {
                 key: places.putIfAbsent(message.key, GlobalKey.new),
                 message: message,
                 viewerId: viewerId,
+                senderName: _groupSenderName(chat, messages, i, viewerId),
+                mentionNames: _mentionNames(chat, message),
                 highlighted: highlighted == message.key,
                 quoteName: quoteName,
                 // Only a saved message can be quoted or reacted to.

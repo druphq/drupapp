@@ -527,6 +527,153 @@ void main() {
       expect(find.text("I'm here"), findsNothing);
     });
   });
+
+  group('group chat (drupapp spec 0012, slice 8)', () {
+    final at = DateTime.now();
+    ChatInfo groupChat({bool sendOpen = true}) => ChatInfo(
+      id: 'c1',
+      kind: 'group',
+      rideId: 'host1',
+      title: 'Shared ride',
+      members: [
+        const ChatMember(userId: 'me', firstName: 'Ada', role: 'rider'),
+        const ChatMember(userId: 'b1', firstName: 'Bola', role: 'rider'),
+        const ChatMember(userId: 'c2', firstName: 'Chi', role: 'rider'),
+        ChatMember(userId: 'k1', firstName: 'Kemi', role: 'rider', leftAt: at),
+      ],
+      sendOpen: sendOpen,
+    );
+    ChatMessage said(
+      String id,
+      String sender,
+      String text, {
+      List<String> mentions = const [],
+      String kind = 'text',
+    }) => ChatMessage(
+      id: id,
+      clientId: 'client-$id',
+      chatId: 'c1',
+      senderId: kind == 'system' ? null : sender,
+      kind: kind,
+      text: text,
+      createdAt: at,
+      mentions: mentions,
+    );
+
+    testWidgets(
+      'the header shows Shared ride and the riders still on the trip',
+      (tester) async {
+        await tester.pumpWidget(host(_FakeSource(chat: groupChat())));
+        await tester.pump();
+
+        expect(find.text('Shared ride'), findsOneWidget);
+        expect(find.text('You, Bola, Chi'), findsOneWidget);
+        // The driver's one to one Call icon never shows in a group.
+        expect(find.byTooltip('Call Bola'), findsNothing);
+      },
+    );
+
+    testWidgets("a sender's first name sits above the first of their bubbles", (
+      tester,
+    ) async {
+      final source = _FakeSource(
+        chat: groupChat(),
+        messages: [
+          said('m0', '', 'Riders on this trip can chat here.', kind: 'system'),
+          said('m1', 'b1', 'Hi all'),
+          said('m2', 'b1', 'Door 3'),
+          said('m3', 'me', 'Coming'),
+          said('m4', 'c2', 'Same'),
+        ],
+      );
+      await tester.pumpWidget(host(source));
+      await tester.pump();
+
+      expect(find.text('Riders on this trip can chat here.'), findsOneWidget);
+      expect(find.text('Bola'), findsOneWidget);
+      expect(find.text('Chi'), findsOneWidget);
+      // Never your own name.
+      expect(find.text('Ada'), findsNothing);
+    });
+
+    testWidgets('Members lists every rider, you, and who left the trip', (
+      tester,
+    ) async {
+      await tester.pumpWidget(host(_FakeSource(chat: groupChat())));
+      await tester.pump();
+
+      await tester.tap(find.byTooltip('More'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mute'), findsOneWidget);
+      await tester.tap(find.text('Members'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ada (You)'), findsOneWidget);
+      expect(find.text('Bola'), findsWidgets);
+      expect(find.text('Left the trip'), findsOneWidget);
+      expect(find.text('Rider'), findsNWidgets(3));
+    });
+
+    testWidgets('@ lists the current members and a pick is sent as a mention', (
+      tester,
+    ) async {
+      final source = _FakeSource(chat: groupChat());
+      await tester.pumpWidget(host(source));
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), 'Hi @b');
+      await tester.pump();
+      expect(find.byKey(const ValueKey('mention-b1')), findsOneWidget);
+      // Not the person typing, and not a rider who left.
+      expect(find.byKey(const ValueKey('mention-me')), findsNothing);
+      expect(find.byKey(const ValueKey('mention-k1')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('mention-b1')));
+      await tester.pump();
+      final field = tester.widget<TextField>(find.byType(TextField));
+      expect(field.controller!.text, 'Hi @Bola ');
+      expect(find.byKey(const ValueKey('mention-b1')), findsNothing);
+
+      await tester.enterText(find.byType(TextField), 'Hi @Bola where are you');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pump();
+
+      expect(source.sent, ['Hi @Bola where are you']);
+      expect(source.sentMentions, [
+        ['b1'],
+      ]);
+    });
+
+    testWidgets('a name deleted before sending is not mentioned', (
+      tester,
+    ) async {
+      final source = _FakeSource(chat: groupChat());
+      await tester.pumpWidget(host(source));
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), '@C');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('mention-c2')));
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'never mind');
+      await tester.pump();
+      await tester.tap(find.byTooltip('Send'));
+      await tester.pump();
+
+      expect(source.sentMentions, [<String>[]]);
+    });
+
+    testWidgets('a one to one chat never opens the @ list', (tester) async {
+      final source = _FakeSource(chat: chat());
+      await tester.pumpWidget(host(source));
+      await tester.pump();
+
+      await tester.enterText(find.byType(TextField), '@T');
+      await tester.pump();
+      expect(find.byKey(const ValueKey('mention-d1')), findsNothing);
+    });
+  });
 }
 
 class _FakeSource implements ChatSource {
@@ -584,15 +731,18 @@ class _FakeSource implements ChatSource {
 
   /// The quote each send carried, in order (AC-22).
   final replies = <ChatReplyTo?>[];
+  final sentMentions = <List<String>>[];
 
   @override
   Future<void> sendText(
     String chatId,
     String text, {
     ChatReplyTo? replyTo,
+    List<String> mentions = const [],
   }) async {
     sent.add(text);
     replies.add(replyTo);
+    sentMentions.add(mentions);
   }
 
   final reactions = <(String?, String)>[];

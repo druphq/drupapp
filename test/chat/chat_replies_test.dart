@@ -369,6 +369,7 @@ class _Repo extends ChatRepository {
     String? mediaToken,
     ChatLocation? location,
     String? replyTo,
+    List<String> mentions = const [],
   }) async {
     sent.add((kind: kind, replyTo: replyTo));
     await sendGate;

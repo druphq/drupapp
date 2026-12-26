@@ -42,6 +42,12 @@ String? _text(Object? value) {
   return text.isEmpty ? null : text;
 }
 
+/// A list of ids (members named with @, AC-35), skipping anything empty.
+List<String> chatIdList(Object? value) => [
+  for (final id in (value is List ? value : const []))
+    if (_text(id) case final text?) text,
+];
+
 /// One person in a chat: first name, photo and role, never a last name or a
 /// phone number (AC-6).
 class ChatMember extends Equatable {
@@ -278,6 +284,23 @@ class ChatInfo extends Equatable {
     unreadCount: unreadCount,
     call: call,
   );
+
+  /// A shared trip's group chat (AC-3).
+  bool get isGroup => kind == 'group';
+
+  /// The members who haven't left (AC-33), the ones `@` can name (AC-35).
+  List<ChatMember> get currentMembers => [
+    for (final m in members)
+      if (m.leftAt == null) m,
+  ];
+
+  /// A member by id, or null.
+  ChatMember? memberById(String? userId) {
+    for (final m in members) {
+      if (m.userId == userId) return m;
+    }
+    return null;
+  }
 
   /// Whether the person may still send at [now]: the server said open, and
   /// the closing time, if any, has not passed.
@@ -687,6 +710,7 @@ class ChatMessage extends Equatable {
     this.error,
     this.replyTo,
     this.reactions = const [],
+    this.mentions = const [],
   });
 
   /// The server's id; null while the message waits in the outbox.
@@ -720,6 +744,10 @@ class ChatMessage extends Equatable {
   /// One reaction per person (AC-23).
   final List<ChatReaction> reactions;
 
+  /// Group only: the members named with @, whose names are highlighted
+  /// (AC-35).
+  final List<String> mentions;
+
   /// [viewerId]'s own reaction, if any.
   String? reactionOf(String viewerId) {
     for (final r in reactions) {
@@ -743,6 +771,7 @@ class ChatMessage extends Equatable {
     error: error,
     replyTo: replyTo,
     reactions: reactions,
+    mentions: mentions,
   );
 
   bool get isSystem => kind == 'system';
@@ -764,17 +793,19 @@ class ChatMessage extends Equatable {
     createdAt: _date(json['createdAt']) ?? DateTime.now(),
     replyTo: ChatReplyTo.fromJson(json['replyTo']),
     reactions: chatReactionsFrom(json['reactions']),
+    mentions: chatIdList(json['mentions']),
   );
 
-  /// The media, location and quote as the phone keeps them beside a message.
-  /// Reactions change, so they are kept apart.
+  /// The media, location, quote and mentions as the phone keeps them beside
+  /// a message. Reactions change, so they are kept apart.
   Map<String, dynamic>? get extraJson =>
-      media == null && location == null && replyTo == null
+      media == null && location == null && replyTo == null && mentions.isEmpty
       ? null
       : {
           if (media != null) 'media': media!.toJson(),
           if (location != null) 'location': location!.toJson(),
           if (replyTo != null) 'replyTo': replyTo!.toJson(),
+          if (mentions.isNotEmpty) 'mentions': mentions,
         };
 
   @override
@@ -792,6 +823,7 @@ class ChatMessage extends Equatable {
     error,
     replyTo,
     reactions,
+    mentions,
   ];
 }
 

@@ -6,6 +6,7 @@ import 'package:drup/features/app_config/app_config_repository.dart';
 import 'package:drup/features/calls/model/group_call.dart';
 import 'package:drup/features/calls/service/microphone_permission.dart';
 import 'package:drup/features/calls/ui/widgets/group_rider_avatar.dart';
+import 'package:drup/features/chat/ui/widgets/group_chat_button.dart';
 import 'package:drup/router/app_routes.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/theme/fixed_colors.dart';
@@ -21,8 +22,10 @@ import 'package:go_router/go_router.dart';
 /// N in call" with Join (AC-14).
 ///
 /// Shows only while the ride read carries a `group` (someone else is on the
-/// trip and the window is open) and both the calls and the group calls
-/// switches are on, read fresh and hidden while loading or on error (AC-1).
+/// trip and the window is open) and either Call group (the calls and group
+/// calls switches) or Group chat (the chat and group chat switches, drupapp
+/// spec 0012, AC-29) may show; each switch is read fresh and counts as off
+/// while loading or on error (AC-1).
 class RidingWithCard extends ConsumerWidget {
   const RidingWithCard({super.key, required this.rideId, required this.group});
 
@@ -32,9 +35,10 @@ class RidingWithCard extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final enabled = ref.watch(groupCallsEnabledProvider).valueOrNull == true;
+    final calls = ref.watch(groupCallsEnabledProvider).valueOrNull == true;
+    final chat = ref.watch(groupChatEnabledProvider).valueOrNull == true;
     final others = group.others;
-    if (!enabled || others.isEmpty) return const SizedBox.shrink();
+    if ((!calls && !chat) || others.isEmpty) return const SizedBox.shrink();
     final colors = context.colors;
     final reduceMotion = prefersLessMotion(context);
     final names = others.map((r) => r.displayName).join(', ');
@@ -46,7 +50,8 @@ class RidingWithCard extends ConsumerWidget {
     final inThisCall = ref.watch(
       groupCallNotifierProvider.select((s) => s.isLive && s.callId == live?.id),
     );
-    final showBanner = live != null && !live.inCall.contains(me) && !inThisCall;
+    final showBanner =
+        calls && live != null && !live.inCall.contains(me) && !inThisCall;
 
     final callGroup = SizedBox(
       height: 48,
@@ -111,22 +116,31 @@ class RidingWithCard extends ConsumerWidget {
                   ],
                 ),
               ),
-              const Gap(12),
-              Semantics(
-                label: missed == 0
-                    ? null
-                    : '$missed missed group ${missed == 1 ? 'call' : 'calls'}',
-                child: Badge(
-                  isLabelVisible: missed > 0,
-                  backgroundColor: colors.error,
-                  textColor: FixedColors.white,
-                  offset: const Offset(-2, -4),
-                  label: ExcludeSemantics(child: Text('$missed')),
-                  child: callGroup,
+              if (calls) ...[
+                const Gap(12),
+                Semantics(
+                  label: missed == 0
+                      ? null
+                      : '$missed missed group ${missed == 1 ? 'call' : 'calls'}',
+                  child: Badge(
+                    isLabelVisible: missed > 0,
+                    backgroundColor: colors.error,
+                    textColor: FixedColors.white,
+                    offset: const Offset(-2, -4),
+                    label: ExcludeSemantics(child: Text('$missed')),
+                    child: callGroup,
+                  ),
                 ),
-              ),
+              ],
             ],
           ),
+          if (chat) ...[
+            const Gap(12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: GroupChatButton(rideId: rideId, hostRideId: group.id),
+            ),
+          ],
           // The banner slides in and out with the live call (AC-14).
           AnimatedSize(
             duration: reduceMotion

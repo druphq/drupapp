@@ -49,8 +49,14 @@ abstract class ChatSource {
 
   /// Write a text message: it shows at once with a clock icon (AC-9).
   /// Every send takes an optional [replyTo], the quote of the message it
-  /// answers (AC-22).
-  Future<void> sendText(String chatId, String text, {ChatReplyTo? replyTo});
+  /// answers (AC-22). In a group, [mentions] are the members named with @
+  /// (AC-35).
+  Future<void> sendText(
+    String chatId,
+    String text, {
+    ChatReplyTo? replyTo,
+    List<String> mentions = const [],
+  });
 
   /// Write a photo (already shrunk on this phone) with an optional caption:
   /// it shows at once with a progress ring while it uploads (AC-14, AC-18).
@@ -235,6 +241,7 @@ class ChatSync implements ChatSource {
           clientId: item.clientId,
           text: item.body,
           replyTo: _replyId(item.extra),
+          mentions: chatIdList(_extra(item.extra)['mentions']),
         );
     }
   }
@@ -958,6 +965,7 @@ class ChatSync implements ChatSource {
     String chatId,
     String text, {
     ChatReplyTo? replyTo,
+    List<String> mentions = const [],
   }) async {
     final body = text.trim();
     if (body.isEmpty) return;
@@ -968,7 +976,10 @@ class ChatSync implements ChatSource {
       body: body.length > chatTextMaxLength
           ? body.substring(0, chatTextMaxLength)
           : body,
-      extra: _withReply(null, replyTo),
+      extra: _withReply(
+        mentions.isEmpty ? null : {'mentions': mentions},
+        replyTo,
+      ),
       writtenAt: DateTime.now().toUtc(),
     );
     _outbox.kick();
@@ -1187,6 +1198,7 @@ List<ChatMessage> mergeMessages(
               : ChatMessageStatus.waiting,
           error: o.error,
           replyTo: ChatReplyTo.fromJson(ChatSync._extra(o.extra)['replyTo']),
+          mentions: chatIdList(ChatSync._extra(o.extra)['mentions']),
         ),
   ];
 }
@@ -1309,6 +1321,7 @@ ChatMessage _savedMessage(MessageRow m) {
     location: ChatLocation.fromJson(extra['location']),
     createdAt: m.createdAt.toLocal(),
     replyTo: ChatReplyTo.fromJson(extra['replyTo']),
+    mentions: chatIdList(extra['mentions']),
     reactions: m.reactions == null
         ? const []
         : chatReactionsFrom(ChatSync._decodeList(m.reactions!)),

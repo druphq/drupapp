@@ -85,7 +85,12 @@ class _ChatButtonState extends ConsumerState<ChatButton> {
   Widget build(BuildContext context) {
     final enabled = ref.watch(chatEnabledProvider).valueOrNull == true;
     if (!enabled || widget.rideId.isEmpty) return const SizedBox.shrink();
-    final chats = ref.watch(rideChatsProvider(widget.rideId));
+    // A host rider's group chat shares their ride id; this button is only
+    // ever the one to one chat (AC-29).
+    final chats = ref
+        .watch(rideChatsProvider(widget.rideId))
+        ?.where((c) => !c.isGroup)
+        .toList();
     final newest = (chats == null || chats.isEmpty) ? null : chats.first;
     final open = widget.calling.isOpenAt(DateTime.now());
     if (!open && newest == null) return const SizedBox.shrink();
