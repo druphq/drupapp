@@ -8,9 +8,9 @@ import 'package:path_provider/path_provider.dart';
 
 /// Chat files on this phone (drupapp spec 0012, AC-19). Each file is
 /// downloaded once into the app's own storage and shown from there, named by
-/// its message id. A photo waiting to send is kept by its client id until the
-/// server saves it, then moved into the cache under its message id, so the
-/// sender never downloads their own photo.
+/// its message id. A photo or voice note waiting to send is kept by its
+/// client id until the server saves it, then moved into the cache under its
+/// message id, so the sender never downloads their own file.
 ///
 /// Downloads use a plain Dio with no login: Cloudinary's links carry their
 /// own signature, and the app's client would send the login token to them.
@@ -51,13 +51,43 @@ class ChatMediaStore {
 
   /// Copy a picked photo into the app's own storage, where it waits to send
   /// (the picker's copy may be cleared by the phone).
-  Future<String> keepOutboxPhoto(String clientId, String sourcePath) async {
-    final target = File('${(await _dir(_outboxDir)).path}/$clientId.jpg');
-    await File(sourcePath).copy(target.path);
+  Future<String> keepOutboxPhoto(String clientId, String sourcePath) =>
+      keepOutboxFile(clientId, sourcePath, 'jpg');
+
+  /// Keep a file waiting to send as `<clientId>.<extension>`. With [move],
+  /// the source (a recording of this app's own) is deleted after the copy.
+  Future<String> keepOutboxFile(
+    String clientId,
+    String sourcePath,
+    String extension, {
+    bool move = false,
+  }) async {
+    final target = File(
+      '${(await _dir(_outboxDir)).path}/$clientId.${_format(extension)}',
+    );
+    final source = File(sourcePath);
+    await source.copy(target.path);
+    if (move) {
+      try {
+        await source.delete();
+      } catch (_) {}
+    }
     return target.path;
   }
 
-  /// The server saved a photo this phone sent: its waiting file becomes the
+  /// The waiting file for [clientId], whatever its extension.
+  Future<File?> _waitingFile(String clientId) async {
+    final dir = await _dir(_outboxDir);
+    await for (final entry in dir.list()) {
+      if (entry is File &&
+          entry.uri.pathSegments.last.split('.').first == clientId) {
+        return entry;
+      }
+    }
+    return null;
+  }
+
+  /// The server saved a file this phone sent: its waiting file becomes the
   /// cached copy of the saved message.
   Future<void> adopt({
     required String clientId,
@@ -65,8 +95,8 @@ class ChatMediaStore {
     String? format,
   }) async {
     try {
-      final waiting = File('${(await _dir(_outboxDir)).path}/$clientId.jpg');
-      if (!await waiting.exists()) return;
+      final waiting = await _waitingFile(clientId);
+      if (waiting == null) return;
       final target = await _mediaFile(messageId, format);
       if (await target.exists()) {
         await waiting.delete();
@@ -78,11 +108,11 @@ class ChatMediaStore {
     }
   }
 
-  /// A waiting photo was deleted from the outbox.
+  /// A waiting photo or voice note was deleted from the outbox.
   Future<void> removeOutbox(String clientId) async {
     try {
-      final file = File('${(await _dir(_outboxDir)).path}/$clientId.jpg');
-      if (await file.exists()) await file.delete();
+      final file = await _waitingFile(clientId);
+      if (file != null) await file.delete();
     } catch (e) {
       debugPrint('ChatMediaStore: remove: $e');
     }

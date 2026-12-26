@@ -126,6 +126,13 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
   /// A phone repeats "typing" at most this often (AC-21).
   static const typingRepeat = Duration(seconds: 3);
 
+  /// While recording, "recording" is repeated this often: past the server's
+  /// 3 second limit for one state, so none is dropped, and inside the other
+  /// phone's 5 seconds, so the line never blinks out (AC-15, AC-21).
+  static const recordingRepeat = Duration(seconds: 4);
+
+  Timer? _recordingTimer;
+
   static bool _appInFront() {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     return lifecycle == null || lifecycle == AppLifecycleState.resumed;
@@ -204,6 +211,24 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
     }
   }
 
+  /// A voice note started or stopped recording: tell the others
+  /// "recording audio…" until it stops, then "idle" (AC-15, AC-21).
+  void recording(bool on) {
+    _recordingTimer?.cancel();
+    _recordingTimer = null;
+    final source = _source;
+    if (source == null) return;
+    if (!on) {
+      if (_sentTyping != 'idle') _sendTyping('idle', _clock());
+      return;
+    }
+    if (!canSend) return;
+    _sendTyping('recording', _clock());
+    _recordingTimer = Timer.periodic(recordingRepeat, (_) {
+      if (mounted) _sendTyping('recording', _clock());
+    });
+  }
+
   void _sendTyping(String typingState, DateTime now) {
     _sentTyping = typingState;
     _sentTypingAt = now;
@@ -269,6 +294,21 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
     await _source?.sendLocation(chatId, location);
   }
 
+  /// Send a voice note recorded on this phone (AC-15).
+  Future<void> sendVoice({
+    required String path,
+    required int durationMs,
+    List<double> waveform = const [],
+  }) async {
+    if (!canSend) return;
+    await _source?.sendVoice(
+      chatId,
+      path: path,
+      durationMs: durationMs,
+      waveform: waveform,
+    );
+  }
+
   /// A photo's file on this phone, downloading it the first time (AC-19).
   Future<File?> mediaFile(ChatMessage message) async =>
       await _source?.mediaFile(message);
@@ -293,6 +333,7 @@ class ChatViewNotifier extends StateNotifier<ChatViewState> {
 
   @override
   void dispose() {
+    _recordingTimer?.cancel();
     if (_sentTyping != 'idle') _source?.sendTyping(chatId, 'idle');
     _typingTimer?.cancel();
     _lifecycle?.dispose();

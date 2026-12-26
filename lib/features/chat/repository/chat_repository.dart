@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
@@ -224,17 +225,52 @@ class ChatRepository {
     int? width,
     int? height,
     void Function(double progress)? onProgress,
+  }) => _upload(
+    chatId,
+    file: file,
+    contentType: DioMediaType('image', 'jpeg'),
+    fields: {
+      'kind': 'photo',
+      'width': ?width?.toString(),
+      'height': ?height?.toString(),
+    },
+    onProgress: onProgress,
+  );
+
+  /// Upload a voice note (an `.m4a` file; the server checks the name) and get
+  /// the token its message carries (AC-15, AC-18). The server takes the
+  /// length from Cloudinary; [durationMs] is only a hint.
+  Future<ChatUploadResult> uploadVoice(
+    String chatId, {
+    required File file,
+    required int durationMs,
+    List<double> waveform = const [],
+    void Function(double progress)? onProgress,
+  }) => _upload(
+    chatId,
+    file: file,
+    contentType: DioMediaType('audio', 'mp4'),
+    fields: {
+      'kind': 'voice',
+      'durationMs': durationMs.toString(),
+      if (waveform.isNotEmpty) 'waveform': jsonEncode(waveform),
+    },
+    onProgress: onProgress,
+  );
+
+  Future<ChatUploadResult> _upload(
+    String chatId, {
+    required File file,
+    required DioMediaType contentType,
+    required Map<String, String> fields,
+    void Function(double progress)? onProgress,
   }) async {
     try {
       final response = await _apiService.uploadFile<Map<String, dynamic>>(
         ApiRoutes.chatMedia(chatId),
         file: file,
-        contentType: DioMediaType('image', 'jpeg'),
-        additionalFields: {
-          'kind': 'photo',
-          'width': ?width?.toString(),
-          'height': ?height?.toString(),
-        },
+        contentType: contentType,
+        additionalFields: fields,
         onSendProgress: (sent, total) {
           if (total > 0) onProgress?.call(sent / total);
         },

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/provider/chat_sync.dart';
+import 'package:drup/features/chat/service/voice_player.dart';
+import 'package:drup/features/chat/service/voice_recorder.dart';
 import 'package:drup/features/chat/ui/chat_screen.dart';
 import 'package:drup/theme/app_theme.dart';
 import 'package:flutter/foundation.dart';
@@ -54,7 +56,11 @@ void main() {
   );
 
   Widget host(_FakeSource source) => ProviderScope(
-    overrides: [chatSourceProvider.overrideWithValue(source)],
+    overrides: [
+      chatSourceProvider.overrideWithValue(source),
+      voiceRecorderProvider.overrideWithValue(_SilentRecorder()),
+      voicePlayerProvider.overrideWithValue(_SilentPlayer()),
+    ],
     child: MaterialApp(
       theme: AppTheme.light,
       home: const ChatScreen(chatId: 'c1'),
@@ -80,7 +86,12 @@ void main() {
     expect(find.text('Today'), findsOneWidget);
     expect(find.text('text a1'), findsOneWidget);
     expect(find.text('text a2'), findsOneWidget);
-    expect(find.byTooltip('Send'), findsOneWidget);
+    // With nothing typed, the mic stands where Send goes (AC-15).
+    expect(
+      find.bySemanticsLabel(RegExp('^Record a voice note')),
+      findsOneWidget,
+    );
+    expect(find.byTooltip('Send'), findsNothing);
     expect(source.openedCount, 1);
   });
 
@@ -392,6 +403,16 @@ class _FakeSource implements ChatSource {
   Future<void> sendLocation(String chatId, ChatLocation location) async =>
       pins.add(location);
 
+  final voices = <({String path, int durationMs})>[];
+
+  @override
+  Future<void> sendVoice(
+    String chatId, {
+    required String path,
+    required int durationMs,
+    List<double> waveform = const [],
+  }) async => voices.add((path: path, durationMs: durationMs));
+
   final progress = <String, ValueNotifier<double?>>{};
 
   @override
@@ -438,4 +459,41 @@ class _FakeSource implements ChatSource {
     await saveChat(_latestChat!.copyWith(muted: value));
     return null;
   }
+}
+
+/// A microphone that never records; these tests don't hold the mic.
+class _SilentRecorder implements VoiceRecorder {
+  @override
+  Stream<double> get levels => const Stream.empty();
+
+  @override
+  Future<bool> start(String path) async => false;
+
+  @override
+  Future<String?> stop() async => null;
+
+  @override
+  Future<void> cancel() async {}
+
+  @override
+  Future<void> dispose() async {}
+}
+
+class _SilentPlayer implements VoicePlayer {
+  final _playback = ValueNotifier(const VoicePlayback());
+
+  @override
+  ValueListenable<VoicePlayback> get playback => _playback;
+
+  @override
+  Future<bool> toggle(String key, String path) async => true;
+
+  @override
+  Future<void> cycleSpeed() async {}
+
+  @override
+  Future<void> pause() async {}
+
+  @override
+  void dispose() {}
 }

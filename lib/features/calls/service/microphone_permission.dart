@@ -14,6 +14,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 Future<bool> ensureMicrophone(
   BuildContext context, {
   required String otherPerson,
+}) => ensureMicrophoneFor(
+  context,
+  line: 'Drup needs your microphone so you can talk to $otherPerson.',
+  blocked:
+      "Drup can't use your microphone. Turn it on in Settings to make calls.",
+);
+
+/// The same check with its own words: [line] in the explainer, [blocked]
+/// after a refusal for good (drupapp spec 0012, AC-42, for voice notes).
+Future<bool> ensureMicrophoneFor(
+  BuildContext context, {
+  required String line,
+  required String blocked,
 }) async {
   var status = await Permission.microphone.status;
   if (status.isGranted) return true;
@@ -24,14 +37,14 @@ Future<bool> ensureMicrophone(
       context,
       icon: AppAssets.supportIcon,
       title: 'Allow your microphone',
-      line: 'Drup needs your microphone so you can talk to $otherPerson.',
+      line: line,
     );
     if (!allowed) return false;
     status = await Permission.microphone.request();
     if (status.isGranted) return true;
   }
 
-  if (context.mounted) await _showMicrophoneBlocked(context);
+  if (context.mounted) await _showMicrophoneBlocked(context, blocked);
   return false;
 }
 
@@ -67,14 +80,14 @@ Future<bool> ensureBluetoothForCalls(BuildContext context) async {
 
 const _bluetoothAskedKey = 'app_call_bluetooth_asked';
 
-Future<void> _showMicrophoneBlocked(BuildContext context) {
+Future<void> _showMicrophoneBlocked(BuildContext context, String words) {
   final colors = context.colors;
   return showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
       backgroundColor: colors.surface,
       content: Text(
-        "Drup can't use your microphone. Turn it on in Settings to make calls.",
+        words,
         style: TextStyles.t2.copyWith(color: colors.textPrimary),
       ),
       actions: [

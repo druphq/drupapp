@@ -21,6 +21,9 @@ String chatPreviewLine(String kind, String? text) {
   switch (kind) {
     case 'photo':
       return words.isEmpty ? '📷 Photo' : '📷 $words';
+    case 'voice':
+      // The list's last message carries no length, so none is shown here.
+      return '🎤 Voice note';
     case 'location':
       return '📍 Location';
     default:
@@ -417,16 +420,14 @@ ChatTicks ticksFor(ChatMessage message, ChatInfo? chat, String viewerId) {
   return ChatTicks.sent;
 }
 
-int? _int(Object? value) => value is num
-    ? value.toInt()
-    : int.tryParse(value?.toString() ?? '');
+int? _int(Object? value) =>
+    value is num ? value.toInt() : int.tryParse(value?.toString() ?? '');
 
-double? _double(Object? value) => value is num
-    ? value.toDouble()
-    : double.tryParse(value?.toString() ?? '');
+double? _double(Object? value) =>
+    value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '');
 
 /// A message's file (AC-18, AC-19): links that work for an hour from the
-/// server, or, while it waits to send, the photo on this phone.
+/// server, or, while it waits to send, the photo or voice note on this phone.
 class ChatMedia extends Equatable {
   const ChatMedia({
     this.url,
@@ -435,6 +436,8 @@ class ChatMedia extends Equatable {
     this.width,
     this.height,
     this.localPath,
+    this.durationMs,
+    this.waveform = const [],
   });
 
   /// The one hour download link; null while waiting to send.
@@ -446,8 +449,14 @@ class ChatMedia extends Equatable {
   final int? width;
   final int? height;
 
-  /// The photo on this phone while it waits to send.
+  /// The file on this phone while it waits to send.
   final String? localPath;
+
+  /// A voice note's length (AC-15).
+  final int? durationMs;
+
+  /// A voice note's loudness over time, up to 48 values from 0 to 1 (AC-15).
+  final List<double> waveform;
 
   /// Width over height, for a placeholder of the right shape.
   double? get aspectRatio {
@@ -465,6 +474,8 @@ class ChatMedia extends Equatable {
       width: _int(json['width']),
       height: _int(json['height']),
       localPath: _text(json['localPath']),
+      durationMs: _int(json['durationMs']),
+      waveform: chatWaveform(json['waveform']),
     );
   }
 
@@ -475,10 +486,34 @@ class ChatMedia extends Equatable {
     'width': width,
     'height': height,
     'localPath': localPath,
+    'durationMs': durationMs,
+    if (waveform.isNotEmpty) 'waveform': waveform,
   };
 
   @override
-  List<Object?> get props => [url, expiresAt, format, width, height, localPath];
+  List<Object?> get props => [
+    url,
+    expiresAt,
+    format,
+    width,
+    height,
+    localPath,
+    durationMs,
+    waveform,
+  ];
+}
+
+/// The most values a voice note's waveform holds (AC-15).
+const chatWaveformMax = 48;
+
+/// A waveform from JSON: numbers clamped to 0..1, at most 48; anything else
+/// gives an empty one, and the bubble draws a flat line.
+List<double> chatWaveform(Object? json) {
+  if (json is! List) return const [];
+  return [
+    for (final v in json.take(chatWaveformMax))
+      if (_double(v) case final n?) n.clamp(0.0, 1.0),
+  ];
 }
 
 /// A location pin (AC-17).
@@ -535,7 +570,7 @@ class ChatMessage extends Equatable {
   /// Null for a system notice.
   final String? senderId;
 
-  /// `text`, `photo`, `location` or `system`.
+  /// `text`, `photo`, `voice`, `location` or `system`.
   final String kind;
 
   /// The text, a notice, or a photo's caption.

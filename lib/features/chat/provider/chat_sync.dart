@@ -63,8 +63,17 @@ abstract class ChatSource {
   /// Write a location pin (AC-17).
   Future<void> sendLocation(String chatId, ChatLocation location);
 
-  /// How far a waiting photo's upload has got, from 0 to 1; null when it
-  /// isn't uploading (AC-14).
+  /// Write a voice note recorded on this phone (AC-15): it shows at once and
+  /// uploads like a photo.
+  Future<void> sendVoice(
+    String chatId, {
+    required String path,
+    required int durationMs,
+    List<double> waveform = const [],
+  });
+
+  /// How far a waiting photo's or voice note's upload has got, from 0 to 1;
+  /// null when it isn't uploading (AC-14).
   ValueListenable<double?> uploadProgress(String clientId);
 
   /// The message's file on this phone, downloading it the first time
@@ -162,7 +171,8 @@ class ChatSync implements ChatSource {
   Future<ChatSendResult> _sendItem(OutboxItem item) async {
     switch (item.kind) {
       case 'photo':
-        return _sendPhotoItem(item);
+      case 'voice':
+        return _sendMediaItem(item);
       case 'location':
         final location = ChatLocation.fromJson(_extra(item.extra));
         if (location == null) {
@@ -183,9 +193,11 @@ class ChatSync implements ChatSource {
     }
   }
 
-  /// A photo uploads first, unless it has a fresh token from an earlier try;
-  /// the token is kept so a failed send never uploads it twice (AC-18).
-  Future<ChatSendResult> _sendPhotoItem(OutboxItem item) async {
+  /// A photo or voice note uploads first, unless it has a fresh token from
+  /// an earlier try; the token is kept so a failed send never uploads it
+  /// twice (AC-18).
+  Future<ChatSendResult> _sendMediaItem(OutboxItem item) async {
+    final voice = item.kind == 'voice';
     final extra = _extra(item.extra);
     var token = extra['mediaToken'] as String?;
     final tokenAt = DateTime.tryParse(extra['tokenAt']?.toString() ?? '');
@@ -197,23 +209,35 @@ class ChatSync implements ChatSource {
       final path = extra['path'] as String?;
       final file = path == null ? null : File(path);
       if (file == null || !await file.exists()) {
-        return const ChatSendRefused(
-          "We couldn't find that photo. Please choose it again.",
+        return ChatSendRefused(
+          voice
+              ? "We couldn't find that voice note. Please record it again."
+              : "We couldn't find that photo. Please choose it again.",
         );
       }
       final progress = _progress.putIfAbsent(
         item.clientId,
         () => ValueNotifier<double?>(null),
       )..value = 0;
-      final uploaded = await _repository.uploadPhoto(
-        item.chatId,
-        file: file,
-        width: extra['width'] as int?,
-        height: extra['height'] as int?,
-        onProgress: (p) {
-          if (!_disposed) progress.value = p;
-        },
-      );
+      void onProgress(double p) {
+        if (!_disposed) progress.value = p;
+      }
+
+      final uploaded = voice
+          ? await _repository.uploadVoice(
+              item.chatId,
+              file: file,
+              durationMs: (extra['durationMs'] as num?)?.toInt() ?? 0,
+              waveform: chatWaveform(extra['waveform']),
+              onProgress: onProgress,
+            )
+          : await _repository.uploadPhoto(
+              item.chatId,
+              file: file,
+              width: extra['width'] as int?,
+              height: extra['height'] as int?,
+              onProgress: onProgress,
+            );
       if (!_disposed) progress.value = null;
       switch (uploaded) {
         case ChatUploadRefused(:final message):
@@ -235,18 +259,18 @@ class ChatSync implements ChatSource {
     return _repository.send(
       item.chatId,
       clientId: item.clientId,
-      kind: 'photo',
-      text: item.body,
+      kind: item.kind,
+      text: voice ? null : item.body,
       mediaToken: token,
     );
   }
 
-  /// The server saved a message this phone wrote: a photo's waiting file
-  /// becomes the saved message's cached copy, then it is kept like a live
-  /// one.
+  /// The server saved a message this phone wrote: a photo's or voice note's
+  /// waiting file becomes the saved message's cached copy, then it is kept
+  /// like a live one.
   Future<void> _savedFromOutbox(String clientId, ChatMessage message) async {
     final id = message.id;
-    if (message.kind == 'photo' && id != null) {
+    if ((message.kind == 'photo' || message.kind == 'voice') && id != null) {
       await _media?.adopt(
         clientId: clientId,
         messageId: id,
@@ -804,10 +828,37 @@ class ChatSync implements ChatSource {
   }
 
   @override
+  Future<void> sendVoice(
+    String chatId, {
+    required String path,
+    required int durationMs,
+    List<double> waveform = const [],
+  }) async {
+    final clientId = const Uuid().v4();
+    final kept =
+        await _media?.keepOutboxFile(clientId, path, 'm4a', move: true) ?? path;
+    await _db.enqueue(
+      clientId: clientId,
+      chatId: chatId,
+      ownerId: viewerId,
+      kind: 'voice',
+      body: '',
+      extra: jsonEncode({
+        'path': kept,
+        'durationMs': durationMs,
+        'waveform': waveform,
+      }),
+      writtenAt: DateTime.now().toUtc(),
+    );
+    _outbox.kick();
+  }
+
+  @override
   Future<void> retry(String clientId) async {
-    // A refused photo uploads again: its token may be what was refused.
+    // A refused photo or voice note uploads again: its token may be what was
+    // refused.
     final row = await _db.outboxRow(clientId);
-    if (row != null && row.kind == 'photo') {
+    if (row != null && (row.kind == 'photo' || row.kind == 'voice')) {
       final extra = _extra(row.extra)
         ..remove('mediaToken')
         ..remove('tokenAt');
@@ -874,8 +925,7 @@ List<ChatMessage> mergeMessages(
   };
   final queued = [...waiting]..sort((a, b) => a.seq.compareTo(b.seq));
   return [
-    for (final m in sorted)
-      _savedMessage(m),
+    for (final m in sorted) _savedMessage(m),
     for (final o in queued)
       if (!savedClientIds.contains(o.clientId))
         ChatMessage(
@@ -884,7 +934,11 @@ List<ChatMessage> mergeMessages(
           senderId: o.ownerId,
           kind: o.kind,
           text: o.body,
-          media: o.kind == 'photo' ? _waitingPhoto(o.extra) : null,
+          media: switch (o.kind) {
+            'photo' => _waitingPhoto(o.extra),
+            'voice' => _waitingVoice(o.extra),
+            _ => null,
+          },
           location: o.kind == 'location'
               ? ChatLocation.fromJson(ChatSync._extra(o.extra))
               : null,
@@ -1014,6 +1068,19 @@ ChatMessage _savedMessage(MessageRow m) {
     media: ChatMedia.fromJson(extra['media']),
     location: ChatLocation.fromJson(extra['location']),
     createdAt: m.createdAt.toLocal(),
+  );
+}
+
+/// A waiting voice note, played from its file on this phone.
+ChatMedia? _waitingVoice(String? extraJson) {
+  final extra = ChatSync._extra(extraJson);
+  final path = extra['path'] as String?;
+  if (path == null) return null;
+  return ChatMedia(
+    localPath: path,
+    format: 'm4a',
+    durationMs: (extra['durationMs'] as num?)?.toInt(),
+    waveform: chatWaveform(extra['waveform']),
   );
 }
 

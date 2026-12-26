@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:drup/features/chat/ui/chat_format.dart';
 import 'package:drup/features/chat/ui/widgets/chat_media_views.dart';
+import 'package:drup/features/chat/ui/widgets/chat_voice_note.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
@@ -13,7 +14,8 @@ import 'package:flutter/material.dart';
 /// One message (drupapp spec 0012): your own on the right with a clock while
 /// it waits and one tick once saved (AC-9, AC-20), others on the left, and a
 /// refused one in red with "Not sent. Tap to retry." (AC-11). A photo or a
-/// location pin sits above any caption (AC-14, AC-17).
+/// location pin sits above any caption (AC-14, AC-17); a voice note plays in
+/// place (AC-15).
 class ChatBubble extends StatelessWidget {
   const ChatBubble({
     super.key,
@@ -27,10 +29,11 @@ class ChatBubble extends StatelessWidget {
     this.showMap = true,
   });
 
-  /// Finds or downloads a photo's file on this phone (AC-19).
+  /// Finds or downloads a photo's or voice note's file on this phone
+  /// (AC-19).
   final Future<File?> Function(ChatMessage message)? loadMedia;
 
-  /// A waiting photo's upload progress (AC-14).
+  /// A waiting photo's or voice note's upload progress (AC-14).
   final ValueListenable<double?>? uploadProgress;
 
   /// False shows a location pin's card instead of a map (tests).
@@ -63,6 +66,17 @@ class ChatBubble extends StatelessWidget {
     final location = message.location;
     final Widget? media = message.kind == 'photo' && load != null
         ? ChatPhoto(message: message, load: load, progress: uploadProgress)
+        : message.kind == 'voice' && load != null
+        ? Padding(
+            padding: const EdgeInsets.fromLTRB(2, 2, 4, 0),
+            child: ChatVoiceNote(
+              message: message,
+              load: load,
+              color: foreground,
+              playedColor: mine ? colors.onAccent : colors.accent,
+              progress: uploadProgress,
+            ),
+          )
         : message.kind == 'location' && location != null
         ? ChatLocationPin(location: location, showMap: showMap)
         : null;

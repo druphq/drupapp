@@ -1,8 +1,12 @@
+import 'dart:async';
 import 'package:drup/features/app_config/app_config_repository.dart';
 import 'package:drup/features/calls/model/call.dart';
+import 'package:drup/features/calls/service/microphone_permission.dart';
 import 'package:drup/features/calls/ui/widgets/call_button.dart';
 import 'package:drup/features/chat/model/chat.dart';
 import 'package:drup/features/chat/provider/chat_view_notifier.dart';
+import 'package:drup/features/chat/service/voice_player.dart';
+import 'package:drup/features/chat/service/voice_recorder.dart';
 import 'dart:io';
 
 import 'package:drup/features/chat/ui/chat_attach.dart';
@@ -14,6 +18,7 @@ import 'package:drup/utils/extension.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 /// One chat (drupapp spec 0012): the other person at the top, messages in
 /// server order with date separators, and the composer, or the closed bar
@@ -33,16 +38,41 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// Messages already on screen when it opened; only later ones animate in.
   Set<String>? _initialKeys;
 
+  /// Records voice notes while this chat is open (AC-15).
+  late final VoiceNoteRecorder _voice;
+  late final VoicePlayer _player;
+
   @override
   void initState() {
     super.initState();
+    _voice = VoiceNoteRecorder(recorder: ref.read(voiceRecorderProvider));
+    _player = ref.read(voicePlayerProvider);
     _scroll.addListener(_maybeLoadOlder);
   }
 
   @override
   void dispose() {
+    // Leaving the chat throws away a recording and stops a playing note.
+    _voice.dispose();
+    unawaited(_player.pause());
     _scroll.dispose();
     super.dispose();
+  }
+
+  /// The voice note explainer (AC-42); the person holds the mic again once
+  /// it is allowed.
+  Future<void> _askMicrophone() async {
+    await ensureMicrophoneFor(
+      context,
+      line: 'Drup needs your microphone to record voice notes.',
+      blocked:
+          "Drup can't use your microphone. Turn it on in Settings to record voice notes.",
+    );
+  }
+
+  void _recording(bool on) {
+    if (on) unawaited(_player.pause());
+    ref.read(chatViewProvider(widget.chatId).notifier).recording(on);
   }
 
   /// The list is reversed, so its top is the far end of the scroll.
@@ -199,6 +229,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onSend: notifier.sendText,
               onChanged: notifier.composing,
               onAttach: _attach,
+              voice: _voice,
+              microphoneReady: () async =>
+                  (await Permission.microphone.status).isGranted,
+              askMicrophone: _askMicrophone,
+              onRecording: _recording,
+              onVoiceNote: (note) => notifier.sendVoice(
+                path: note.path,
+                durationMs: note.durationMs,
+                waveform: note.waveform,
+              ),
             )
           else
             ChatClosedBar(text: chatClosedText(chat.expiresAt, DateTime.now())),
