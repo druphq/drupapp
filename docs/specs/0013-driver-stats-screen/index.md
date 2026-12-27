@@ -1,7 +1,7 @@
 # 0013. Driver stats screen
 
 **Date**: 2026-12-27
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
