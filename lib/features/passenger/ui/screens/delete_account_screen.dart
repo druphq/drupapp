@@ -363,8 +363,10 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                 : 'Other'
           : _selectedReason;
 
-      // Call API to delete account
-      final isDriver = ref.read(isDriverMode);
+      // Both modes delete through the same endpoint. Going through the mode
+      // the app is in also stops that mode's background work (a driver's
+      // location tracking) and clears its saved state.
+      final isDriver = ref.read(isInDriverModeProvider);
       bool success;
       String? error;
 

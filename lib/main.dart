@@ -169,10 +169,12 @@ class _DrupAppState extends ConsumerState<DrupApp> {
     );
 
     // Firebase can replace the push token at any time. Send the new one, or
-    // pushes stop reaching this phone until the next sign in.
+    // pushes stop reaching this phone until the next sign in. The server takes
+    // it only on the endpoint for the mode the app is in, so follow that mode,
+    // not whether the account can drive.
     _tokenRefresh = FirebaseMessaging.instance.onTokenRefresh.listen((token) {
       final deviceType = Platform.isIOS ? 'ios' : 'android';
-      if (ref.read(isDriverMode)) {
+      if (ref.read(isInDriverModeProvider)) {
         ref
             .read(driverNotifierProvider.notifier)
             .updateDeviceToken(token, deviceType: deviceType);

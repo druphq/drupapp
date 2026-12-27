@@ -267,16 +267,8 @@ class ProfileUpdateException implements Exception {
   String toString() => message;
 }
 
-final isDriverMode = Provider<bool>((ref) {
-  final authState = ref.watch(authNotifierProvider);
-  return authState.maybeWhen(
-    data: (user) => user?.isDriver ?? false,
-    orElse: () => false,
-  );
-});
-
 /// The app is in driver mode now: the stored `activeRole`, which flips when
-/// the person switches modes. Not [isDriverMode], which is true for anyone
+/// the person switches modes. Not `User.isDriver`, which is true for anyone
 /// whose account can drive, even while they ride as a passenger.
 final isInDriverModeProvider = Provider<bool>((ref) {
   final authState = ref.watch(authNotifierProvider);

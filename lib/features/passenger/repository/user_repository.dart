@@ -6,6 +6,7 @@ import '../model/user.dart';
 import '../../../data/api/api_routes.dart';
 import '../../../data/api/api_service.dart';
 import '../../auth/repository/auth_repository.dart';
+import '../../../network/api_exceptions.dart' show plainErrorMessage;
 
 /// Repository for user-related operations
 /// Uses AuthRepository for user data management and caching
@@ -591,7 +592,7 @@ class UserRepository {
       );
     } catch (e) {
       debugPrint('Error deleting account: $e');
-      return ApiResponse.failure(message: e.toString());
+      return ApiResponse.failure(message: plainErrorMessage(e));
     }
   }
 
