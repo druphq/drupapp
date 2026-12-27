@@ -5,6 +5,8 @@ import 'package:drup/data/api/api_service.dart';
 import 'package:drup/features/driver_stats/model/driver_stats.dart';
 import 'package:drup/features/driver_stats/repository/driver_stats_repository.dart';
 import 'package:drup/features/driver_stats/ui/driver_stats_screen.dart';
+import 'package:drup/features/driver_stats/ui/widgets/earnings_chart.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -34,15 +36,44 @@ class _FakeRepo extends DriverStatsRepository {
   }
 }
 
-DriverStats _stats(StatsPeriod period, {int earned = 12500, int trips = 4}) =>
-    DriverStats(period: period, earningsTotal: earned, tripsTotal: trips);
+DriverStats _stats(
+  StatsPeriod period, {
+  int earned = 12500,
+  int trips = 4,
+  int payout = 3000,
+}) => DriverStats(
+  period: period,
+  earningsTotal: earned,
+  tripsTotal: trips,
+  pendingPayout: payout,
+  bars: period == StatsPeriod.today ? const [] : _week,
+);
 
-Future<_FakeRepo> _open(WidgetTester tester, [_FakeRepo? repo]) async {
+// Monday 28 Dec 2026 in Lagos is 27 Dec 23:00 UTC.
+final _week = [
+  for (var i = 0; i < 7; i++)
+    EarningsBar(
+      start: DateTime.utc(2026, 12, 27, 23).add(Duration(days: i)),
+      label: const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i],
+      amount: i == 1 ? 2000 : 0,
+    ),
+];
+
+Future<_FakeRepo> _open(
+  WidgetTester tester, [
+  _FakeRepo? repo,
+  bool lessMotion = false,
+]) async {
   final fake = repo ?? _FakeRepo();
   await tester.pumpWidget(
     ProviderScope(
       overrides: [driverStatsRepositoryProvider.overrideWithValue(fake)],
-      child: const MaterialApp(home: DriverStatsScreen()),
+      child: MaterialApp(
+        home: MediaQuery(
+          data: MediaQueryData(disableAnimations: lessMotion),
+          child: const DriverStatsScreen(),
+        ),
+      ),
     ),
   );
   await tester.pump();
@@ -149,5 +180,58 @@ void main() {
 
     final tab = tester.getSize(find.widgetWithText(Tab, 'Today'));
     expect(tab.height, greaterThanOrEqualTo(48));
+  });
+
+  testWidgets('every tab shows money waiting for the bank (AC-7)', (
+    tester,
+  ) async {
+    final repo = _FakeRepo()
+      ..answers[StatsPeriod.today] = [
+        _stats(StatsPeriod.today, trips: 0, earned: 0, payout: 7300),
+      ];
+    await _open(tester, repo);
+
+    expect(find.text('Waiting to be paid to your bank'), findsOneWidget);
+    expect(find.text('₦7,300'), findsOneWidget);
+  });
+
+  testWidgets('today has no chart; the week has a bar per day (AC-6)', (
+    tester,
+  ) async {
+    await _open(tester);
+    expect(find.byType(EarningsChart), findsNothing);
+
+    await tester.tap(find.text('This week'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Earnings by day'), findsOneWidget);
+    final chart = tester.widget<BarChart>(find.byType(BarChart));
+    expect(chart.data.barGroups, hasLength(7));
+    expect(chart.data.barGroups[1].barRods.single.toY, 2000);
+    expect(find.text('Mon'), findsOneWidget);
+    expect(find.text('Sun'), findsOneWidget);
+  });
+
+  testWidgets('reduced motion stops the bars growing (AC-18)', (tester) async {
+    await _open(tester, null, true);
+    await tester.tap(find.text('This week'));
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<BarChart>(find.byType(BarChart)).duration,
+      Duration.zero,
+    );
+  });
+
+  test('a bar shows its own Lagos date (AC-6)', () {
+    final tuesday = _week[1];
+    expect(EarningsChart.barDate(StatsPeriod.week, tuesday), 'Tue 29 Dec');
+    expect(EarningsChart.barDate(StatsPeriod.month, tuesday), '29 Dec');
+    final december = EarningsBar(
+      start: DateTime.utc(2026, 11, 30, 23),
+      label: 'Dec',
+      amount: 0,
+    );
+    expect(EarningsChart.barDate(StatsPeriod.all, december), 'Dec 2026');
   });
 }

@@ -15,12 +15,35 @@ enum StatsPeriod {
   final String label;
 }
 
+/// One bar of the earnings chart: a Lagos day, or a month on All time (AC-6).
+class EarningsBar {
+  const EarningsBar({
+    required this.start,
+    required this.label,
+    required this.amount,
+  });
+
+  /// When the bar's day or month starts (Lagos midnight, as a UTC instant).
+  final DateTime start;
+
+  /// The axis label the server chose: `Mon`, `15` or `Jan`.
+  final String label;
+
+  /// Whole Naira earned in the bar.
+  final int amount;
+
+  /// The bar's own date in Lagos (UTC+1 all year), for the tooltip.
+  DateTime get lagosDate => start.toUtc().add(const Duration(hours: 1));
+}
+
 /// One period of a driver's stats, as `GET /drivers/stats` returns it.
 class DriverStats {
   const DriverStats({
     required this.period,
     required this.earningsTotal,
     required this.tripsTotal,
+    this.bars = const [],
+    this.pendingPayout = 0,
   });
 
   final StatsPeriod period;
@@ -31,16 +54,34 @@ class DriverStats {
   /// Trips finished in the period; a shared ride counts once (AC-8).
   final int tripsTotal;
 
+  /// Empty for Today, which has no chart.
+  final List<EarningsBar> bars;
+
+  /// Whole Naira not yet paid to the driver's bank, whatever the period (AC-7).
+  final int pendingPayout;
+
   bool get hasTrips => tripsTotal > 0;
 
   factory DriverStats.fromJson(Map<String, dynamic> json, StatsPeriod period) {
     int whole(Object? value) => value is num ? value.round() : 0;
     final earnings = json['earnings'];
     final trips = json['trips'];
+    final rawBars = earnings is Map ? earnings['bars'] : null;
     return DriverStats(
       period: period,
       earningsTotal: whole(earnings is Map ? earnings['total'] : null),
       tripsTotal: whole(trips is Map ? trips['total'] : null),
+      pendingPayout: whole(json['pendingPayout']),
+      bars: [
+        if (rawBars is List)
+          for (final bar in rawBars)
+            if (bar is Map && DateTime.tryParse('${bar['start']}') != null)
+              EarningsBar(
+                start: DateTime.parse('${bar['start']}'),
+                label: '${bar['label'] ?? ''}',
+                amount: whole(bar['amount']),
+              ),
+      ],
     );
   }
 }

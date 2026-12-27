@@ -2,6 +2,7 @@ import 'package:drup/core/widgets/custom_button.dart';
 import 'package:drup/core/widgets/custom_shimmer_widget.dart';
 import 'package:drup/features/driver_stats/model/driver_stats.dart';
 import 'package:drup/features/driver_stats/provider/driver_stats_notifier.dart';
+import 'package:drup/features/driver_stats/ui/widgets/earnings_chart.dart';
 import 'package:drup/resources/app_dimen.dart';
 import 'package:drup/theme/app_style.dart';
 import 'package:drup/utils/extension.dart';
@@ -121,6 +122,17 @@ class _PeriodView extends ConsumerWidget {
           ],
           _EarningsCard(stats: stats),
           const Gap(12),
+          _PayoutCard(amount: stats.pendingPayout),
+          const Gap(12),
+          if (stats.bars.isNotEmpty) ...[
+            _Section(
+              title: stats.period == StatsPeriod.all
+                  ? 'Earnings by month'
+                  : 'Earnings by day',
+              child: EarningsChart(period: stats.period, bars: stats.bars),
+            ),
+            const Gap(12),
+          ],
           if (stats.hasTrips)
             _TripsCard(stats: stats)
           else
@@ -240,6 +252,63 @@ class _Section extends StatelessWidget {
   }
 }
 
+/// Money not yet paid to the driver's bank, on every tab (AC-7).
+class _PayoutCard extends StatelessWidget {
+  const _PayoutCard({required this.amount});
+
+  final int amount;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      container: true,
+      label: 'Waiting to be paid to your bank: ${formatThousand(amount)} naira',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        decoration: BoxDecoration(
+          color: colors.surface,
+          borderRadius: BorderRadius.circular(Corners.c20),
+          border: Border.all(color: colors.divider),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: colors.accentSoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.account_balance_outlined,
+                color: colors.accent,
+                size: 20,
+              ),
+            ),
+            const Gap(12),
+            Expanded(
+              child: Text(
+                'Waiting to be paid to your bank',
+                style: TextStyles.t2.copyWith(color: colors.textSecondary),
+              ),
+            ),
+            const Gap(8),
+            Text(
+              '₦${formatThousand(amount)}',
+              style: TextStyles.t2.copyWith(
+                fontWeight: FontWeight.w700,
+                color: colors.textPrimary,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _TripsCard extends StatelessWidget {
   const _TripsCard({required this.stats});
 
@@ -321,7 +390,13 @@ class _Skeleton extends StatelessWidget {
           child: ListView(
             physics: const NeverScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
-            children: [block(140), const Gap(12), block(96)],
+            children: [
+              block(140),
+              const Gap(12),
+              block(68),
+              const Gap(12),
+              block(220),
+            ],
           ),
         ),
       ),

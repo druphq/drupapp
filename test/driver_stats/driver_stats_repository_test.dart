@@ -38,14 +38,29 @@ void main() {
       'success': true,
       'data': {
         'period': 'week',
-        'earnings': {'total': 40000},
+        'earnings': {
+          'total': 40000,
+          'bars': [
+            {'start': '2026-12-27T23:00:00.000Z', 'label': 'Mon', 'amount': 0},
+            {
+              'start': '2026-12-28T23:00:00.000Z',
+              'label': 'Tue',
+              'amount': 2000,
+            },
+          ],
+        },
         'trips': {'total': 9},
+        'pendingPayout': 7300,
       },
     }).fetch(StatsPeriod.week);
 
     expect(stats.period, StatsPeriod.week);
     expect(stats.earningsTotal, 40000);
     expect(stats.tripsTotal, 9);
+    expect(stats.pendingPayout, 7300);
+    expect(stats.bars.map((b) => b.label), ['Mon', 'Tue']);
+    expect(stats.bars[1].amount, 2000);
+    expect(stats.bars[1].lagosDate.day, 29);
   });
 
   test('an older server without the endpoint says stats are not available yet '
