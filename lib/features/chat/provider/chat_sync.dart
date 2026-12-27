@@ -1279,10 +1279,12 @@ final chatSourceProvider = Provider<ChatSource?>(
   (ref) => ref.watch(chatSyncProvider),
 );
 
-/// When unread counts and Chat buttons should read again ([ChatSync.changes]);
-/// nothing while signed out. Overridden in widget tests.
-final chatChangesProvider = Provider<Stream<void>>(
-  (ref) => ref.watch(chatSyncProvider)?.changes ?? const Stream.empty(),
+/// When unread counts and Chat buttons should read again ([ChatSync.changes]).
+/// Null while signed out, so they read nothing then: signing out rebuilds
+/// them, and a read with no session only gets a 401. Overridden in widget
+/// tests.
+final chatChangesProvider = Provider<Stream<void>?>(
+  (ref) => ref.watch(chatSyncProvider)?.changes,
 );
 
 /// Signing out wipes every chat, message, notification line, waiting reply

@@ -56,15 +56,17 @@ class ChatListState extends Equatable {
 class ChatListNotifier extends StateNotifier<ChatListState> {
   ChatListNotifier({
     required ChatRepository repository,
-    required Stream<void> changes,
+    required Stream<void>? changes,
   }) : _repository = repository,
        super(const ChatListState()) {
+    // No feed means signed out: read nothing, or the server answers 401.
+    if (changes == null) return;
     _changes = changes.listen((_) => _soon());
     refresh();
   }
 
   final ChatRepository _repository;
-  late final StreamSubscription<void> _changes;
+  StreamSubscription<void>? _changes;
   Timer? _timer;
 
   /// Only the newest load lands.
@@ -99,6 +101,7 @@ class ChatListNotifier extends StateNotifier<ChatListState> {
   /// Load the first page again (pull to refresh, Try again). The rows on
   /// screen stay while it loads; a failure keeps them.
   Future<void> refresh() async {
+    if (_changes == null) return;
     final load = ++_loads;
     state = state.copyWith(loading: state.chats.isEmpty, failed: false);
     final page = await _repository.list();
@@ -141,7 +144,7 @@ class ChatListNotifier extends StateNotifier<ChatListState> {
   @override
   void dispose() {
     _timer?.cancel();
-    _changes.cancel();
+    _changes?.cancel();
     super.dispose();
   }
 }
@@ -160,15 +163,17 @@ final chatListProvider =
 class ChatUnreadTotalNotifier extends StateNotifier<int> {
   ChatUnreadTotalNotifier({
     required ChatRepository repository,
-    required Stream<void> changes,
+    required Stream<void>? changes,
   }) : _repository = repository,
        super(0) {
+    // No feed means signed out: read nothing, or the server answers 401.
+    if (changes == null) return;
     _changes = changes.listen((_) => _soon());
     refresh();
   }
 
   final ChatRepository _repository;
-  late final StreamSubscription<void> _changes;
+  StreamSubscription<void>? _changes;
   Timer? _timer;
   int _reads = 0;
 
@@ -178,6 +183,7 @@ class ChatUnreadTotalNotifier extends StateNotifier<int> {
   }
 
   Future<void> refresh() async {
+    if (_changes == null) return;
     final read = ++_reads;
     final total = await _repository.unreadTotal();
     if (mounted && read == _reads && total != null) state = total;
@@ -186,7 +192,7 @@ class ChatUnreadTotalNotifier extends StateNotifier<int> {
   @override
   void dispose() {
     _timer?.cancel();
-    _changes.cancel();
+    _changes?.cancel();
     super.dispose();
   }
 }
@@ -204,17 +210,19 @@ final chatUnreadTotalProvider =
 class RideChatsNotifier extends StateNotifier<List<ChatInfo>?> {
   RideChatsNotifier({
     required ChatRepository repository,
-    required Stream<void> changes,
+    required Stream<void>? changes,
     required this.rideId,
   }) : _repository = repository,
        super(null) {
+    // No feed means signed out: read nothing, or the server answers 401.
+    if (changes == null) return;
     _changes = changes.listen((_) => _soon());
     refresh();
   }
 
   final ChatRepository _repository;
   final String rideId;
-  late final StreamSubscription<void> _changes;
+  StreamSubscription<void>? _changes;
   Timer? _timer;
   int _reads = 0;
 
@@ -224,7 +232,7 @@ class RideChatsNotifier extends StateNotifier<List<ChatInfo>?> {
   }
 
   Future<void> refresh() async {
-    if (rideId.isEmpty) return;
+    if (rideId.isEmpty || _changes == null) return;
     final read = ++_reads;
     final chats = await _repository.forRides([rideId]);
     if (!mounted || read != _reads || chats == null) return;
@@ -237,7 +245,7 @@ class RideChatsNotifier extends StateNotifier<List<ChatInfo>?> {
   @override
   void dispose() {
     _timer?.cancel();
-    _changes.cancel();
+    _changes?.cancel();
     super.dispose();
   }
 }
