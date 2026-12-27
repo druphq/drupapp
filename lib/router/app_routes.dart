@@ -12,6 +12,7 @@ import 'package:drup/features/drivers/ui/screens/documents_screen.dart';
 import 'package:drup/features/drivers/ui/screens/identity_form_screen.dart';
 import 'package:drup/features/drivers/ui/screens/bank_detail_screen.dart';
 import 'package:drup/features/drivers/ui/screens/driver_ride_history_screen.dart';
+import 'package:drup/features/driver_stats/ui/driver_stats_screen.dart';
 import 'package:drup/features/drivers/ui/screens/driver_ride_detail_screen.dart';
 import 'package:drup/features/drivers/ui/screens/ride_request_screen.dart'
     as driver_requests;
@@ -101,6 +102,7 @@ class AppRoutes {
   static const String bankDetailRoute = '/bank-detail';
   static const String paymentReceiptRoute = '/payment-receipt';
   static const String driverRideHistoryRoute = '/driver-ride-history';
+  static const String driverStatsRoute = '/driver-stats';
   static const String driverRideDetailRoute = '/driver-ride-detail';
   static const String driverRideRequestsRoute = '/driver-ride-requests';
   static const String rideRequestDetailRoute = '/ride-request-detail';
@@ -565,6 +567,15 @@ class AppScreens {
     pageBuilder: (context, state) => slideRightTransitionPage(
       key: state.pageKey,
       child: const DriverRideHistoryScreen(),
+    ),
+  );
+
+  static final driverStatsRoute = GoRoute(
+    parentNavigatorKey: rootNavigator,
+    path: AppRoutes.driverStatsRoute,
+    pageBuilder: (context, state) => slideRightTransitionPage(
+      key: state.pageKey,
+      child: const DriverStatsScreen(),
     ),
   );
 

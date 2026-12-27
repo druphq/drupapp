@@ -167,6 +167,8 @@ class ApiRoutes {
 
   // ============== DRIVER EARNINGS ==============
   static const String driverEarnings = '/drivers/earnings';
+  // My Stats (drupapp spec 0013).
+  static const String driverStats = '/drivers/stats';
 
   // ============== DRIVER BANK ACCOUNT ==============
   static const String driverBankAccount = '/drivers/bank-account';

@@ -281,6 +281,19 @@ class DriverAppDrawer extends ConsumerWidget {
                                           );
                                         },
                                       ),
+                                      // Earnings, trips, rates and reviews
+                                      // (drupapp spec 0013, AC-2).
+                                      _buildDrawerItem(
+                                        context,
+                                        iconData: Icons.bar_chart_rounded,
+                                        title: 'My Stats',
+                                        onTap: () {
+                                          Navigator.pop(context);
+                                          context.push(
+                                            AppRoutes.driverStatsRoute,
+                                          );
+                                        },
+                                      ),
                                       _buildDrawerItem(
                                         context,
                                         icon: AppAssets.messageIcon,
@@ -386,7 +399,8 @@ class DriverAppDrawer extends ConsumerWidget {
   }
 
   Widget _buildDrawerItem(BuildContext context, {
-    required String icon,
+    String? icon,
+    IconData? iconData,
     required String title,
     required VoidCallback onTap,
     bool enabled = true,
@@ -399,7 +413,9 @@ class DriverAppDrawer extends ConsumerWidget {
     final textColor = effectiveColor;
 
     return ListTile(
-      leading: ImageIcon(AssetImage(icon), color: effectiveColor, size: 18),
+      leading: iconData != null
+          ? Icon(iconData, color: effectiveColor, size: 20)
+          : ImageIcon(AssetImage(icon!), color: effectiveColor, size: 18),
       contentPadding: EdgeInsets.zero,
       title: Text(
         title,
