@@ -139,6 +139,8 @@ class _PeriodView extends ConsumerWidget {
           else
             const _NoTripsCard(),
           const Gap(12),
+          _OffersCard(stats: stats),
+          const Gap(12),
           _RatingCard(stats: stats),
         ],
       ),
@@ -376,6 +378,98 @@ class _TripsCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// How often the driver took the ride offers they got (AC-10).
+class _OffersCard extends StatelessWidget {
+  const _OffersCard({required this.stats});
+
+  final DriverStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    if (!stats.hasOffers) {
+      return _Section(
+        title: 'Ride offers',
+        child: Text(
+          'No ride offers in this period',
+          style: TextStyles.t2.copyWith(color: colors.textSecondary),
+        ),
+      );
+    }
+    return _Section(
+      title: 'Ride offers',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${stats.acceptanceRate ?? 0}% accepted',
+            style: TextStyles.t1.copyWith(
+              fontWeight: FontWeight.w600,
+              color: colors.textPrimary,
+            ),
+          ),
+          const Gap(16),
+          Row(
+            children: [
+              Expanded(
+                child: _Count(value: stats.offersAccepted, label: 'accepted'),
+              ),
+              const Gap(8),
+              Expanded(
+                child: _Count(value: stats.offersDeclined, label: 'declined'),
+              ),
+              const Gap(8),
+              Expanded(
+                child: _Count(value: stats.offersMissed, label: 'missed'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A count tile: a number and what it counts.
+class _Count extends StatelessWidget {
+  const _Count({required this.value, required this.label});
+
+  final int value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      container: true,
+      label: '$value $label',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
+        decoration: BoxDecoration(
+          color: colors.surfaceMuted,
+          borderRadius: BorderRadius.circular(Corners.c10),
+        ),
+        child: Column(
+          children: [
+            Text(
+              '$value',
+              style: TextStyles.t1.copyWith(
+                fontWeight: FontWeight.w600,
+                color: colors.textPrimary,
+              ),
+            ),
+            Text(
+              label,
+              style: TextStyles.t3.copyWith(color: colors.textSecondary),
+            ),
+          ],
+        ),
       ),
     );
   }

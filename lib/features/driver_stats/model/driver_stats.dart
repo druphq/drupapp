@@ -61,6 +61,10 @@ class DriverStats {
     this.ratingAverage = 0,
     this.ratingCount = 0,
     this.reviews = const [],
+    this.offersAccepted = 0,
+    this.offersDeclined = 0,
+    this.offersMissed = 0,
+    this.acceptanceRate,
   });
 
   final StatsPeriod period;
@@ -94,7 +98,17 @@ class DriverStats {
   /// The newest reviews, at most 5 (AC-14).
   final List<DriverReview> reviews;
 
+  /// Ride offers in the period (AC-10): answered yes, answered no, or left to run out.
+  final int offersAccepted;
+  final int offersDeclined;
+  final int offersMissed;
+
+  /// Whole percent accepted, null when there were no counted offers.
+  final int? acceptanceRate;
+
   bool get hasTrips => tripsTotal > 0;
+
+  bool get hasOffers => offersAccepted + offersDeclined + offersMissed > 0;
 
   factory DriverStats.fromJson(Map<String, dynamic> json, StatsPeriod period) {
     int whole(Object? value) => value is num ? value.round() : 0;
@@ -103,6 +117,7 @@ class DriverStats {
     final rawBars = earnings is Map ? earnings['bars'] : null;
     final rating = json['rating'];
     final rawReviews = json['reviews'];
+    final acceptance = json['acceptance'];
     return DriverStats(
       period: period,
       earningsTotal: whole(earnings is Map ? earnings['total'] : null),
@@ -116,6 +131,12 @@ class DriverStats {
           ? (rating['average'] as num).toDouble()
           : 0,
       ratingCount: whole(rating is Map ? rating['count'] : null),
+      offersAccepted: whole(acceptance is Map ? acceptance['accepted'] : null),
+      offersDeclined: whole(acceptance is Map ? acceptance['declined'] : null),
+      offersMissed: whole(acceptance is Map ? acceptance['missed'] : null),
+      acceptanceRate: acceptance is Map && acceptance['rate'] is num
+          ? (acceptance['rate'] as num).round().clamp(0, 100)
+          : null,
       reviews: [
         if (rawReviews is List)
           for (final review in rawReviews)

@@ -42,6 +42,7 @@ DriverStats _stats(
   int trips = 4,
   int payout = 3000,
   int ratings = 3,
+  bool offers = true,
 }) => DriverStats(
   period: period,
   earningsTotal: earned,
@@ -64,6 +65,10 @@ DriverStats _stats(
           DriverReview(rating: 4, ratedAt: DateTime(2026, 12, 20, 10)),
         ],
   bars: period == StatsPeriod.today ? const [] : _week,
+  offersAccepted: offers ? 6 : 0,
+  offersDeclined: offers ? 1 : 0,
+  offersMissed: offers ? 1 : 0,
+  acceptanceRate: offers ? 75 : null,
 );
 
 // Monday 28 Dec 2026 in Lagos is 27 Dec 23:00 UTC.
@@ -298,5 +303,32 @@ void main() {
 
     expect(find.text('No ratings yet'), findsOneWidget);
     expect(find.text('Latest reviews'), findsNothing);
+  });
+
+  testWidgets('ride offers show the rate and the three counts (AC-10)', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final semantics = tester.ensureSemantics();
+    await _open(tester);
+
+    expect(find.text('Ride offers'), findsOneWidget);
+    expect(find.text('75% accepted'), findsOneWidget);
+    expect(find.bySemanticsLabel('6 accepted'), findsOneWidget);
+    expect(find.bySemanticsLabel('1 declined'), findsOneWidget);
+    expect(find.bySemanticsLabel('1 missed'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('no ride offers says so (AC-10)', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2000));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _FakeRepo()
+      ..answers[StatsPeriod.today] = [_stats(StatsPeriod.today, offers: false)];
+    await _open(tester, repo);
+
+    expect(find.text('No ride offers in this period'), findsOneWidget);
+    expect(find.textContaining('% accepted'), findsNothing);
   });
 }
