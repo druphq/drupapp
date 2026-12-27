@@ -1,11 +1,11 @@
 # 0013. Driver stats screen
 
 **Date**: 2026-12-27
-**Status**: Proposed
+**Status**: In Progress
 
 ## Summary
 
-Drivers get a My Stats screen in the driver menu that shows, for today, this week, this month or all time: what they earned (with a bar per day), how much is waiting to be paid to their bank, how many trips they did (rides and deliveries apart, with about how far and how long they drove), how often they accepted ride offers and cancelled trips, and their rating with the latest rider reviews. The numbers are worked out by drup-api from the trips themselves each time the screen opens, counted in Lagos time, so nothing new has to be kept in sync and nothing can drift. One small thing is recorded from now on to make the cancellation rate possible: which driver cancelled a ride, and when (missed offers are worked out from what is already saved). The screen ships behind a new admin switch that starts off.
+Drivers get a My Stats screen in the driver menu that shows, for today, this week, this month or all time: what they earned (with a bar per day), how much is waiting to be paid to their bank, how many trips they did (rides and deliveries apart, with about how far and how long they drove), how often they accepted ride offers and cancelled trips, and their rating with the latest rider reviews. The numbers are worked out by drup-api from the trips themselves each time the screen opens, counted in Lagos time, so nothing new has to be kept in sync and nothing can drift. One small thing is recorded from now on to make the cancellation rate possible: which driver cancelled a ride, and when (missed offers are worked out from what is already saved). The screen is always on in driver mode; there is no admin switch for it (decided 2026-12-27).
 
 ## Rationale
 
@@ -16,14 +16,13 @@ Reasoning and options: see [rationale.md](rationale.md).
 **User stories**:
 - As a driver, I want to see what I earned today, this week, this month and in total, so that I know how my work is going without adding up trips myself.
 - As a driver, I want to see my trips, acceptance and cancellation rates and my rating in one place, so that I can tell what to improve before it affects my account.
-- As an operator, I want to switch the screen on only when the live API supports it, so that drivers never see a broken screen.
 
 **Acceptance criteria**:
 
-*Switch and entry*
-- **AC-1**: A new admin switch `driver_stats_enabled` (boolean, default **off**, category `operations`, shown on the drup-admin Config page) controls the feature. The app reads it fresh as `driverStats` from `/config/app` each time the driver menu opens; while it loads, fails or is off, the My Stats item is hidden.
-- **AC-2**: With the switch on, the driver menu shows **My Stats** directly under Ride History; tapping it opens the stats screen. It never appears in rider mode.
-- **AC-3**: With the switch off, `GET /drivers/stats` answers 403 with "Driver stats aren't available right now." and the app shows that in plain words if a screen was already open.
+*Entry*
+- **AC-1**: There is no admin switch for this feature: My Stats is always available in driver mode, and `GET /drivers/stats` never refuses a driver for being switched off.
+- **AC-2**: The driver menu always shows **My Stats** directly under Ride History; tapping it opens the stats screen. It never appears in rider mode.
+- **AC-3**: Against a server without the endpoint (an older drup-api answers 404), the screen shows "Your stats aren't available yet. Please try again later." with Try again, never raw server text.
 
 *Periods*
 - **AC-4**: The screen has four tabs, **Today**, **This week**, **This month**, **All time**, and opens on Today. Boundaries are in Africa/Lagos time, worked out by the server: Today from midnight; This week from Monday 00:00; This month from the 1st at 00:00; All time with no start. Every period ends now.
@@ -56,7 +55,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 
 **Chosen option**: Option 1: Work the stats out from the trips on each request.
 
-drup-api gets one read endpoint, `GET /drivers/stats?period=`, that aggregates the driver's rides and offers in Lagos time; the app gets a My Stats screen behind a new admin switch, drawn with `fl_chart`. The only new stored data is a `driverCancellations` list on rides.
+drup-api gets one read endpoint, `GET /drivers/stats?period=`, that aggregates the driver's rides and offers in Lagos time; the app gets an always available My Stats screen, drawn with `fl_chart`. The only new stored data is a `driverCancellations` list on rides.
 
 **Implementation skills**: `flutter-build-responsive-layout` (`flutter/agent-plugins`, `.claude/skills/flutter-build-responsive-layout/`) · `flutter-add-widget-test` (`flutter/agent-plugins`, `.claude/skills/flutter-add-widget-test/`) · `flutter-implement-json-serialization` (`flutter/agent-plugins`, `.claude/skills/flutter-implement-json-serialization/`)
 
@@ -69,7 +68,6 @@ drup-api gets one read endpoint, `GET /drivers/stats?period=`, that aggregates t
 | **Ride** (existing) | `driver` (FK Driver), `status`, `rideType`, `completedAt`, `startedAt`, `joinedRideId`, `estimatedDistance` (meters), `fare.driverEarnings` (Naira), `userRating { rating, comment, ratedAt }` (the rider's rating of the driver), `scheduledTime`, `matchedAt`, `cancelledAt`, `expiredAt` | **New** `driverCancellations: [{ driver: ObjectId ref Driver (required), at: Date (required), reason: String (optional) }]`, default empty, `_id: false` |
 | **Ride.driversNotified[]** (existing, one per offer) | `driver`, `notifiedAt`, `response` (`accepted` / `declined` / unset) | Read only |
 | **Driver** (existing) | `rating.average`, `rating.count`, `earnings.pendingPayout` | Read only. `stats.completedRides` stays untouched (spec 0005 gates on it) |
-| **SystemConfig** (existing) | key `driver_stats_enabled` | **New** default entry: boolean, `false`, `operations`, label "Driver stats screen", description "Let drivers see their earnings, trips, rates and reviews in My Stats. Off hides the menu item." |
 
 New Ride indexes:
 - `{ driver: 1, status: 1, completedAt: -1 }` (earnings, trips, bars)
@@ -85,8 +83,7 @@ Relationships: Driver 1:N Ride (`Ride.driver`); Ride 1:N offers (`driversNotifie
 
 | Endpoint | Method | Key inputs | Key outputs | Auth | Key errors |
 |---|---|---|---|---|---|
-| `/drivers/stats` | GET | `period`: `today` \| `week` \| `month` \| `all` (required) | `period`, `range { from, to }`, `earnings { total, bars: [{ start, label, amount }] }`, `pendingPayout`, `trips { total, rides, deliveries, distanceMeters, durationSeconds }`, `acceptance { accepted, declined, missed, rate }`, `cancellation { cancelled, rate }`, `rating { average, count }`, `reviews: [{ rating, comment, ratedAt }]` (max 5) | bearer, driver session (`authorize(DRIVER)`), before `requireActiveDriver` | 403 switch off ("Driver stats aren't available right now."), 403 not a driver session, 422 bad `period` |
-| `/config/app` | GET (existing) | none | adds `driverStats: boolean` (fallback `false`) | existing | existing |
+| `/drivers/stats` | GET | `period`: `today` \| `week` \| `month` \| `all` (required) | `period`, `range { from, to }`, `earnings { total, bars: [{ start, label, amount }] }`, `pendingPayout`, `trips { total, rides, deliveries, distanceMeters, durationSeconds }`, `acceptance { accepted, declined, missed, rate }`, `cancellation { cancelled, rate }`, `rating { average, count }`, `reviews: [{ rating, comment, ratedAt }]` (max 5) | bearer, driver session (`authorize(DRIVER)`), before `requireActiveDriver` | 403 not a driver session, 422 bad `period` |
 | `/rides/:id/cancel` by a driver (existing flow, `ride.service.js` driver cancel) | existing | existing | also pushes a `driverCancellations` entry, on both the app ride path and the partner ride path | existing | existing |
 
 `rate` fields are `null` when their denominator is 0; `bars` is empty for `today`; amounts are numbers in Naira, distances in meters, durations in seconds (the app formats them).
@@ -95,7 +92,7 @@ Relationships: Driver 1:N Ride (`Ride.driver`); Ride 1:N offers (`driversNotifie
 
 | Action | Value produced / displayed | Source |
 |---|---|---|
-| Menu | My Stats visible | `driverStats` from `/config/app` ← `driver_stats_enabled` (default false); hidden while loading or on error (AGENTS.md switch rule) |
+| Menu | My Stats visible | always, in driver mode (no switch) |
 | Stats read | Which driver | the session (`getDriverId(req)`), never a parameter |
 | Stats read | Period start | derived: now in Africa/Lagos (fixed offset UTC+1, no daylight saving) floored to day, Monday, or 1st; none for `all` |
 | Stats read | Earnings total | sum of `Ride.fare.driverEarnings` (missing = 0) over completed rides, `driver` = me, `completedAt` in range |
@@ -118,15 +115,14 @@ Relationships: Driver 1:N Ride (`Ride.driver`); Ride 1:N offers (`driversNotifie
 - The endpoint writes nothing. `driverCancellations` is written only by the driver cancel flow.
 - `stats.completedRides`, `stats.cancelledRides` and the free ride limit (spec 0005) behave exactly as before.
 
-**Security model**: Read only, own data, from the session's driver. Reviews return stars, comment and date only (no rider id, name or phone, per the no phone numbers rule). No money moves, so no audit log entry; switching `driver_stats_enabled` is already audited by the admin config flow. No new rate limit beyond the API's existing limiter.
+**Security model**: Read only, own data, from the session's driver. Reviews return stars, comment and date only (no rider id, name or phone, per the no phone numbers rule). No money moves, so no audit log entry. No new rate limit beyond the API's existing limiter.
 
 **App structure** (`lib/features/driver_stats/`):
 - `model/driver_stats.dart` (parsed response), `repository/driver_stats_repository.dart` (dio call), `provider/driver_stats_provider.dart` (`FutureProvider.autoDispose.family` by period, kept alive while the screen is open so tabs show their last numbers), `ui/driver_stats_screen.dart` plus small section widgets.
-- Switch: `driverStats()` in `AppConfigRepository` and a `driverStatsEnabledProvider` (autoDispose, read when the drawer builds).
 - Route: `AppRoutes.driverStatsRoute` in `app_router.dart`; menu item in `driver_app_drawer.dart`.
 - Chart: `fl_chart` (pure Dart, so the feature can ship as a Shorebird patch on 1.0.3+4), colours from `context.colors`, durations from `app_dimen.dart`.
 
-**Configuration required**: none (no new env vars). One new admin config key, `driver_stats_enabled`.
+**Configuration required**: none (no new env vars, no admin config key).
 
 **Critical test scenarios**:
 - Happy path: a driver with completed rides, a shared ride with a joiner, and a delivery this week gets the right total, one trip for the shared ride, a rides and deliveries split, 7 bars with each trip on its Lagos day, verifies **AC-4**, **AC-5**, **AC-6**, **AC-8**
@@ -134,26 +130,26 @@ Relationships: Driver 1:N Ride (`Ride.driver`); Ride 1:N offers (`driversNotifie
 - Missed offers: an unanswered offer whose ride was matched by someone else 10 seconds later is left out; one whose ride stayed open 2 minutes counts as missed; one 5 seconds old is left out, verifies **AC-10**
 - Cancel record: a driver cancel on an app ride and on a partner ride each leave one entry with that driver after the ride is unassigned, and the period rate uses it, verifies **AC-11**, **AC-12**
 - Failure case: missing `driverEarnings` adds ₦0; a read failure keeps old numbers and shows Try again, verifies **AC-5**, **AC-15**
-- Auth/permission: switch off gives 403 with the plain message; a rider session gets 403; another driver's id cannot be passed, verifies **AC-3**, **AC-17**
+- Auth/permission: a rider session gets 403; another driver's id cannot be passed; a 404 from an older server shows the plain message, verifies **AC-3**, **AC-17**
 
 ## Build plan
 
-Tracer bullet: the first slice is a thin thread through server, switch, menu and screen; later slices thicken one section at a time.
+Tracer bullet: the first slice is a thin thread through server, menu and screen; later slices thicken one section at a time.
 
-1. **Slice 1, the thread.** drup-api: `driver_stats_enabled` default entry and the `driverStats` field in `appConfig.controller.js`; `GET /drivers/stats` (period validation, Lagos ranges, switch guard, placed before `requireActiveDriver`) returning `period`, `range`, `earnings.total` and `trips.total`; the `{ driver, status, completedAt }` index; regression tests. App: `driverStats()` switch, My Stats drawer item, route, screen with the four tabs showing earnings total and trip count, with skeleton, error with Try again, and empty state; widget tests. Satisfies **AC-1**, **AC-2**, **AC-3**, **AC-4**, **AC-15**, **AC-16**, **AC-17**
+1. **Slice 1, the thread.** drup-api: `GET /drivers/stats` (period validation, Lagos ranges, placed before `requireActiveDriver`) returning `period`, `range`, `earnings.total` and `trips.total`; the `{ driver, status, completedAt }` index; regression tests. App: My Stats drawer item, route, screen with the four tabs showing earnings total and trip count, with skeleton, error with Try again, and empty state; widget tests. Satisfies **AC-1**, **AC-2**, **AC-3**, **AC-4**, **AC-15**, **AC-16**, **AC-17**
 2. **Slice 2, earnings detail.** Server bars (day, month, 12 months, filled gaps) and `pendingPayout`; app adds `fl_chart`, the bar chart with tap to see a bar, reduced motion, and the payout line. Satisfies **AC-5**, **AC-6**, **AC-7**, **AC-18**
 3. **Slice 3, trips detail.** Shared rides counted once, rides and deliveries split, distance and time; app trips section. Satisfies **AC-8**, **AC-9**
 4. **Slice 4, rating and reviews.** Rating from the driver, newest 5 reviews with the partial index; app section, riders anonymous. Satisfies **AC-13**, **AC-14**
 5. **Slice 5, acceptance.** Offers aggregation with the missed rule and its index; app section with counts and "No ride offers in this period". Satisfies **AC-10**
 6. **Slice 6, cancellation.** `driverCancellations` field and index on Ride; push an entry in both driver cancel paths; period rate in the endpoint; app section. Satisfies **AC-11**, **AC-12**
-7. **Slice 7, check.** Write `verify.md`; check every AC on a phone against the local API with the switch on and off, in light and dark mode. Satisfies **AC-1** to **AC-18**
+7. **Slice 7, check.** Write `verify.md`; check every AC on a phone against the local API, in light and dark mode. Satisfies **AC-1** to **AC-18**
 
 ## Consequences
 
 **Positive**:
 - Numbers always match the trips; nothing to keep in sync, so nothing drifts (unlike `earnings.currentWeek`).
 - Past trips show up straight away for earnings, trips, time, distance, rating and acceptance.
-- Ships dark behind a switch, and as a Dart only Shorebird patch.
+- Ships as a Dart only Shorebird patch.
 
 **Negative / tradeoffs**:
 - Each open runs a few aggregations; fine at today's volume, but a busy driver's All time read grows with their history (see Follow-up).
@@ -164,7 +160,7 @@ Tracer bullet: the first slice is a thin thread through server, switch, menu and
 
 **Neutral**:
 - `earnings.currentWeek` and `stats.acceptanceRate` stay wrong and unused by this screen.
-- The live API needs this drup-api release before the switch is turned on.
+- Until the live API has this drup-api release, the screen shows the AC-3 message; deploy the API before (or with) the app patch.
 
 ## Follow-up
 

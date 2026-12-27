@@ -9,7 +9,7 @@ What drup-api records today, checked in the code on 2026-12-27:
 - **Unreliable**: `earnings.currentWeek` is added to on every credit and never reset, so it is a lifetime total; `stats.acceptanceRate` is never written and always reads 100; `stats.cancellationRate` is written but not in the schema, so it is dropped.
 - **Missing**: when a driver cancels, the ride goes back to finding another driver and `ride.driver` is cleared, so no ride remembers which driver cancelled or when; offers that time out are never marked; real driven distance is never saved; hours online are not tracked; tips are never set.
 
-Forces: drivers are all in Nigeria; the app ships as Shorebird releases, so a pure Dart change can go out as an over the air patch while a native plugin needs a new release; admin switches must fail closed (AGENTS.md); spec 0005 depends on `stats.completedRides` and must not move.
+Forces: drivers are all in Nigeria; the app ships as Shorebird releases, so a pure Dart change can go out as an over the air patch while a native plugin needs a new release; spec 0005 depends on `stats.completedRides` and must not move.
 
 ## Options considered
 
@@ -48,5 +48,5 @@ Smaller calls made during design, with the runner up:
 - **Opens on Today** (runner up: This week): the most common check during a shift.
 - **Reviews anonymous**: riders' names are not needed for the feedback and the app already avoids exposing riders and drivers to each other.
 - **`fl_chart`** (engineer's pick over a hand drawn chart): pure Dart, so still patchable over the air; more chart types later at the cost of a dependency.
-- **Switch off by default and enforced on the server too**, like the chat routes: the live API lacks recent routes, so the screen must stay dark until it is deployed, and an older app can't reach a switched off endpoint.
+- **No admin switch** (engineer's call, 2026-12-27, changed from a switch that started off): stats are part of the driver app and should always be there. The cost is that drivers on a server without the endpoint see a plain "not available yet" message (AC-3) until the API is deployed.
 - **Route before `requireActiveDriver`**: the read is harmless, and pending drivers then see a friendly empty state instead of an error.
