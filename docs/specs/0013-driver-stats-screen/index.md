@@ -142,7 +142,7 @@ Tracer bullet: the first slice is a thin thread through server, menu and screen;
 4. [x] **Slice 4, rating and reviews.** Rating from the driver, newest 5 reviews with the partial index; app section, riders anonymous. Satisfies **AC-13**, **AC-14**
 5. [x] **Slice 5, acceptance.** Offers aggregation with the missed rule and its index; app section with counts and "No ride offers in this period". Satisfies **AC-10**
 6. [x] **Slice 6, cancellation.** `driverCancellations` field and index on Ride; push an entry in both driver cancel paths; period rate in the endpoint; app section. Satisfies **AC-11**, **AC-12**
-7. **Slice 7, check.** Write `verify.md`; check every AC on a phone against the local API, in light and dark mode. Satisfies **AC-1** to **AC-18**
+7. [x] **Slice 7, check.** Write `verify.md`; check every AC on a phone against the local API, in light and dark mode. Satisfies **AC-1** to **AC-18**
 
 ## Consequences
 
