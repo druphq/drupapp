@@ -43,6 +43,7 @@ DriverStats _stats(
   int payout = 3000,
   int ratings = 3,
   bool offers = true,
+  int cancelled = 1,
 }) => DriverStats(
   period: period,
   earningsTotal: earned,
@@ -69,6 +70,10 @@ DriverStats _stats(
   offersDeclined: offers ? 1 : 0,
   offersMissed: offers ? 1 : 0,
   acceptanceRate: offers ? 75 : null,
+  cancelled: cancelled,
+  cancellationRate: trips + cancelled == 0
+      ? null
+      : (cancelled * 100 / (trips + cancelled)).round(),
 );
 
 // Monday 28 Dec 2026 in Lagos is 27 Dec 23:00 UTC.
@@ -330,5 +335,45 @@ void main() {
 
     expect(find.text('No ride offers in this period'), findsOneWidget);
     expect(find.textContaining('% accepted'), findsNothing);
+  });
+
+  testWidgets('cancellations show the rate and the counts (AC-12)', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _open(tester);
+
+    expect(find.text('Cancellations'), findsOneWidget);
+    expect(find.text('20% of trips cancelled'), findsOneWidget);
+    expect(find.text('1 cancelled by you · 4 finished'), findsOneWidget);
+  });
+
+  testWidgets('no trips and no cancels says so (AC-12)', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _FakeRepo()
+      ..answers[StatsPeriod.today] = [
+        _stats(StatsPeriod.today, trips: 0, earned: 0, cancelled: 0),
+      ];
+    await _open(tester, repo);
+
+    expect(find.text('No trips in this period'), findsOneWidget);
+    expect(find.textContaining('of trips cancelled'), findsNothing);
+  });
+
+  testWidgets('cancels with no finished trips still show the rate (AC-12)', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 2200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _FakeRepo()
+      ..answers[StatsPeriod.today] = [
+        _stats(StatsPeriod.today, trips: 0, earned: 0, cancelled: 2),
+      ];
+    await _open(tester, repo);
+
+    expect(find.text('100% of trips cancelled'), findsOneWidget);
+    expect(find.text('2 cancelled by you · 0 finished'), findsOneWidget);
   });
 }

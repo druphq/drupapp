@@ -141,6 +141,8 @@ class _PeriodView extends ConsumerWidget {
           const Gap(12),
           _OffersCard(stats: stats),
           const Gap(12),
+          _CancelsCard(stats: stats),
+          const Gap(12),
           _RatingCard(stats: stats),
         ],
       ),
@@ -428,6 +430,48 @@ class _OffersCard extends StatelessWidget {
                 child: _Count(value: stats.offersMissed, label: 'missed'),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// How often the driver handed back a trip they took (AC-12).
+class _CancelsCard extends StatelessWidget {
+  const _CancelsCard({required this.stats});
+
+  final DriverStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    if (!stats.hasTripsOrCancels) {
+      return _Section(
+        title: 'Cancellations',
+        child: Text(
+          'No trips in this period',
+          style: TextStyles.t2.copyWith(color: colors.textSecondary),
+        ),
+      );
+    }
+    final finished = stats.tripsTotal;
+    return _Section(
+      title: 'Cancellations',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${stats.cancellationRate ?? 0}% of trips cancelled',
+            style: TextStyles.t1.copyWith(
+              fontWeight: FontWeight.w600,
+              color: colors.textPrimary,
+            ),
+          ),
+          const Gap(4),
+          Text(
+            '${stats.cancelled} cancelled by you · $finished finished',
+            style: TextStyles.t2.copyWith(color: colors.textSecondary),
           ),
         ],
       ),

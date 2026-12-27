@@ -141,7 +141,7 @@ Tracer bullet: the first slice is a thin thread through server, menu and screen;
 3. [x] **Slice 3, trips detail.** Shared rides counted once, rides and deliveries split, distance and time; app trips section. Satisfies **AC-8**, **AC-9**
 4. [x] **Slice 4, rating and reviews.** Rating from the driver, newest 5 reviews with the partial index; app section, riders anonymous. Satisfies **AC-13**, **AC-14**
 5. [x] **Slice 5, acceptance.** Offers aggregation with the missed rule and its index; app section with counts and "No ride offers in this period". Satisfies **AC-10**
-6. **Slice 6, cancellation.** `driverCancellations` field and index on Ride; push an entry in both driver cancel paths; period rate in the endpoint; app section. Satisfies **AC-11**, **AC-12**
+6. [x] **Slice 6, cancellation.** `driverCancellations` field and index on Ride; push an entry in both driver cancel paths; period rate in the endpoint; app section. Satisfies **AC-11**, **AC-12**
 7. **Slice 7, check.** Write `verify.md`; check every AC on a phone against the local API, in light and dark mode. Satisfies **AC-1** to **AC-18**
 
 ## Consequences
@@ -168,5 +168,5 @@ Tracer bullet: the first slice is a thin thread through server, menu and screen;
 - [ ] `earnings.currentWeek` is never reset and `stats.acceptanceRate` is never updated; remove or fix them so admin screens stop showing wrong values.
 - [ ] Record real driven distance when a trip ends, if drivers ask for accurate kilometres.
 - [ ] Hours online are not tracked; a future spec if wanted.
-- [ ] `stats.cancellationRate` is written in the driver cancel flow but is not in the Driver schema, so it is silently dropped; tidy it when slice 6 touches that code.
+- [x] `stats.cancellationRate` is written in the driver cancel flow but is not in the Driver schema, so it is silently dropped; tidy it when slice 6 touches that code. Done in slice 6: the dead write is removed.
 - [ ] Record in `AGENTS.md` `## Agent skills` that no fl_chart Agent Skill was installed (Declined: unverified community skill `fl-chart`), so it isn't offered again (`/sync` owns that).

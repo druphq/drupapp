@@ -59,6 +59,7 @@ void main() {
         'pendingPayout': 7300,
         'rating': {'average': 4.7, 'count': 3},
         'acceptance': {'accepted': 8, 'declined': 1, 'missed': 1, 'rate': 80},
+        'cancellation': {'cancelled': 1, 'rate': 10},
         'reviews': [
           {
             'rating': 5,
@@ -85,6 +86,8 @@ void main() {
     expect(stats.offersMissed, 1);
     expect(stats.acceptanceRate, 80);
     expect(stats.hasOffers, isTrue);
+    expect(stats.cancelled, 1);
+    expect(stats.cancellationRate, 10);
     expect(stats.reviews.first.comment, 'Great');
     expect(stats.reviews.last.comment, isNull);
     expect(stats.reviews.last.ratedAt, isNull);

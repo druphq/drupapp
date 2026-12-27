@@ -65,6 +65,8 @@ class DriverStats {
     this.offersDeclined = 0,
     this.offersMissed = 0,
     this.acceptanceRate,
+    this.cancelled = 0,
+    this.cancellationRate,
   });
 
   final StatsPeriod period;
@@ -108,6 +110,14 @@ class DriverStats {
 
   bool get hasTrips => tripsTotal > 0;
 
+  /// Times the driver handed a ride back in the period (AC-12).
+  final int cancelled;
+
+  /// Whole percent of cancels over finished trips plus cancels, null with neither.
+  final int? cancellationRate;
+
+  bool get hasTripsOrCancels => tripsTotal + cancelled > 0;
+
   bool get hasOffers => offersAccepted + offersDeclined + offersMissed > 0;
 
   factory DriverStats.fromJson(Map<String, dynamic> json, StatsPeriod period) {
@@ -118,6 +128,7 @@ class DriverStats {
     final rating = json['rating'];
     final rawReviews = json['reviews'];
     final acceptance = json['acceptance'];
+    final cancellation = json['cancellation'];
     return DriverStats(
       period: period,
       earningsTotal: whole(earnings is Map ? earnings['total'] : null),
@@ -136,6 +147,10 @@ class DriverStats {
       offersMissed: whole(acceptance is Map ? acceptance['missed'] : null),
       acceptanceRate: acceptance is Map && acceptance['rate'] is num
           ? (acceptance['rate'] as num).round().clamp(0, 100)
+          : null,
+      cancelled: whole(cancellation is Map ? cancellation['cancelled'] : null),
+      cancellationRate: cancellation is Map && cancellation['rate'] is num
+          ? (cancellation['rate'] as num).round().clamp(0, 100)
           : null,
       reviews: [
         if (rawReviews is List)
