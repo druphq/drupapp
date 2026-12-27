@@ -10,6 +10,7 @@ import 'package:drup/utils/util_functions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gap/gap.dart';
+import 'package:intl/intl.dart';
 
 /// My Stats: the driver's earnings and trips for today, this week, this month
 /// or all time (drupapp spec 0013).
@@ -137,6 +138,8 @@ class _PeriodView extends ConsumerWidget {
             _TripsCard(stats: stats)
           else
             const _NoTripsCard(),
+          const Gap(12),
+          _RatingCard(stats: stats),
         ],
       ),
     );
@@ -422,6 +425,169 @@ class _Figure extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Five stars filled to [rating], to the nearest half.
+class _Stars extends StatelessWidget {
+  const _Stars({required this.rating, this.size = 18});
+
+  final double rating;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final halves = (rating * 2).round();
+    return ExcludeSemantics(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 1; i <= 5; i++)
+            Icon(
+              halves >= i * 2
+                  ? Icons.star_rounded
+                  : halves == i * 2 - 1
+                  ? Icons.star_half_rounded
+                  : Icons.star_outline_rounded,
+              size: size,
+              color: colors.attention,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The all time rating and the newest reviews, on every tab (AC-13, AC-14).
+class _RatingCard extends StatelessWidget {
+  const _RatingCard({required this.stats});
+
+  final DriverStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    if (stats.ratingCount == 0) {
+      return _Section(
+        title: 'Rating',
+        child: Row(
+          children: [
+            Icon(Icons.star_outline_rounded, size: 32, color: colors.textHint),
+            const Gap(12),
+            Expanded(
+              child: Text(
+                'No ratings yet',
+                style: TextStyles.t2.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: colors.textPrimary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final count = stats.ratingCount;
+    final average = stats.ratingAverage.toStringAsFixed(1);
+    return _Section(
+      title: 'Rating',
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            label:
+                'Rated $average out of 5 from $count '
+                '${count == 1 ? 'rating' : 'ratings'}',
+            excludeSemantics: true,
+            child: Row(
+              children: [
+                Text(
+                  average,
+                  style: TextStyles.h1.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                const Gap(12),
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _Stars(rating: stats.ratingAverage, size: 20),
+                    const Gap(2),
+                    Text(
+                      'from $count ${count == 1 ? 'rating' : 'ratings'}',
+                      style: TextStyles.t3.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (stats.reviews.isNotEmpty) ...[
+            const Gap(16),
+            Text(
+              'Latest reviews',
+              style: TextStyles.t2.copyWith(
+                fontWeight: FontWeight.w600,
+                color: colors.textPrimary,
+              ),
+            ),
+            for (final review in stats.reviews) ...[
+              Divider(height: 24, color: colors.divider),
+              _ReviewTile(review: review),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ReviewTile extends StatelessWidget {
+  const _ReviewTile({required this.review});
+
+  final DriverReview review;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final date = review.ratedAt == null
+        ? null
+        : DateFormat('d MMM yyyy').format(review.ratedAt!);
+    return Semantics(
+      label: [
+        '${review.rating} out of 5 stars',
+        ?date,
+        ?review.comment,
+      ].join(', '),
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              _Stars(rating: review.rating.toDouble()),
+              const Spacer(),
+              if (date != null)
+                Text(
+                  date,
+                  style: TextStyles.t3.copyWith(color: colors.textSecondary),
+                ),
+            ],
+          ),
+          if (review.comment != null) ...[
+            const Gap(6),
+            Text(
+              review.comment!,
+              style: TextStyles.t2.copyWith(color: colors.textPrimary),
+            ),
+          ],
+        ],
       ),
     );
   }

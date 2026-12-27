@@ -41,6 +41,7 @@ DriverStats _stats(
   int earned = 12500,
   int trips = 4,
   int payout = 3000,
+  int ratings = 3,
 }) => DriverStats(
   period: period,
   earningsTotal: earned,
@@ -50,6 +51,18 @@ DriverStats _stats(
   deliveries: trips == 0 ? 0 : 1,
   distanceMeters: 10500,
   durationSeconds: 22800,
+  ratingAverage: 4.5,
+  ratingCount: ratings,
+  reviews: ratings == 0
+      ? const []
+      : [
+          DriverReview(
+            rating: 5,
+            comment: 'Smooth ride, thank you',
+            ratedAt: DateTime(2026, 12, 24, 10),
+          ),
+          DriverReview(rating: 4, ratedAt: DateTime(2026, 12, 20, 10)),
+        ],
   bars: period == StatsPeriod.today ? const [] : _week,
 );
 
@@ -256,5 +269,34 @@ void main() {
     expect(formatDuration(22800), '6 h 20 min');
     expect(formatDistance(0), 'about 0.0 km');
     expect(formatDistance(10549), 'about 10.5 km');
+  });
+
+  testWidgets('the rating and newest reviews show, riders unnamed (AC-13, '
+      'AC-14)', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _open(tester);
+
+    expect(find.text('4.5'), findsOneWidget);
+    expect(find.text('from 3 ratings'), findsOneWidget);
+    expect(find.text('Latest reviews'), findsOneWidget);
+    expect(find.text('Smooth ride, thank you'), findsOneWidget);
+    expect(find.text('24 Dec 2026'), findsOneWidget);
+    expect(find.text('20 Dec 2026'), findsOneWidget);
+  });
+
+  testWidgets('no ratings yet says so, even with no trips (AC-13, AC-16)', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(400, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _FakeRepo()
+      ..answers[StatsPeriod.today] = [
+        _stats(StatsPeriod.today, trips: 0, earned: 0, ratings: 0),
+      ];
+    await _open(tester, repo);
+
+    expect(find.text('No ratings yet'), findsOneWidget);
+    expect(find.text('Latest reviews'), findsNothing);
   });
 }

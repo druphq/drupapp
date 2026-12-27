@@ -36,6 +36,16 @@ class EarningsBar {
   DateTime get lagosDate => start.toUtc().add(const Duration(hours: 1));
 }
 
+/// A rider's review of the driver: stars, comment and date, never who wrote
+/// it (AC-14).
+class DriverReview {
+  const DriverReview({required this.rating, this.comment, this.ratedAt});
+
+  final int rating;
+  final String? comment;
+  final DateTime? ratedAt;
+}
+
 /// One period of a driver's stats, as `GET /drivers/stats` returns it.
 class DriverStats {
   const DriverStats({
@@ -48,6 +58,9 @@ class DriverStats {
     this.deliveries = 0,
     this.distanceMeters = 0,
     this.durationSeconds = 0,
+    this.ratingAverage = 0,
+    this.ratingCount = 0,
+    this.reviews = const [],
   });
 
   final StatsPeriod period;
@@ -74,6 +87,13 @@ class DriverStats {
   /// Time on trips, start to finish (AC-9).
   final int durationSeconds;
 
+  /// The all time rating riders see, the same on every tab (AC-13).
+  final double ratingAverage;
+  final int ratingCount;
+
+  /// The newest reviews, at most 5 (AC-14).
+  final List<DriverReview> reviews;
+
   bool get hasTrips => tripsTotal > 0;
 
   factory DriverStats.fromJson(Map<String, dynamic> json, StatsPeriod period) {
@@ -81,6 +101,8 @@ class DriverStats {
     final earnings = json['earnings'];
     final trips = json['trips'];
     final rawBars = earnings is Map ? earnings['bars'] : null;
+    final rating = json['rating'];
+    final rawReviews = json['reviews'];
     return DriverStats(
       period: period,
       earningsTotal: whole(earnings is Map ? earnings['total'] : null),
@@ -90,6 +112,23 @@ class DriverStats {
       deliveries: whole(trips is Map ? trips['deliveries'] : null),
       distanceMeters: whole(trips is Map ? trips['distanceMeters'] : null),
       durationSeconds: whole(trips is Map ? trips['durationSeconds'] : null),
+      ratingAverage: rating is Map && rating['average'] is num
+          ? (rating['average'] as num).toDouble()
+          : 0,
+      ratingCount: whole(rating is Map ? rating['count'] : null),
+      reviews: [
+        if (rawReviews is List)
+          for (final review in rawReviews)
+            if (review is Map && review['rating'] is num)
+              DriverReview(
+                rating: whole(review['rating']).clamp(1, 5),
+                comment:
+                    (review['comment'] as String?)?.trim().isNotEmpty == true
+                    ? (review['comment'] as String).trim()
+                    : null,
+                ratedAt: DateTime.tryParse('${review['ratedAt']}')?.toLocal(),
+              ),
+      ],
       bars: [
         if (rawBars is List)
           for (final bar in rawBars)

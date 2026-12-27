@@ -57,6 +57,15 @@ void main() {
           'durationSeconds': 9000,
         },
         'pendingPayout': 7300,
+        'rating': {'average': 4.7, 'count': 3},
+        'reviews': [
+          {
+            'rating': 5,
+            'comment': '  Great  ',
+            'ratedAt': '2026-12-24T10:00:00.000Z',
+          },
+          {'rating': 4, 'comment': '', 'ratedAt': null},
+        ],
       },
     }).fetch(StatsPeriod.week);
 
@@ -68,6 +77,11 @@ void main() {
     expect(stats.distanceMeters, 42500);
     expect(stats.durationSeconds, 9000);
     expect(stats.pendingPayout, 7300);
+    expect(stats.ratingAverage, 4.7);
+    expect(stats.ratingCount, 3);
+    expect(stats.reviews.first.comment, 'Great');
+    expect(stats.reviews.last.comment, isNull);
+    expect(stats.reviews.last.ratedAt, isNull);
     expect(stats.bars.map((b) => b.label), ['Mon', 'Tue']);
     expect(stats.bars[1].amount, 2000);
     expect(stats.bars[1].lagosDate.day, 29);
