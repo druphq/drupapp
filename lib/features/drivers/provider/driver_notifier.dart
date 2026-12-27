@@ -330,6 +330,12 @@ class DriverNotifier extends StateNotifier<DriverState> {
                 userType: role == 'driver' ? UserType.driver : UserType.rider,
               ),
         );
+        // A push token Firebase replaced while in driver mode only reached the
+        // driver endpoint. Tell the rider endpoint too, now that this session
+        // may use it, or rider pushes keep going to the old token.
+        if (role != 'driver') {
+          unawaited(ref.read(authRepositoryProvider).registerDeviceToken());
+        }
         // The new token sees the other mode's ads (spec 0010, AC-10).
         ref.read(adsProvider.notifier).onModeSwitched(data.user.activeRole);
         // Screens that read the mode from the signed in person, such as the
