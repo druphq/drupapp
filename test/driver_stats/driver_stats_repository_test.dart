@@ -49,7 +49,13 @@ void main() {
             },
           ],
         },
-        'trips': {'total': 9},
+        'trips': {
+          'total': 9,
+          'rides': 7,
+          'deliveries': 2,
+          'distanceMeters': 42500,
+          'durationSeconds': 9000,
+        },
         'pendingPayout': 7300,
       },
     }).fetch(StatsPeriod.week);
@@ -57,6 +63,10 @@ void main() {
     expect(stats.period, StatsPeriod.week);
     expect(stats.earningsTotal, 40000);
     expect(stats.tripsTotal, 9);
+    expect(stats.rides, 7);
+    expect(stats.deliveries, 2);
+    expect(stats.distanceMeters, 42500);
+    expect(stats.durationSeconds, 9000);
     expect(stats.pendingPayout, 7300);
     expect(stats.bars.map((b) => b.label), ['Mon', 'Tue']);
     expect(stats.bars[1].amount, 2000);

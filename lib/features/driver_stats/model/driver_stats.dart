@@ -44,6 +44,10 @@ class DriverStats {
     required this.tripsTotal,
     this.bars = const [],
     this.pendingPayout = 0,
+    this.rides = 0,
+    this.deliveries = 0,
+    this.distanceMeters = 0,
+    this.durationSeconds = 0,
   });
 
   final StatsPeriod period;
@@ -60,6 +64,16 @@ class DriverStats {
   /// Whole Naira not yet paid to the driver's bank, whatever the period (AC-7).
   final int pendingPayout;
 
+  /// The trips split (AC-8): rides, and deliveries (`rideType: delivery`).
+  final int rides;
+  final int deliveries;
+
+  /// About how far: the booked route distances added up (AC-9).
+  final int distanceMeters;
+
+  /// Time on trips, start to finish (AC-9).
+  final int durationSeconds;
+
   bool get hasTrips => tripsTotal > 0;
 
   factory DriverStats.fromJson(Map<String, dynamic> json, StatsPeriod period) {
@@ -72,6 +86,10 @@ class DriverStats {
       earningsTotal: whole(earnings is Map ? earnings['total'] : null),
       tripsTotal: whole(trips is Map ? trips['total'] : null),
       pendingPayout: whole(json['pendingPayout']),
+      rides: whole(trips is Map ? trips['rides'] : null),
+      deliveries: whole(trips is Map ? trips['deliveries'] : null),
+      distanceMeters: whole(trips is Map ? trips['distanceMeters'] : null),
+      durationSeconds: whole(trips is Map ? trips['durationSeconds'] : null),
       bars: [
         if (rawBars is List)
           for (final bar in rawBars)

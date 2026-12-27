@@ -138,7 +138,7 @@ Tracer bullet: the first slice is a thin thread through server, menu and screen;
 
 1. [x] **Slice 1, the thread.** drup-api: `GET /drivers/stats` (period validation, Lagos ranges, placed before `requireActiveDriver`) returning `period`, `range`, `earnings.total` and `trips.total`; the `{ driver, status, completedAt }` index; regression tests. App: My Stats drawer item, route, screen with the four tabs showing earnings total and trip count, with skeleton, error with Try again, and empty state; widget tests. Satisfies **AC-1**, **AC-2**, **AC-3**, **AC-4**, **AC-15**, **AC-16**, **AC-17**
 2. [x] **Slice 2, earnings detail.** Server bars (day, month, 12 months, filled gaps) and `pendingPayout`; app adds `fl_chart`, the bar chart with tap to see a bar, reduced motion, and the payout line. Satisfies **AC-5**, **AC-6**, **AC-7**, **AC-18**
-3. **Slice 3, trips detail.** Shared rides counted once, rides and deliveries split, distance and time; app trips section. Satisfies **AC-8**, **AC-9**
+3. [x] **Slice 3, trips detail.** Shared rides counted once, rides and deliveries split, distance and time; app trips section. Satisfies **AC-8**, **AC-9**
 4. **Slice 4, rating and reviews.** Rating from the driver, newest 5 reviews with the partial index; app section, riders anonymous. Satisfies **AC-13**, **AC-14**
 5. **Slice 5, acceptance.** Offers aggregation with the missed rule and its index; app section with counts and "No ride offers in this period". Satisfies **AC-10**
 6. **Slice 6, cancellation.** `driverCancellations` field and index on Ride; push an entry in both driver cancel paths; period rate in the endpoint; app section. Satisfies **AC-11**, **AC-12**

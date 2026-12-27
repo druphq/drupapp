@@ -46,6 +46,10 @@ DriverStats _stats(
   earningsTotal: earned,
   tripsTotal: trips,
   pendingPayout: payout,
+  rides: trips == 0 ? 0 : trips - 1,
+  deliveries: trips == 0 ? 0 : 1,
+  distanceMeters: 10500,
+  durationSeconds: 22800,
   bars: period == StatsPeriod.today ? const [] : _week,
 );
 
@@ -233,5 +237,24 @@ void main() {
       amount: 0,
     );
     expect(EarningsChart.barDate(StatsPeriod.all, december), 'Dec 2026');
+  });
+
+  testWidgets('trips show rides and deliveries apart, distance and time '
+      '(AC-8, AC-9)', (tester) async {
+    await _open(tester);
+
+    expect(find.text('4 trips finished'), findsOneWidget);
+    expect(find.text('3 rides · 1 delivery'), findsOneWidget);
+    expect(find.text('about 10.5 km'), findsOneWidget);
+    expect(find.text('6 h 20 min'), findsOneWidget);
+  });
+
+  test('time and distance read naturally (AC-9)', () {
+    expect(formatDuration(0), '0 min');
+    expect(formatDuration(40 * 60), '40 min');
+    expect(formatDuration(2 * 3600), '2 h');
+    expect(formatDuration(22800), '6 h 20 min');
+    expect(formatDistance(0), 'about 0.0 km');
+    expect(formatDistance(10549), 'about 10.5 km');
   });
 }

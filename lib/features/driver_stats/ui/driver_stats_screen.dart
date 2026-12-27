@@ -309,6 +309,21 @@ class _PayoutCard extends StatelessWidget {
   }
 }
 
+/// "about 10.5 km" from meters, one decimal (AC-9).
+String formatDistance(int meters) {
+  final km = meters / 1000;
+  return 'about ${km.toStringAsFixed(1)} km';
+}
+
+/// "6 h 20 min", or "40 min" under an hour (AC-9).
+String formatDuration(int seconds) {
+  final minutes = (seconds / 60).round();
+  final hours = minutes ~/ 60;
+  final rest = minutes % 60;
+  if (hours == 0) return '$rest min';
+  return rest == 0 ? '$hours h' : '$hours h $rest min';
+}
+
 class _TripsCard extends StatelessWidget {
   const _TripsCard({required this.stats});
 
@@ -318,13 +333,94 @@ class _TripsCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = context.colors;
     final trips = stats.tripsTotal;
+    String count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
     return _Section(
       title: 'Trips',
-      child: Text(
-        '$trips ${trips == 1 ? 'trip' : 'trips'} finished',
-        style: TextStyles.t1.copyWith(
-          fontWeight: FontWeight.w600,
-          color: colors.textPrimary,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${count(trips, 'trip', 'trips')} finished',
+            style: TextStyles.t1.copyWith(
+              fontWeight: FontWeight.w600,
+              color: colors.textPrimary,
+            ),
+          ),
+          const Gap(4),
+          Text(
+            '${count(stats.rides, 'ride', 'rides')} · '
+            '${count(stats.deliveries, 'delivery', 'deliveries')}',
+            style: TextStyles.t2.copyWith(color: colors.textSecondary),
+          ),
+          const Gap(16),
+          Row(
+            children: [
+              Expanded(
+                child: _Figure(
+                  icon: Icons.route_outlined,
+                  value: formatDistance(stats.distanceMeters),
+                  label: 'driven',
+                ),
+              ),
+              const Gap(12),
+              Expanded(
+                child: _Figure(
+                  icon: Icons.schedule_outlined,
+                  value: formatDuration(stats.durationSeconds),
+                  label: 'on trips',
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A small figure tile inside a section: an icon, a value and what it is.
+class _Figure extends StatelessWidget {
+  const _Figure({required this.icon, required this.value, required this.label});
+
+  final IconData icon;
+  final String value;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Semantics(
+      label: '$value $label',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: colors.surfaceMuted,
+          borderRadius: BorderRadius.circular(Corners.c10),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 20, color: colors.accent),
+            const Gap(8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    value,
+                    style: TextStyles.t2.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    label,
+                    style: TextStyles.t3.copyWith(color: colors.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );
