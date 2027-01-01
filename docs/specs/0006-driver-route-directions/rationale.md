@@ -64,3 +64,15 @@ Verify on a Samsung S25 Ultra found a driver parked about 175 m from the road re
 - **Chosen: count the access leg.** For the off route check only, the line also includes a straight segment from where the driver was when the route was fetched to the route's first point. A parked driver, or one driving out to the road, stays on the line; driving off anywhere else still refetches after two fixes. Time and distance left stay on the route itself, since Google's figures don't include that stretch.
 - **Runner up: ignore a parked driver.** Count a fix as off route only when it is also more than 50 m plus accuracy from where the route was fetched. Simpler, but a driver driving out to the road from far away would still refetch.
 - **Rejected: require GPS speed.** Speed is missing or zero on some devices (the iOS simulator reports 0), so it can't gate the check.
+
+## Riders see the driver's route (2027-01-01)
+
+**Context.** Riders saw the driver's car move toward them (spec 0004) and the booked line from pickup to drop off, but not the roads the driver was taking to reach them, and the tracking screen's time was a straight line guess at 40 km/h. You asked for the rider's map to show the driver coming to the pickup, not only the trip to the drop off.
+
+**Options considered.**
+1. *Relay the driver's route through drup-api (chosen)*: the driver's app already fetches a traffic aware route for every leg (this spec), so it sends that line to the server, which passes it to the right rider. Pros: no extra Google calls, the rider and driver see the same line and the same time. Cons: needs a driver app new enough to send it, and the server now handles route data in memory.
+2. *The rider app fetches its own route*: the rider app calls the Routes API from the car's live position. Pros: works whatever version the driver runs. Cons: roughly doubles the Routes bill (each rider screen would fetch too), and the two sides can disagree on the way and the time.
+
+**Shared rides.** A shared ride's driver often heads to another passenger first. Sending that route would show one passenger where another is being picked up, so the server sends the line only to the passenger it leads to; the others see the car and a short note. Deciding this on the server, from the ride, means a modified rider app can't ask for someone else's stop.
+
+**After pickup.** The relayed route to the drop off replaces the line drawn at booking, because it follows the road the driver is actually on, with live traffic, while the booked line goes stale the moment the driver takes a different road.

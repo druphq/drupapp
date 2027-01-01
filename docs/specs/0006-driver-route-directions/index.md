@@ -1,11 +1,13 @@
 # 0006. Driver route directions on the map
 
-**Date**: 2026-12-20 (updated 2026-12-22: tapping the "Showing pickup point" chip also stops following)
+**Date**: 2026-12-20 (updated 2026-12-22: tapping the "Showing pickup point" chip also stops following; updated 2027-01-01: riders see the driver's route too, AC-11 to AC-16)
 **Status**: In Progress
 
 ## Summary
 
 During a job, the driver's map will show the road route from where they are to the next stop: the rider's pickup, the package, or the drop off. The map follows the driver and turns with them, so their car always points up the screen, and the ride card shows the time and distance left. For spoken turn by turn directions, one tap opens Google Maps. The route comes from the Google Routes API call the app already makes, with live traffic, and is fetched only at the start of each leg or when the driver leaves the line. That keeps Google costs low.
+
+> Changed 2027-01-01: riders now see the same route. The driver's app sends each route it fetches to drup-api, which passes it only to the passenger it leads to, so the rider watches the driver come to the pickup on the real roads, with the live time left, and then the road to the drop off. No extra Google calls. On a shared ride, nobody sees another passenger's stop (AC-11 to AC-16). Why: [rationale.md](rationale.md#riders-see-the-drivers-route-2027-01-01).
 
 ## Rationale
 
@@ -18,6 +20,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 - As a driver, I want the map to follow me and turn with me, so that the road ahead is always at the top of the screen.
 - As a driver, I want to see how long and how far is left, so that I know when I'll arrive.
 - As a driver, I want one tap to open spoken directions in Google Maps, so that I can keep my eyes on the road.
+- As a rider, I want to see the road my driver is taking to reach me and how long they'll be, so that I know when to be at the pickup point. (added 2027-01-01)
 
 **Acceptance criteria** (the contract):
 - **AC-1**: The route shows only for the driver's active job (`activeRide`, the job on the Home ride card), from 30 minutes before its pickup time (`scheduledTime`). A job with no `scheduledTime`, or one already `in_progress`, is in the window at once. When no job is active and the earliest accepted job (in `acceptedRides`) enters its window, the app makes it the active job on its own, the same as tapping it in the accepted rides sheet (`startAcceptedRide`). The app checks the window every 30 seconds while it holds an accepted job, so a parked driver still sees the route on time. The route stays until the job is completed or cancelled. Outside the window the ride card shows only the address, as today.
@@ -30,7 +33,13 @@ Reasoning and options: see [rationale.md](rationale.md).
 - **AC-8**: The ride card has an "Open in Google Maps" button whenever a stop is set. It opens Google Maps driving directions to the current stop. If the Maps app can't be opened, the same directions open in the browser. Motorcycle drivers get driving directions too.
 - **AC-9**: If the route fetch fails (no signal, no reply within 10 seconds, a Google error, or no route found), a dashed straight line is drawn to the stop and the card says "Route unavailable, retrying". The next 30 second check or location update tries again, within the AC-5 limit. The Google Maps button still works.
 - **AC-10**: If the driver's location is off or not allowed, no route or follow camera shows, and the card says "Turn on location to see the route". The Google Maps button still works.
-- **AC-11**: The rider app is unchanged. Riders keep seeing the driver's car glide toward them (spec 0004), with no route line.
+- **AC-11**: The driver's app shares each route it draws (changed 2027-01-01; before, the rider app was unchanged). At every leg start and after every refetch (AC-5), it emits `driver:route:update` with the leg (ride, stop kind, passenger entry, leg key), the encoded line, metres, seconds and fetch time; a failed fetch (AC-9) or location turned off (AC-10) sends the leg with no line. drup-api accepts it only from the ride's own driver and only for a ride or shared ride (a delivery's update, `rideType: delivery`, is dropped on the server, AC-16), keeps the latest one per ride in memory, and sends `driver:route` only to the passenger the leg leads to: on a single ride (or a shared ride's host with no passengers) the ride's rider; on a shared ride the passenger whose entry the leg names. Every other active passenger on that shared ride gets `driver:route` with `forYou: false` and no line, stop or time. Riders never call Google for this route themselves.
+- **AC-12**: Before pickup (`matched`, `driver_arriving`), the rider's map screens that show the driver's live car (spec 0004's `liveDriverCarMarker` users: `user_tracking_screen.dart` and `ride_status_screen.dart`) draw the driver's route from the car to the pickup marker: a solid line in `context.colors.accent`, 5 px wide, above the booked trip line (pickup to drop off), which stays but turns thin and faint (3 px, `textHint`). The screen's time text reads "Your driver is 6 min away · 2.1 km" (time and distance left worked out as AC-4 does, from the route and the car's live `driver:location`), replacing today's straight line estimate; within 50 m of the pickup, or once the ride is `arrived`, it reads "Your driver is here". The camera keeps fitting the car and the pickup, now with the route's points included so the line is never cut off.
+- **AC-13**: Once the trip is `in_progress`, the relayed route to the rider's drop off replaces the booked line (same solid style), and the time text reads "8 min · 3.4 km to drop off". A new route (the driver left the line, AC-5) replaces the drawn one when it arrives.
+- **AC-13a**: The rider's line is only as fresh as the driver's last fetch, and the driver's app doesn't fetch while it is behind Google Maps (AC-5, AC-8). So when two `driver:location` updates in a row put the car more than 50 m (plus the update's accuracy, 0 when missing) from the relayed line, the rider's screen hides the line and shows today's view (the car, the booked line, and the straight line estimate on the tracking screen) until the next `driver:route` arrives. A wrong line or time is never shown.
+- **AC-14**: On a shared ride, while the driver's leg is for another passenger (`forYou: false`), this rider sees the live car and their own booked line only, with a note above the time text: "Picking up another passenger first" before their own pickup, "Dropping off another passenger first" after it. No other passenger's route, stop, place name or time is ever sent to them. When the leg becomes theirs, the route appears as AC-12 or AC-13.
+- **AC-15**: When a rider opens one of these screens mid leg, the app emits `driver:route:get` with the rider's own ride id, and the server answers, as the socket event's reply, with that rider's view of the stored route (AC-11), or nothing. With no route for them (the driver's app is older, the route failed, the driver turned location off, or the job is outside the driver's 30 minute window), the screen shows what it shows today: the car, the booked line and, on the tracking screen, the straight line estimate. A route for another ride, or for a leg that has ended (ride status moved past it), is ignored. The server forgets a ride's route when the ride is completed or cancelled, and any route not updated for 2 hours.
+- **AC-16**: The route line appears and changes without animation (so Reduce Motion needs nothing extra), and the car keeps gliding as spec 0004 says (jumping with Reduce Motion). Deliveries are unchanged for now: a sender sees no driver route (Follow-up).
 
 ## Decision
 
@@ -53,10 +62,13 @@ The driver's Home map draws a traffic aware route from the Routes API call the a
 - any → `paused` (app in the background: no fetches) → `fetching` (app back in front, once)
 - any → `hidden` (job completed or cancelled, or location turned off)
 
-**API surface**: no drup-api change. The app gains one socket listener and makes one external call:
+**API surface**: no REST change. Until 2027-01-01 there was no drup-api change at all; the rider route (AC-11 to AC-15) adds three socket events, marked below. The app gains socket listeners and makes one external call:
 | Endpoint | Method | Key inputs | Key outputs | Auth | Key errors |
 |---|---|---|---|---|---|
 | socket `ride:passenger_cancelled` (server already sends it to the driver) | server sent | rideId | the app refetches the active job | driver socket | none |
+| socket `driver:route:update` (new, 2027-01-01) | driver → server | `rideId` (the active job, the host ride on a shared trip), `legKey`, `stopKind` (`pickup`, `package`, `dropoff`), `passengerEntryId` (the stop's `passengers[]._id` on a shared trip, else none), `polyline` (encoded, or none when the fetch failed or location is off), `distanceMeters`, `durationSeconds`, `fetchedAt` | stored in memory; `driver:route` sent as below | driver socket; the ride's `driver` must be this socket's driver profile | not the ride's driver, or the ride isn't active: ignored and logged |
+| socket `driver:route` (new, 2027-01-01) | server → rider, to `person:<userId>` | — | `{ rideId (the rider's own ride), forYou: true, stopKind, polyline, distanceMeters, durationSeconds, fetchedAt, legKey }` to the leg's passenger; `{ rideId, forYou: false, stopKind }` to the other active passengers of a shared ride | rider socket | none |
+| socket `driver:route:get` (new, 2027-01-01) | rider → server, with an acknowledgement reply | the rider's own `rideId` | that rider's view (as `driver:route`) of the stored route for their ride, or for the host ride whose `passengers[].ride` is it; `null` when there is none | rider socket; the ride's user must be this socket's user | not their ride: `null` |
 | Google `routes.googleapis.com/directions/v2:computeRoutes` (existing `GoogleMapsService.getDirections`) | POST | origin (driver position), destination (stop), `travelMode: DRIVE`, **`routingPreference: TRAFFIC_AWARE`** (new optional argument; the rider side keeps its current call), **10 second timeout** | `distanceMeters`, `duration`, `polyline.encodedPolyline` (same field mask). The method also returns the raw metres and seconds next to today's `distance` (km) and `duration` (min) keys | the app's existing Google Maps key | non 200, timeout or no routes: `null`, which the app treats as AC-9 |
 | Google Maps hand off | launch URL | Android `google.navigation:q=<lat>,<lng>&mode=d`; iOS `comgooglemaps://?daddr=<lat>,<lng>&directionsmode=driving`; fallback `https://www.google.com/maps/dir/?api=1&destination=<lat>,<lng>&travelmode=driving` | opens Maps | none | `launchUrl` returns false or throws: open the browser link. No `canLaunchUrl` probe, so no Android `<queries>` or iOS `LSApplicationQueriesSchemes` change is needed |
 
@@ -85,6 +97,16 @@ The driver's Home map draws a traffic aware route from the Routes API call the a
 | Reduce Motion (AC-7) | glide or jump | `prefersLessMotion(context)`: `moveCamera` instead of `animateCamera` |
 | Google Maps button (AC-8) | destination | the current stop's lat and lng |
 | Location state (AC-10) | on or off | the driver Home's existing `_locationAllowed` and the location stream |
+| Route relay (AC-11) | which passenger a leg is for | single ride: `rideUserId(ride)` (the ride's `user`); shared host: the `passengers[]` entry whose `_id` is `passengerEntryId` → its `user` and its `ride` (sent as that rider's `rideId`); other active passengers = entries whose `status` is not `dropped_off`, `no_show` or `cancelled` |
+| Route relay (AC-11) | the driver is the ride's driver | the host ride's `driver` (a `Driver` id) equals the socket's `driverProfileId`; read once per `legKey` and cached with the stored route |
+| Route relay (AC-11) | stored route | an in memory `Map` on `socket.service.js` keyed by the host ride id (like `driverLocations`), holding the last `driver:route:update` and the resolved passenger; deleted on ride completed or cancelled and after 2 hours without an update |
+| Rider route (AC-12, AC-13) | the line | decoded `polyline` (`decodePolyline`, existing) |
+| Rider route (AC-12, AC-13) | time and distance left | `durationSeconds` and `distanceMeters` × (line ahead of the car ÷ the line's full length), the car projected onto the line from the latest `driver:location`; rounding as AC-4. The same maths as the driver card, moved into a shared helper so both sides agree |
+| Rider route (AC-12) | "Your driver is here" | straight line distance from the car to the rider's pickup under 50 m, or ride status `arrived` |
+| Rider route (AC-14) | the note's wording | `forYou: false` plus the rider's own ride status: before pickup → "Picking up another passenger first", `in_progress` → "Dropping off another passenger first" |
+| Rider route (AC-13a) | the car is off the line | the latest `driver:location` (spec 0004) projected onto the decoded line; more than 50 m + its `accuracy` on two updates in a row; the same distance to line helper as the driver's off route check (AC-5) |
+| Route relay (AC-16) | which rides relay | the host ride's `rideType`: `delivery` is dropped on the server, so no delivery (single or multi stop, including `returning` legs) ever reaches a sender |
+| Rider route (AC-15) | stale or foreign route | ignore when `rideId` isn't the screen's ride, or `stopKind` doesn't match the ride's status (pickup or package before pickup, dropoff in progress) |
 
 **Key invariants**:
 - Off route fetches are no more than one every 30 seconds per driver. Only a new leg may fetch inside that limit, and a location update on the line (or on its access leg) never fetches.
@@ -92,8 +114,10 @@ The driver's Home map draws a traffic aware route from the Routes API call the a
 - The route always leads to exactly one stop: the one the job's status and passenger statuses say is next. A reply for an older leg is never drawn.
 - The route never shows before the 30 minute window, so nothing about a ride hours ahead is fetched.
 - Spoken guidance never runs inside drupapp; it is always the Google Maps app.
+- A rider only ever receives a route that leads to their own pickup or drop off. Another passenger's stop never leaves the server (added 2027-01-01).
+- The rider side never calls Google for the driver's route; relaying adds no Routes calls.
 
-**Security model**: no new data leaves the device except what the Routes call already sends Google (two coordinates). The rider's live location is never used as a route destination, so a rider's movements are not sent to Google by this feature. The Google key stays the app's existing restricted key. No personal data is stored.
+**Security model**: the route line goes to one rider only, the passenger it leads to, checked on the server from the ride (never from anything the rider app sends), and only while that leg is live (added 2027-01-01). The server accepts a route only from the ride's own driver socket. The line shows the roads from the driver's position to the rider's own stop, which the rider already sees through the live car (spec 0004). Routes are held in memory only, never in MongoDB. Otherwise, no new data leaves the device except what the Routes call already sends Google (two coordinates). The rider's live location is never used as a route destination, so a rider's movements are not sent to Google by this feature. The Google key stays the app's existing restricted key. No personal data is stored.
 
 **Configuration required**: no new variables. The app's existing Google Maps key must have the Routes API enabled (it already does, the rider side uses it). Billing note: traffic aware routing bills at the Routes "Pro" rate (about $10 per 1,000 calls after 5,000 free a month, as checked on 20 Dec 2026).
 
@@ -108,7 +132,11 @@ The driver's Home map draws a traffic aware route from the Routes API call the a
 - Camera: driving turns the map heading up; stopped at a light, the map doesn't spin; the app's own camera moves keep following; a driver pan shows Recenter; tapping "Showing pickup point" moves the map to the pickup and shows Recenter (and jumps with Reduce Motion); a new leg resumes following; Recenter resumes; Reduce Motion jumps instead of gliding. Verifies **AC-6**, **AC-7**.
 - Failure: a Routes call that doesn't answer in 10 s shows the dashed line and "Route unavailable, retrying", then retries on the next check. Verifies **AC-9**.
 - Hand off: Open in Google Maps launches the Maps app at the stop; with Maps uninstalled, the browser opens. Verifies **AC-8**.
-- Rider app: the rider's trip screen has no route line. Verifies **AC-11**.
+- Rider sees the way (2027-01-01): a rider books, a driver accepts; the rider's tracking screen shows the driver's route to the pickup with "Your driver is N min away · X km", the booked line faint behind it; the driver leaves the line and the rider's line changes after the refetch; at the pickup it reads "Your driver is here"; the trip starts and the route to the drop off replaces the booked line. Verifies **AC-11**, **AC-12**, **AC-13**.
+- Shared ride privacy: with two passengers, the one picked up second sees "Picking up another passenger first" and no line while the driver heads to the first; their socket traffic carries no other passenger's line or stop; then their own route appears. Verifies **AC-11**, **AC-14**.
+- Driver in Google Maps: the driver taps Open in Google Maps and drives on a different road; after two updates off the line, the rider's line disappears and the straight line estimate shows; when the driver comes back to Drup, the new route reappears for the rider. Verifies **AC-13a**.
+- Late open and fallback: the rider closes and reopens the tracking screen mid leg and the route comes back at once (`driver:route:get`); with the driver's location off, or an older driver app, the rider sees today's view. Verifies **AC-15**.
+- Wrong sender: a socket that isn't the ride's driver emits `driver:route:update` for the ride; nothing reaches the rider. Verifies **AC-11**.
 
 ## Build plan
 
@@ -130,15 +158,24 @@ Ordered as thin end to end slices (Tracer Bullet, the approach in `drup-api/AGEN
 
    Satisfies **AC-6**, **AC-7**.
 8. App: the "Open in Google Maps" button: `launchUrl` with the Android navigation intent or iOS `comgooglemaps://`, and the browser link when that fails. Satisfies **AC-8**.
-9. App: widget tests for the card states, Recenter and the touch rule, plus a check that the rider trip screen is unchanged. Satisfies **AC-4**, **AC-7**, **AC-11**.
+9. App: widget tests for the card states, Recenter and the touch rule, plus a check that the rider trip screen is unchanged (true until 2027-01-01; the rider route is tasks 12 to 15). Satisfies **AC-4**, **AC-7**.
 10. App: the access leg (added 2026-12-21 after verify). Keep `fetchedFrom` with each fetched line and run the off route check against `fetchedFrom` plus `points`; time and distance left stay on `points`. Unit test the parked, driving out and driving away cases. Satisfies **AC-5**.
 11. App: the pickup chip tap (added 2026-12-22). Make the "Showing pickup point" chip tappable; a tap moves the camera to the booked pickup at zoom 17 (tilt and bearing kept, a jump with Reduce Motion, nothing before the map loads) and, while a route shows, pauses following (`FollowCameraGate.pause(routing:)`) so Recenter appears. Unit test `pause` with and without a route in the gate tests. Satisfies **AC-7**.
+
+*Riders see the driver's route (added 2027-01-01)*
+
+Prerequisite: run `/debug` on the driver's own map first (Follow-up), so the rider's copy starts from a driver route that shows when it should.
+
+12. drup-api: `driver:route:update` with the driver check, dropping delivery updates, the in memory store and its cleanup (ride completed or cancelled, 2 hours idle), `driver:route` to the leg's passenger and `forYou: false` to the other active passengers, `driver:route:get` with its ownership check and reply; Jest tests for single, shared (both views), wrong driver, wrong rider, cleanup, satisfies **AC-11**, **AC-14**, **AC-15**
+13. drupapp (driver): emit `driver:route:update` from the driver route notifier at every leg start, after every refetch, on failure and on location off (add the events to `socket_events.dart`); unit test the emits with a fake socket, satisfies **AC-11**
+14. drupapp (rider): a rider route provider (listens for `driver:route`, asks with `driver:route:get` when a screen opens, ignores stale or foreign routes, works out time and distance left from `driver:location` with the helper shared with the driver card); draw the route and the faint booked line on `user_tracking_screen.dart` and `ride_status_screen.dart`, the time text, "Your driver is here", the shared ride notes, hiding the line when the car is off it, the camera bounds; unit tests for the provider and widget tests for each text state and the fallback, satisfies **AC-12**, **AC-13**, **AC-13a**, **AC-14**, **AC-15**, **AC-16**
+15. Check on two phones against the local API: the Critical test scenarios added 2027-01-01, recorded in `verify.md`, satisfies **AC-11** to **AC-16**
 
 ## Consequences
 
 **Positive**:
 - Drivers get the way to every stop without leaving the app, and spoken directions with one tap.
-- No server change, no new package (`url_launcher` and `geolocator` are already in the app), and no new Google product.
+- No new package (the 2027-01-01 rider route adds socket events to drup-api, but no REST endpoint or schema) (`url_launcher` and `geolocator` are already in the app), and no new Google product.
 - Routes stay cheap: a typical trip makes a few calls (each leg plus the odd reroute), not one per location update, and none while the driver is in Google Maps.
 
 **Negative / tradeoffs**:
@@ -146,6 +183,8 @@ Ordered as thin end to end slices (Tracer Bullet, the approach in `drup-api/AGEN
 - Traffic aware routing costs twice the basic rate. On a busy month past the free 5,000 calls it is about $10 per 1,000.
 - The time left is an estimate between fetches (it scales the last answer), so it won't react to a new jam until the next fetch.
 - The follow camera uses the GPS heading, which is noisy at low speed. Below 2 m/s it holds still, so a car turning slowly in a car park may lag.
+- The rider's route is only as fresh as the driver's last fetch (start of leg or leaving the line), so a jam that appears mid leg shows up in the rider's time only at the next refetch, the same as on the driver's card. It also depends on the driver's app being new enough to send it; older driver builds leave riders on today's view.
+- Routes are kept in the API's memory, like live locations. A server restart forgets them until the driver's next fetch, and running two API instances later needs a shared store (the same limit spec 0009 notes for calls).
 - The Google key is in the app, as it already is for the rider side, so usage can only be capped in the Google Cloud console, not per driver.
 
 **Neutral**:
@@ -155,6 +194,8 @@ Ordered as thin end to end slices (Tracer Bullet, the approach in `drup-api/AGEN
 
 ## Follow-up
 
+- [ ] Before the rider route slice: run `/debug` on "the driver's map shows only the route to the drop off, not to the pickup" (reported 2027-01-01). AC-2 already routes to the pickup before the trip starts, so check on the phone: was the job booked more than 30 minutes ahead (AC-1 hides the route until then), which ride status the job had, and whether the job was the active one.
+- [ ] Deliveries: show the sender the driver's route to the package and on to the drop off (left out 2027-01-01, AC-16); multi stop deliveries need their own privacy rule for stops.
 - [ ] Have someone read the Google Maps Platform service terms section 20.4 (real time driving and the safety requirements) for your Nigeria billing account before launch.
 - [ ] Watch the Routes usage in the Google Cloud console for the first month, and set a budget alert.
 - [ ] Spec 0004 Follow-up still stands: the privacy policy wording about live location.

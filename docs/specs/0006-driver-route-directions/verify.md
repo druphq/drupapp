@@ -1,4 +1,7 @@
 # Verify: driver route directions · spec 0006 · updated 2026-12-21
+
+> Note 2027-01-01: AC-11 changed meaning. The AC-11 checks below verified the old rule (no route on the rider's map); the rider route (new AC-11 to AC-16) gets its own checks when tasks 12 to 15 are built.
+
 _Steps derived from spec 0006 acceptance criteria. `/check verify` runs these; `/test` locks the durable ones._
 
 Ticked steps were seen on the iOS simulator on 2026-12-21 (local API, seeded test trips in Uyo), by `/develop` and then `/check verify`. Everything else is still to check, and none of it has run on Android yet.

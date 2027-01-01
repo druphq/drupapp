@@ -122,3 +122,18 @@ The first version kept each person's real number one tap away, behind a smaller 
 - **Plain words point to chat.** "Calling in the app isn't available right now. You can send a message instead." replaces "Call by phone instead", and the app's fallback becomes "Something went wrong with the call. Try again."
 
 Built in drupapp `9abed4e` and drup-api `511ea31`; `tests/regression/noPhoneNumbers.test.js` checks the payloads on both sides.
+
+## Full screen ring (changed 2027-01-01)
+
+**What changed.** People using the app said a call felt like "just a notification". Two things caused that. First, spec 0009 chose Android's default on purpose: full screen only on a locked phone, a heads up banner on an unlocked one, even with Drup open. Second, on Android 14 and later the full screen permission (`USE_FULL_SCREEN_INTENT`) is no longer granted automatically to most apps, and the app declared it but never checked or asked for it, so even locked phones could fall back to the banner.
+
+**Options considered.**
+1. *Fix the lock screen only*: check and ask for the Android 14 permission, keep the banner everywhere else. Smallest change, but with Drup open the call is still a small banner over the map, which is exactly the complaint.
+2. *Lock screen plus Drup's own ring screen when Drup is open (chosen)*: the two places a ride app can honestly take over the screen. Over another app it stays the banner, like WhatsApp and other calling apps. No extra permission beyond the one Android 14 already expects.
+3. *Full screen over any app*: needs the "Display over other apps" permission (`SYSTEM_ALERT_WINDOW`), a trip into Settings that many people refuse, that Google Play scrutinises, and that lets an app cover whatever the person is doing. Rejected for trust and review risk.
+
+**When to ask.** The permission is asked when calls can first happen (a driver going online, a rider being matched), because the reason is obvious at that moment; asking at first launch, with no context, gets more refusals. It is asked at most twice, then only the Account row offers it, so nobody is nagged.
+
+**Drup's own screen, not the plugin's.** The plugin's screen can't follow dark mode or Drup's type and spacing, and moving from it into the call screen would flash. A Flutter ring screen turns straight into the existing call screen. The cost is a second ring player and a handover between the two, which AC-33 pins down.
+
+**Driver ring.** Drivers reported no ring at all. That is a bug against AC-7 (the server already routes a call to `Driver.deviceToken` and the `person:<userId>` room), so it goes to `/debug`, and AC-34 makes the driver cases part of the Slice 9 phone check.

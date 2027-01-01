@@ -1,6 +1,6 @@
 # 0012. In app chat for rides, deliveries and shared ride groups
 
-**Date**: 2026-12-25
+**Date**: 2026-12-25 (updated 2027-01-01: the old Messages menu item removed, AC-28a)
 **Status**: In Progress
 
 ## Summary
@@ -69,6 +69,7 @@ Reasoning and options: see [rationale.md](rationale.md).
 
 *Chats screen and placement*
 - **AC-28**: The rider and driver menus get a "Chats" item next to "Calls", with a badge for the total unread from `GET /api/v1/chats/unread` (shown as 99+ above 99). The Chats screen lists chats newest first by last message, 20 at a time as you scroll, with pull to refresh. A chat with no message yet is not listed; it is still reached from its ride's Chat button. Each row shows the avatar (stacked avatars for a group), the title (the other person's first name, "Sender" as the fallback on a delivery for the driver, or "Shared ride" for a group), the last message preview (with ticks if it's yours), the time, an unread count (shown as 99+ above 99), a muted icon, and a "Chat closed" tag. Rider mode lists the chats where the person is the rider or sender; driver mode lists their driver chats; the mode is the role in their login token. Row times use the phone's time zone: the time (12 or 24 hour, as the phone is set) for today, "Yesterday", then "d MMM" (with the year when not this year). Loading shows placeholder rows. Empty shows "No chats yet. Chats with your driver show up here." ("…with your riders…" in driver mode). An error shows plain words with Try again.
+- **AC-28a** (added 2027-01-01): The old "Messages" item is removed from both menus (rider and driver), with its screen (`lib/features/passenger/ui/screens/messages_screen.dart`, a placeholder whose list was always empty) and its `/messages` route (`AppRoutes.messagesRoute`, used only by the two menu items). "Chats" is the one place for conversations, so nobody opens an empty screen thinking their messages are lost.
 - **AC-29**: A Chat button with an unread badge sits next to every in app Call button: the rider's trip screen driver card (`ride_status_screen.dart`), the rider's ride details (`ride_details_screen.dart`), the driver's ride detail (the rider card, or each passenger on a shared ride, `driver_ride_detail_screen.dart`), the sender's delivery driver card (`delivery_driver_card.dart`) and the driver's Sender card. The "Riding with" card (`riding_with_card.dart`) gets a Group chat button. Each Chat button shows while the pair may chat (AC-4) or a chat between them already exists (then it opens read only). Where a ride has more than one chat with the caller as a member (a replaced driver), the button opens the newest. Each target is at least 48 by 48 px.
 - **AC-30**: The chat's top bar shows a Call icon that starts the spec 0009 call (one to one) or the spec 0010 group call (group). It shows only when that call is allowed right now, by the same rules `CallButton` and `RidingWithCard` use. The menu holds Mute or Unmute, plus Members in a group.
 - **AC-31**: Once sending has closed, the composer is replaced by "This chat is closed. You can read it until 24 Jan." (the chat's `expiresAt`, as "d MMM" in the phone's time zone). An open chat swaps to this bar on its own: the phone sets a timer for `closesAt` and fetches the chat again when it fires, and the server sends `chat:updated` whenever the ride's status, seats or driver change.
@@ -323,6 +324,9 @@ Tracer Bullet, as both repos use: slice 1 runs a thin thread through every layer
 24. drupapp: Report in the long press menu (reasons, note, thanks message); satisfies **AC-37**.
 25. drup-admin: the ride detail Chats section and the Chat reports page; satisfies **AC-40**.
 26. Release: switch `.env` to the live API, run a full `shorebird release android` for the new plugins and the manifest change, then check on two phones (rider and driver) and, for slice 8, three; satisfies **AC-43** and confirms every slice on device.
+
+*Tidy up (added 2027-01-01)*
+- drupapp: remove the "Messages" item from `passenger_app_drawer.dart` and `driver_app_drawer.dart`, delete `messages_screen.dart`, and remove `messagesRoute` from `app_routes.dart` and `app_router.dart`; `flutter analyze` and the drawer tests stay green; satisfies **AC-28a**.
 
 ## Consequences
 
