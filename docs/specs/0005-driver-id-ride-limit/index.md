@@ -1,7 +1,7 @@
 # 0005. Five free rides until a driver's BVN or NIN is approved
 
 **Date**: 2026-12-20 (updated 2027-01-02: review visibility, AC-11 to AC-17)
-**Status**: In Progress
+**Status**: Accepted
 
 ## Summary
 
