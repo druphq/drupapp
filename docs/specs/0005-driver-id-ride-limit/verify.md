@@ -39,5 +39,19 @@ Setup: drup-api has `IDENTITY_ENCRYPTION_KEY` set (32 bytes, base64). Use a test
 - [x] Reveal: the revealed number matches what the driver typed (spaces and dashes removed) → AC-5
 - [x] Masked: lists and the app show the real last 4 digits → AC-7
 
+## Review visibility (added 2027-01-02)
+- [ ] drup-admin ID checks: tabs Waiting, Approved, Not approved with counts; approve a waiting one and it moves to the top of Approved with your name and the time → AC-11
+- [ ] Search finds the same driver by `0803 123 4567`, `+2348031234567` and part of the name, in every tab → AC-12
+- [ ] Open an approved row: photo and Reveal work, no Approve or Reject buttons; the reveal appears in the Audit log → AC-13
+- [ ] Driver detail page shows the Identity card (status, type, ••••last 4, photo, dates, reviewer, reason, rides used of limit); Review on a waiting one updates the card, tabs and badge at once → AC-14
+- [ ] An admin with `drivers.view` but not `drivers.documents`: driver page has no Identity card and the API response has no `identity` field → AC-14
+- [ ] Sidebar badge and Dashboard card show the waiting count, hide at 0, and update within a minute of a new submission → AC-15
+- [ ] A driver submits: each admin with `drivers.documents` gets one "New BVN or NIN to check" email with no digits, phone or photo; a support agent gets none; with the switch off, none are sent → AC-16
+- [ ] With SMTP unreachable, the driver's submit still succeeds at normal speed → AC-16
+- [ ] A super admin with only `legacyRole: 'super_admin'` (no role record) also gets the emails → AC-16
+- [ ] Two API processes running at 09:00: each reviewer gets exactly one summary → AC-17
+- [ ] Searching keeps names and phones out of the address bar; only `?tab=` appears → AC-12
+- [ ] Daily summary at 09:00 Lagos with waiting items sends once per reviewer with the count and oldest wait; with none waiting, nothing is sent; switch off stops it → AC-17
+
 ## Acceptance-criteria coverage
-- AC-1 ride requests below limit · AC-2 refusal, no requests, already accepted rides finish · AC-3 form and validation · AC-4 banner states · AC-5 admin queue, reveal, approve, reject · AC-6 audit without the number · AC-7 encryption, last 4 only, private photo link · AC-8 launch grace · AC-9 one time pushes · AC-10 live setting
+- AC-1 ride requests below limit · AC-2 refusal, no requests, already accepted rides finish · AC-3 form and validation · AC-4 banner states · AC-5 admin queue, reveal, approve, reject · AC-6 audit without the number · AC-7 encryption, last 4 only, private photo link · AC-8 launch grace · AC-9 one time pushes · AC-10 live setting · AC-11 review tabs · AC-12 search · AC-13 reviewed dialog · AC-14 driver card · AC-15 badge and dashboard · AC-16 email per submission · AC-17 daily summary
