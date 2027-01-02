@@ -212,13 +212,13 @@ Tracer bullet order (no approach recorded for this project; thin end to end slic
 
 Review visibility (added 2027-01-02), again tracer bullet: each slice runs from the API to the admin screen before the next starts. No schema migration (every field already exists); the two settings are seeded.
 
-10. drup-api + drup-admin: the `{identity.status, identity.reviewedAt}` index, `/identities` sort by status, `reviewedAt` and `reviewedByName` in items, `/identities/counts`; ID checks page gets the three tabs with counts, reviewed columns, and the dialog in read only mode for reviewed rows, satisfies **AC-11**, **AC-13**
-11. drup-api + drup-admin: the `q` search per the Search rule (phone or name); the search box with 300 ms pause, "N results", tab only in the URL, satisfies **AC-12**
-12. drup-api + drup-admin: export `hasPermission` and pass the caller into `getDriverDetail` and `getDashboardStats`; the masked `identity` field on the admin driver detail (permission gated); the Identity card on `DriverDetailPage` with the Review button, satisfies **AC-14**
-13. drup-api + drup-admin: `pendingIdentityChecks` in dashboard stats; the sidebar count and the dashboard card on the shared counts query, with the invalidation list, satisfies **AC-15**
-14. drup-api + drup-admin: the two settings as Config toggles, recipient lookup (roles plus legacy super admins), mail timeouts, `sendIdentityCheckEmail` after submit (fire and forget, parallel sends), satisfies **AC-16**
-15. drup-api: the 09:00 Lagos daily summary job with the once a day claim, and `sendIdentityDigestEmail`, satisfies **AC-17**
-16. Tests: sort and search (phone formats), counts, permission gating of the card and dashboard field, email recipients and privacy (no digits), email failure not failing submit, switch off, digest skip at zero, satisfies **AC-11** to **AC-17**
+10. [x] drup-api + drup-admin: the `{identity.status, identity.reviewedAt}` index, `/identities` sort by status, `reviewedAt` and `reviewedByName` in items, `/identities/counts`; ID checks page gets the three tabs with counts, reviewed columns, and the dialog in read only mode for reviewed rows, satisfies **AC-11**, **AC-13**
+11. [x] drup-api + drup-admin: the `q` search per the Search rule (phone or name); the search box with 300 ms pause, "N results", tab only in the URL, satisfies **AC-12**
+12. [x] drup-api + drup-admin: export `hasPermission` and pass the caller into `getDriverDetail` and `getDashboardStats`; the masked `identity` field on the admin driver detail (permission gated); the Identity card on `DriverDetailPage` with the Review button, satisfies **AC-14**
+13. [x] drup-api + drup-admin: `pendingIdentityChecks` in dashboard stats; the sidebar count and the dashboard card on the shared counts query, with the invalidation list, satisfies **AC-15**
+14. [x] drup-api + drup-admin: the two settings as Config toggles, recipient lookup (roles plus legacy super admins), mail timeouts, `sendIdentityCheckEmail` after submit (fire and forget, parallel sends), satisfies **AC-16**
+15. [x] drup-api: the 09:00 Lagos daily summary job with the once a day claim, and `sendIdentityDigestEmail`, satisfies **AC-17**
+16. [x] Tests: sort and search (phone formats), counts, permission gating of the card and dashboard field, email recipients and privacy (no digits), email failure not failing submit, switch off, digest skip at zero, satisfies **AC-11** to **AC-17**
 
 ## Consequences
 
